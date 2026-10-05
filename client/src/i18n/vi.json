@@ -388,6 +388,18 @@
     }
   },
   "dashboard": {
+    "greeting": {
+      "morning": ["Chào buổi sáng.", "Buổi sáng tốt lành! Sẵn sàng cho một ngày mới chưa?", "Chào ngày mới.", "Chào buổi sáng. Hôm nay bắt đầu từ việc gì?"],
+      "afternoon": ["Chào buổi chiều.", "Chúc bạn một buổi chiều suôn sẻ.", "Buổi chiều rồi! Cố lên nhé.", "Chào buổi chiều. Đã đi được nửa ngày rồi."],
+      "evening": ["Chào buổi tối.", "Buổi tối rồi, nghỉ ngơi chút nhé.", "Chào buổi tối. Hôm nay của bạn thế nào?", "Hôm nay bạn đã làm tốt lắm."],
+      "night": ["Vẫn còn thức à?", "Khuya rồi, nhớ nghỉ ngơi nhé.", "Thức khuya làm việc à?", "Muộn rồi. Hãy nhẹ nhàng với bản thân."]
+    },
+    "quote": {
+      "refresh": "Xem câu khác",
+      "saveToJournal": "Lưu vào nhật ký hôm nay",
+      "savedToJournal": "Đã lưu vào nhật ký hôm nay",
+      "saveFailed": "Không lưu được vào nhật ký: {{message}}"
+    },
     "title": "Tổng quan",
     "openTodaysJournal": "Mở nhật ký hôm nay",
     "addTask": "+ Thêm việc",

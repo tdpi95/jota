@@ -10,6 +10,7 @@ import QuickAddTaskModal from "../components/QuickAddTaskModal";
 import SearchModal from "../components/SearchModal";
 import TaskRow from "../components/TaskRow";
 import AnimatedWeatherWidget from "../components/AnimatedWeatherWidget";
+import DashboardGreeting from "../components/DashboardGreeting";
 import {
   daysBetween,
   formatDateLong,
@@ -372,6 +373,8 @@ export default function DashboardPage() {
           </button>
         </div>
       </div>
+
+      <DashboardGreeting />
 
       {searching && <SearchModal onClose={() => setSearching(false)} />}
 

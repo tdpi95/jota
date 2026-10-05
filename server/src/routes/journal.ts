@@ -68,6 +68,16 @@ router.put('/:year/:date/raw', (req, res, next) => {
   }
 });
 
+router.post('/:year/:date/append', (req, res, next) => {
+  try {
+    const workspace = workspaceService.getActiveWorkspaceOrThrow();
+    const entry = journalService.appendToJournalBody(workspace.path, req.params.year, req.params.date, req.body?.text, 'api');
+    res.json({ entry });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.post('/:year/:date/links/:taskId', (req, res, next) => {
   try {
     const workspace = workspaceService.getActiveWorkspaceOrThrow();

@@ -8,7 +8,7 @@ import { createProject } from './projects.js';
 import { createTask, updateTask } from './tasks.js';
 import { getHistory } from '../lib/vaultGit.js';
 import { ensureGitRepo } from '../lib/workspaces.js';
-import { getJournalEntry, getJournalRaw, linkTask, listJournalYear, listJournalYearFull, putJournalEntry, putJournalRaw, unlinkTask } from './journal.js';
+import { appendToJournalBody, getJournalEntry, getJournalRaw, linkTask, listJournalYear, listJournalYearFull, putJournalEntry, putJournalRaw, unlinkTask } from './journal.js';
 
 // Mirrors PLAN.md milestone 8's verify step: file, index, and git history
 // agree after add/remove.
@@ -182,4 +182,26 @@ test('linked tasks are mirrored into a titles-only block that never reaches the 
 
   unlinkTask(ws, '2026', '2026-09-10', task.id);
   assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /linked-tasks/);
+});
+
+test('appendToJournalBody creates the file, appends as a new paragraph, and is idempotent', () => {
+  const ws = scratchWorkspace();
+  const quote = '> “Be yourself.”\n> — Oscar Wilde';
+  const first = appendToJournalBody(ws, '2026', '2026-09-10', quote);
+  assert.equal(first.body, `${quote}\n`);
+
+  putJournalEntry(ws, '2026', '2026-09-10', { body: 'Morning notes.\n\n' });
+  const second = appendToJournalBody(ws, '2026', '2026-09-10', 'Another line');
+  assert.equal(second.body, 'Morning notes.\n\nAnother line\n');
+
+  const commitsBefore = getHistory(ws).length;
+  const again = appendToJournalBody(ws, '2026', '2026-09-10', 'Another line');
+  assert.equal(again.body, second.body);
+  assert.equal(getHistory(ws).length, commitsBefore);
+  assert.equal(getJournalEntry(ws, '2026', '2026-09-10').body, second.body);
+});
+
+test('appendToJournalBody rejects empty text', () => {
+  const ws = scratchWorkspace();
+  assert.throws(() => appendToJournalBody(ws, '2026', '2026-09-10', '   '), /non-empty/);
 });

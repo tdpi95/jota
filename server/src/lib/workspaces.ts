@@ -56,6 +56,13 @@ export interface WorkspaceEntry {
   autoSyncMinutes?: number | null;
 }
 
+export interface DailyQuotePick {
+  /** YYYY-MM-DD, local time. */
+  date: string;
+  language: string;
+  index: number;
+}
+
 export interface WorkspaceRegistry {
   workspaces: WorkspaceEntry[];
   activeWorkspaceId: string | null;
@@ -115,6 +122,12 @@ export interface WorkspaceRegistry {
    * expanded is what the section (formerly "Recent projects") already
    * defaulted to before this preference existed. */
   dashboardPinnedOpen?: boolean;
+  /** Dashboard quote (milestone 36): the quote the user picked with
+   * "Refresh" today, so it sticks for the rest of the day instead of falling
+   * back to the day's default pick. `index` points into the bundled quote
+   * list for `language`; a record for another day or language is ignored.
+   * App-wide, same reasoning as `theme` above. */
+  dailyQuote?: DailyQuotePick | null;
   /** Project board's "Sort by priority" toggle — app-wide, same reasoning as
    * `theme` above. `undefined` normalizes to `false` (file order) in
    * `services/workspaces.ts`. */

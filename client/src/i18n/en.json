@@ -388,6 +388,18 @@
     }
   },
   "dashboard": {
+    "greeting": {
+      "morning": ["Good morning.", "Morning! Ready for a fresh start?", "Rise and shine.", "Good morning. What's first today?"],
+      "afternoon": ["Good afternoon.", "Hope your day is going well.", "Afternoon! Keep it rolling.", "Good afternoon. Halfway there."],
+      "evening": ["Good evening.", "Evening! Time to wind down.", "Good evening. How did today go?", "Nice work today."],
+      "night": ["Working late?", "Good night. Don't forget to rest.", "Burning the midnight oil?", "It's late. Be kind to yourself."]
+    },
+    "quote": {
+      "refresh": "Show another quote",
+      "saveToJournal": "Save to today's journal",
+      "savedToJournal": "Saved to today's journal",
+      "saveFailed": "Couldn't save to the journal: {{message}}"
+    },
     "title": "Dashboard",
     "openTodaysJournal": "Open today's journal",
     "addTask": "+ Add task",

@@ -234,6 +234,16 @@ export function putJournalEntry(year: string, date: string, input: PutJournalInp
   });
 }
 
+/** Appends `text` as a new paragraph to the day's body (creating the file if
+ * needed); a no-op if the body already contains it. Backs the Dashboard
+ * quote's "Save to journal" button. */
+export function appendToJournal(year: string, date: string, text: string): Promise<{ entry: JournalEntry }> {
+  return request(`/journal/${encodeURIComponent(year)}/${encodeURIComponent(date)}/append`, {
+    method: 'POST',
+    body: JSON.stringify({ text }),
+  });
+}
+
 export function linkTaskToJournal(year: string, date: string, taskId: string): Promise<{ entry: JournalEntry }> {
   return request(`/journal/${encodeURIComponent(year)}/${encodeURIComponent(date)}/links/${encodeURIComponent(taskId)}`, {
     method: 'POST',
@@ -487,6 +497,22 @@ export function getDashboardPinnedOpenPreference(): Promise<{ open: boolean }> {
 
 export function setDashboardPinnedOpenPreference(open: boolean): Promise<{ open: boolean }> {
   return request('/preferences/dashboard-pinned-open', { method: 'PUT', body: JSON.stringify({ open }) });
+}
+
+// Dashboard quote picked via "Refresh" today (milestone 36) — `null` when
+// never refreshed, or cleared.
+export interface DailyQuotePick {
+  date: string;
+  language: string;
+  index: number;
+}
+
+export function getDailyQuotePreference(): Promise<{ pick: DailyQuotePick | null }> {
+  return request('/preferences/daily-quote');
+}
+
+export function setDailyQuotePreference(pick: DailyQuotePick | null): Promise<{ pick: DailyQuotePick | null }> {
+  return request('/preferences/daily-quote', { method: 'PUT', body: JSON.stringify({ pick }) });
 }
 
 // Project board's "Sort by priority" toggle — same shape as

@@ -10,7 +10,7 @@ import path from 'node:path';
 import { HttpError } from '../lib/httpError.js';
 import { reconcileWorkspace } from '../lib/index/reindex.js';
 import { ensureGitHistory } from '../lib/vaultGit.js';
-import { readRegistry, scaffoldWorkspaceDirs, writeRegistry, type WeatherLocation, type WorkspaceEntry, type WorkspaceSyncConfig } from '../lib/workspaces.js';
+import { readRegistry, scaffoldWorkspaceDirs, writeRegistry, type DailyQuotePick, type WeatherLocation, type WorkspaceEntry, type WorkspaceSyncConfig } from '../lib/workspaces.js';
 
 /**
  * Best-effort reconciliation on open/add (PLAN.md "Sync strategy —
@@ -369,6 +369,22 @@ export function setDashboardPinnedOpenPreference(open: boolean, homeDir: string 
   registry.dashboardPinnedOpen = open;
   writeRegistry(registry, homeDir);
   return open;
+}
+
+/**
+ * Dashboard quote picked via "Refresh" today (milestone 36) — app-wide,
+ * same shape as the preferences above. `null` when never refreshed; the
+ * client ignores a pick whose date/language isn't today's.
+ */
+export function getDailyQuotePreference(homeDir: string = os.homedir()): DailyQuotePick | null {
+  return readRegistry(homeDir).dailyQuote ?? null;
+}
+
+export function setDailyQuotePreference(pick: DailyQuotePick | null, homeDir: string = os.homedir()): DailyQuotePick | null {
+  const registry = readRegistry(homeDir);
+  registry.dailyQuote = pick;
+  writeRegistry(registry, homeDir);
+  return pick;
 }
 
 /**

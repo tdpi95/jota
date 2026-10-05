@@ -166,6 +166,36 @@ router.put('/dashboard-pinned-open', (req, res, next) => {
   }
 });
 
+// Dashboard quote picked via "Refresh" today (milestone 36). `{ pick: null }`
+// clears it.
+router.get('/daily-quote', (_req, res) => {
+  res.json({ pick: workspaceService.getDailyQuotePreference() });
+});
+
+router.put('/daily-quote', (req, res, next) => {
+  try {
+    const { pick } = req.body ?? {};
+    if (pick !== null) {
+      const valid =
+        typeof pick === 'object' &&
+        typeof pick.date === 'string' &&
+        /^\d{4}-\d{2}-\d{2}$/.test(pick.date) &&
+        typeof pick.language === 'string' &&
+        pick.language !== '' &&
+        Number.isInteger(pick.index) &&
+        pick.index >= 0;
+      if (!valid) {
+        res.status(400).json({ error: 'pick must be null or { date: YYYY-MM-DD, language, index: non-negative integer }' });
+        return;
+      }
+    }
+    const value = pick === null ? null : { date: pick.date, language: pick.language, index: pick.index };
+    res.json({ pick: workspaceService.setDailyQuotePreference(value) });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // Project board's "Sort by priority" toggle — same shape as
 // /dashboard-pinned-open above.
 router.get('/project-sort-by-priority', (_req, res) => {

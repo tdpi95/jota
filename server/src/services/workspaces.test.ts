@@ -15,6 +15,7 @@ import {
   getCalendarGranularityPreference,
   getCalendarModePreference,
   getDashboardGroupFilterPreference,
+  getDailyQuotePreference,
   getDashboardPinnedOpenPreference,
   getProjectSortByPriorityPreference,
   getLanguagePreference,
@@ -33,6 +34,7 @@ import {
   setCalendarGranularityPreference,
   setCalendarModePreference,
   setDashboardGroupFilterPreference,
+  setDailyQuotePreference,
   setDashboardPinnedOpenPreference,
   setProjectSortByPriorityPreference,
   setLanguagePreference,
@@ -385,4 +387,15 @@ test('clearSyncProvider resets an active provider back to none, regardless of wh
   const cleared = clearSyncProvider(homeDir);
   assert.deepEqual(cleared, { provider: 'none' });
   assert.deepEqual(readRegistry(homeDir).workspaces.find((w) => w.id === ws.id)?.sync, { provider: 'none' });
+});
+
+test('daily-quote preference defaults to null and persists a pick', () => {
+  const homeDir = scratchDir('jota-home-');
+  assert.equal(getDailyQuotePreference(homeDir), null);
+
+  setDailyQuotePreference({ date: '2026-10-05', language: 'vi', index: 42 }, homeDir);
+  assert.deepEqual(getDailyQuotePreference(homeDir), { date: '2026-10-05', language: 'vi', index: 42 });
+
+  setDailyQuotePreference(null, homeDir);
+  assert.equal(getDailyQuotePreference(homeDir), null);
 });

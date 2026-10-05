@@ -172,6 +172,25 @@ export function putJournalEntry(workspacePath: string, year: string, date: strin
   return { date, frontmatter, body };
 }
 
+/** `POST /api/journal/:year/:date/append` — adds `text` as its own
+ * paragraph at the end of the day's body, creating the file if needed (the
+ * Dashboard's "Save to journal" quote button, milestone 36). Server-side
+ * rather than a client get-then-PUT so it can't clobber an edit made in
+ * between. Idempotent: a no-op (no write/commit) if the body already
+ * contains `text` verbatim. */
+export function appendToJournalBody(workspacePath: string, year: string, date: string, text: string, origin = 'api'): JournalEntry {
+  validateDate(year, date);
+  if (typeof text !== 'string' || text.trim() === '') throw new JournalServiceError('text must be a non-empty string', 400);
+  const block = text.trim();
+  const existing = getJournalEntry(workspacePath, year, date);
+  if (existing.body.includes(block)) return existing;
+
+  const trimmed = existing.body.replace(/\s+$/, '');
+  const body = trimmed === '' ? `${block}\n` : `${trimmed}\n\n${block}\n`;
+  writeJournalFile(workspacePath, date, { frontmatter: existing.frontmatter, body }, origin, `append_journal_entry ${date}`);
+  return { date, frontmatter: existing.frontmatter, body };
+}
+
 /** `POST /api/journal/:year/:date/links/:taskId` — idempotent add, and
  * auto-creates the day's file if it doesn't exist yet (PLAN.md). A no-op
  * (no write/reindex/commit) if already linked. */

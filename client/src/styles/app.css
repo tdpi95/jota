@@ -1105,6 +1105,76 @@ textarea {
   font-size: 12.5px;
   margin-bottom: 14px;
 }
+/* Dashboard greeting / quote line (components/DashboardGreeting.tsx,
+   milestone 36) — sits between the page header and the first section. */
+.dashboard-greeting {
+  margin: -10px 0 24px;
+  min-height: 22px;
+}
+.dashboard-greeting-text {
+  margin: 0;
+  font-size: 15px;
+  color: var(--ink-muted);
+}
+.dashboard-quote {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding-left: 12px;
+  border-left: 3px solid var(--accent-border);
+  max-width: 760px;
+}
+.dashboard-quote-body {
+  min-width: 0;
+}
+.dashboard-quote-text {
+  margin: 0;
+  font-size: 14.5px;
+  font-style: italic;
+  line-height: 1.5;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.dashboard-quote-author {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--ink-muted);
+  font-family: "JetBrains Mono", monospace;
+}
+.dashboard-quote-actions {
+  display: flex;
+  gap: 2px;
+  flex-shrink: 0;
+  opacity: 0.55;
+  transition: opacity 0.15s;
+}
+.dashboard-quote:hover .dashboard-quote-actions,
+.dashboard-quote-actions:focus-within {
+  opacity: 1;
+}
+.quote-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+.quote-action-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--accent);
+}
+.quote-action-btn:disabled {
+  cursor: default;
+}
+.quote-action-btn-done {
+  color: var(--good);
+}
 .page-sub {
   font-size: 12px;
   color: var(--ink-muted);
