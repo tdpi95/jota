@@ -8,7 +8,16 @@ import { getHistory } from '../lib/vaultGit.js';
 import { ensureGitRepo } from '../lib/workspaces.js';
 import { linkTask } from './journal.js';
 import { createProject, getProject } from './projects.js';
-import { createTask, deleteTask, getJournalLinksForTask, listOpenTasks, searchTasks, updateTask } from './tasks.js';
+import {
+  createTask,
+  deleteTask,
+  getJournalLinksForTask,
+  listDueReminders,
+  listOpenTasks,
+  markTaskReminderFired,
+  searchTasks,
+  updateTask,
+} from './tasks.js';
 
 // Mirrors PLAN.md milestone 7's verify step (the tasks half): create
 // project, add task, PATCH todo->doing->(wait)->todo, confirm @spent in the
@@ -75,6 +84,56 @@ test('priority can be set on create, changed, and cleared; invalid values are re
 
   assert.throws(() => createTask(ws, 'prio', { text: 'Bad', priority: 'urgent' as never }), /priority must be one of/);
   assert.throws(() => updateTask(ws, 'prio', task.id, { priority: 'urgent' as never }), /priority must be one of/);
+});
+
+test('remind can be set, changed and cleared; invalid values are rejected', () => {
+  const ws = scratchWorkspace();
+  createProject(ws, { name: 'Rem' });
+
+  const task = createTask(ws, 'rem', { text: 'Call the bank', remind: '2026-10-06T09:00' });
+  assert.equal(task.remind, '2026-10-06T09:00');
+  assert.match(fs.readFileSync(projectFile(ws, 'rem'), 'utf8'), /@remind\(2026-10-06T09:00\)/);
+
+  // A datetime-local value with seconds is accepted and truncated.
+  updateTask(ws, 'rem', task.id, { remind: '2026-10-07T18:30:00' });
+  assert.equal(listOpenTasks(ws)[0].remind, '2026-10-07T18:30');
+
+  updateTask(ws, 'rem', task.id, { text: 'Renamed' });
+  assert.equal(listOpenTasks(ws)[0].remind, '2026-10-07T18:30');
+
+  updateTask(ws, 'rem', task.id, { remind: null });
+  assert.equal(listOpenTasks(ws)[0].remind, null);
+  assert.ok(!fs.readFileSync(projectFile(ws, 'rem'), 'utf8').includes('@remind'));
+
+  assert.throws(() => createTask(ws, 'rem', { text: 'Bad', remind: 'tomorrow' }), /remind must be/);
+  assert.throws(() => updateTask(ws, 'rem', task.id, { remind: '2026-13-01T09:00' }), /remind must be/);
+});
+
+test('listDueReminders returns not-done tasks at or before now; firing clears only the expected value', () => {
+  const ws = scratchWorkspace();
+  createProject(ws, { name: 'Rem' });
+  const past = createTask(ws, 'rem', { text: 'Past', remind: '2026-10-05T08:00' });
+  const exact = createTask(ws, 'rem', { text: 'Exact', remind: '2026-10-05T09:00' });
+  createTask(ws, 'rem', { text: 'Future', remind: '2026-10-05T09:01' });
+  const done = createTask(ws, 'rem', { text: 'Done', remind: '2026-10-05T07:00' });
+  updateTask(ws, 'rem', done.id, { status: 'done' });
+
+  assert.deepEqual(
+    listDueReminders(ws, '2026-10-05T09:00').map((t) => t.text),
+    ['Past', 'Exact'],
+  );
+  assert.throws(() => listDueReminders(ws, 'now'), /now must be/);
+
+  // Rescheduled after the scheduler read it: the stale fire is a no-op.
+  updateTask(ws, 'rem', exact.id, { remind: '2026-10-05T12:00' });
+  assert.equal(markTaskReminderFired(ws, 'rem', exact.id, '2026-10-05T09:00'), false);
+  assert.match(fs.readFileSync(projectFile(ws, 'rem'), 'utf8'), /@remind\(2026-10-05T12:00\)/);
+
+  assert.equal(markTaskReminderFired(ws, 'rem', past.id, '2026-10-05T08:00'), true);
+  assert.equal(getHistory(ws)[0].message, `[reminder] reminder_fired ${past.id} (rem)`);
+  assert.deepEqual(listDueReminders(ws, '2026-10-05T09:00'), []);
+  // Done tasks never fire, even with a token still in the file.
+  assert.equal(markTaskReminderFired(ws, 'rem', done.id, '2026-10-05T07:00'), false);
 });
 
 test('createTask requires non-empty text', () => {

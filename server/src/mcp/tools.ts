@@ -20,6 +20,11 @@ import * as taskService from '../services/tasks.js';
 const TASK_STATUS = z.enum(['todo', 'doing', 'done']);
 const TASK_PRIORITY = z.enum(['high', 'medium', 'low']);
 const DATE = z.string().describe('YYYY-MM-DD');
+const REMIND = z
+  .string()
+  .describe(
+    "YYYY-MM-DDTHH:MM in the user's local time (no time zone). The Jota desktop app shows a notification then and removes the reminder. null clears it (update_task).",
+  );
 const CHECKLIST_ITEM = z.object({ text: z.string(), done: z.boolean() });
 const CONTENT_TYPE = z.enum(['task', 'note', 'journal', 'project']);
 // Milestone 31 ("Encryption") — agents only ever see ciphertext, and the
@@ -67,14 +72,20 @@ export function registerTools(server: McpServer, workspacePath: string): void {
         text: z.string().describe('The task title.'),
         due: z.string().optional().describe('YYYY-MM-DD due date.'),
         priority: TASK_PRIORITY.optional().describe('Omit for no priority.'),
+        remind: REMIND.optional(),
         tags: z.array(z.string()).optional(),
         description: z.string().optional().describe('Free-text description.'),
         checklist: z.array(CHECKLIST_ITEM).optional().describe('Sub-task checklist items, in order.'),
       },
     },
-    ({ projectSlug, text, due, priority, tags, description, checklist }) =>
+    ({ projectSlug, text, due, priority, remind, tags, description, checklist }) =>
       wrap(() =>
-        taskService.createTask(workspacePath, projectSlug, { text, due, priority, tags, description, checklist }, 'mcp:create_task'),
+        taskService.createTask(
+          workspacePath,
+          projectSlug,
+          { text, due, priority, remind, tags, description, checklist },
+          'mcp:create_task',
+        ),
       ),
   );
 
@@ -83,7 +94,7 @@ export function registerTools(server: McpServer, workspacePath: string): void {
     {
       title: 'Update task',
       description:
-        "Updates a task's text/description/due/priority/tags/checklist, or transitions its status. Moving to 'doing' starts the time " +
+        "Updates a task's text/description/due/priority/remind/tags/checklist, or transitions its status. Moving to 'doing' starts the time " +
         "tracker; moving away from 'doing' automatically folds elapsed time into spentMinutes — there is no separate " +
         'start/stop tool. `checklist`, if given, replaces the whole sub-task list — read the task first (get_project/' +
         'search_tasks) to toggle/add/remove one item without losing the others.',
@@ -94,18 +105,19 @@ export function registerTools(server: McpServer, workspacePath: string): void {
         description: z.string().nullable().optional(),
         due: z.string().nullable().optional(),
         priority: TASK_PRIORITY.nullable().optional().describe('null clears the priority.'),
+        remind: REMIND.nullable().optional(),
         tags: z.array(z.string()).optional(),
         checklist: z.array(CHECKLIST_ITEM).optional().describe('Full replacement of the sub-task checklist.'),
         status: TASK_STATUS.optional(),
       },
     },
-    ({ projectSlug, taskId, text, description, due, priority, tags, checklist, status }) =>
+    ({ projectSlug, taskId, text, description, due, priority, remind, tags, checklist, status }) =>
       wrap(() =>
         taskService.updateTask(
           workspacePath,
           projectSlug,
           taskId,
-          { text, description, due, priority, tags, checklist, status },
+          { text, description, due, priority, remind, tags, checklist, status },
           'mcp:update_task',
         ),
       ),

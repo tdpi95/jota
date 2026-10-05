@@ -5,7 +5,8 @@ import type { ChecklistItem, Task, TaskPriority, TaskStatus } from '../../types.
 // this being exactly right. See PLAN.md's "Storage format" section for the
 // grammar spec. On write, tokens are always re-emitted in this fixed order:
 //
-//   @due(YYYY-MM-DD) -> @priority(high|medium|low) -> @created(ISO8601 UTC)
+//   @due(YYYY-MM-DD) -> @priority(high|medium|low)
+//     -> @remind(YYYY-MM-DDTHH:MM, local) -> @created(ISO8601 UTC)
 //     -> @doingSince(ISO8601 UTC)
 //     -> @spent(XhYm) -> @done(YYYY-MM-DD) -> #tag(s) -> <!-- id:t_xxxxxx -->
 //
@@ -22,7 +23,7 @@ const CHECKLIST_ITEM_RE = /^- \[( |x)\] (.*)$/;
 /** Matches one recognized inline token; alternation groups line up 1:1 with
  * the `groups` destructure in parseTaskTokens below. */
 const TOKEN_RE =
-  /@due\(([^)]*)\)|@priority\(([^)]*)\)|@created\(([^)]*)\)|@doingSince\(([^)]*)\)|@spent\(([^)]*)\)|@done\(([^)]*)\)|#([^\s#()]+)|<!--\s*id:(\S+?)\s*-->/g;
+  /@due\(([^)]*)\)|@priority\(([^)]*)\)|@remind\(([^)]*)\)|@created\(([^)]*)\)|@doingSince\(([^)]*)\)|@spent\(([^)]*)\)|@done\(([^)]*)\)|#([^\s#()]+)|<!--\s*id:(\S+?)\s*-->/g;
 
 /** A parsed project body is a sequence of blocks: recognized tasks, and raw
  * content (anything else) preserved verbatim so the parser never silently
@@ -62,10 +63,23 @@ function parsePriority(raw: string): TaskPriority | null {
   return (TASK_PRIORITIES as readonly string[]).includes(value) ? (value as TaskPriority) : null;
 }
 
+/** `YYYY-MM-DDTHH:MM`, optionally with seconds (dropped). Shared with the
+ * service layer's input validation so read and write agree on the shape. */
+export function normalizeRemindValue(raw: string): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?$/.exec(raw.trim());
+  if (!m) return null;
+  const [, y, mo, d, h, mi] = m.map(Number);
+  const probe = new Date(y, mo - 1, d, h, mi);
+  if (probe.getFullYear() !== y || probe.getMonth() !== mo - 1 || probe.getDate() !== d) return null;
+  if (h > 23 || mi > 59) return null;
+  return raw.trim().slice(0, 16);
+}
+
 interface ParsedTokens {
   text: string;
   due: string | null;
   priority: TaskPriority | null;
+  remind: string | null;
   created: string;
   doingSince: string | null;
   spentMinutes: number;
@@ -77,6 +91,7 @@ interface ParsedTokens {
 function parseTaskTokens(rest: string): ParsedTokens {
   let due: string | null = null;
   let priority: TaskPriority | null = null;
+  let remind: string | null = null;
   let created: string | null = null;
   let doingSince: string | null = null;
   let spentMinutes = 0;
@@ -85,9 +100,12 @@ function parseTaskTokens(rest: string): ParsedTokens {
   let id: string | null = null;
 
   const text = rest
-    .replace(TOKEN_RE, (_m, dueM, priorityM, createdM, doingSinceM, spentM, doneM, tagM, idM) => {
+    .replace(TOKEN_RE, (_m, dueM, priorityM, remindM, createdM, doingSinceM, spentM, doneM, tagM, idM) => {
       if (dueM !== undefined) due = dueM;
       else if (priorityM !== undefined) priority = parsePriority(priorityM);
+      // Same leniency as priority: a malformed hand-typed value reads as no
+      // reminder (and is dropped on the next app write) instead of failing.
+      else if (remindM !== undefined) remind = normalizeRemindValue(remindM);
       else if (createdM !== undefined) created = createdM;
       else if (doingSinceM !== undefined) doingSince = doingSinceM;
       else if (spentM !== undefined) spentMinutes = parseDuration(spentM);
@@ -102,7 +120,7 @@ function parseTaskTokens(rest: string): ParsedTokens {
   if (!created) throw new Error(`Task line missing required @created(...) token: "${rest}"`);
   if (!id) throw new Error(`Task line missing required <!-- id:... --> token: "${rest}"`);
 
-  return { text, due, priority, created, doingSince, spentMinutes, doneAt, tags, id };
+  return { text, due, priority, remind, created, doingSince, spentMinutes, doneAt, tags, id };
 }
 
 /** Serializes one task to its checkbox line + indented checklist/description
@@ -120,6 +138,7 @@ export function serializeTask(task: Task): string {
   const tokens: string[] = [];
   if (task.due) tokens.push(`@due(${task.due})`);
   if (task.priority) tokens.push(`@priority(${task.priority})`);
+  if (task.remind) tokens.push(`@remind(${task.remind})`);
   tokens.push(`@created(${task.created})`);
   if (task.doingSince) tokens.push(`@doingSince(${task.doingSince})`);
   if (task.spentMinutes > 0) tokens.push(`@spent(${formatDuration(task.spentMinutes)})`);
@@ -212,6 +231,7 @@ export function parseProjectBody(body: string): ProjectBodyBlock[] {
         text: tokens.text,
         due: tokens.due,
         priority: tokens.priority,
+        remind: tokens.remind,
         created: tokens.created,
         doingSince: tokens.doingSince,
         spentMinutes: tokens.spentMinutes,

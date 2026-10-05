@@ -1548,6 +1548,37 @@ textarea {
   color: var(--ink-muted);
   line-height: 1.55;
 }
+.reminder-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  font-size: 10.5px;
+  padding: 2px 8px;
+  border-radius: 20px;
+  font-weight: 700;
+  font-family: "JetBrains Mono", monospace;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.reminder-badge.past {
+  background: var(--surface-muted);
+  color: var(--ink-muted);
+}
+.reminder-field {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.reminder-field input {
+  flex: 1;
+  min-width: 0;
+}
+.reminder-field-hint {
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
 .checklist-badge {
   font-size: 10.5px;
   padding: 2px 8px;
@@ -2354,6 +2385,7 @@ textarea {
 .form-field input[type="password"],
 .form-field input:not([type]),
 .form-field input[type="date"],
+.form-field input[type="datetime-local"],
 .form-field textarea {
   padding: 9px 11px;
   border-radius: 8px;

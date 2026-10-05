@@ -316,7 +316,10 @@
     "checklistLabel": "Checklist",
     "descriptionLabel": "Description",
     "descriptionPlaceholder": "Notes about this task…",
-    "save": "Save"
+    "save": "Save",
+    "reminderLabel": "Reminder",
+    "clearReminder": "Clear",
+    "reminderHint": "A desktop notification at this time. Removed once it fires."
   },
   "taskRow": {
     "markAs": "Mark as {{status}}",
@@ -586,5 +589,8 @@
       "note": "Note",
       "task": "Task"
     }
+  },
+  "reminder": {
+    "badgeTitle": "Reminder: {{time}}"
   }
 }

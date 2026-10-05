@@ -435,6 +435,12 @@ if (process.argv.includes(APPIMAGE_MCP_SERVER_FLAG)) {
         stopReminderScheduler = startReminderScheduler({
           getServerPort: () => serverPort,
           onNotificationClick: () => navigateMainWindow('/journal'),
+          onTaskNotificationClick: (projectSlug, taskId) =>
+            navigateMainWindow(
+              projectSlug && taskId
+                ? `/projects/${encodeURIComponent(projectSlug)}?task=${encodeURIComponent(taskId)}`
+                : '/',
+            ),
           // The reminder scheduler already polls the language preference once a
           // minute for its own notification text — reuse that poll to keep the
           // tray in sync too, rather than a second independent poller.

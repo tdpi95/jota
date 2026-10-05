@@ -6,6 +6,7 @@ import type { UpdateTaskInput } from '../api/client';
 import type { Task, TaskStatus } from '../types';
 import DueDateBadge from './DueDateBadge';
 import PriorityBadge from './PriorityBadge';
+import ReminderBadge from './ReminderBadge';
 import Modal from './Modal';
 import TaskDetailView from './TaskDetailView';
 import TaskForm from './TaskForm';
@@ -72,6 +73,7 @@ export default function TaskRow({
           )}
           <PriorityBadge priority={task.priority} />
           <DueDateBadge due={task.due} />
+          {task.status !== 'done' && <ReminderBadge remind={task.remind} />}
           {hasChecklist && (
             <span className="checklist-badge">
               {checklistDoneCount}/{task.checklist.length}

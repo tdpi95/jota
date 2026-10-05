@@ -316,7 +316,10 @@
     "checklistLabel": "Việc cần làm",
     "descriptionLabel": "Mô tả",
     "descriptionPlaceholder": "Ghi chú về việc này…",
-    "save": "Lưu"
+    "save": "Lưu",
+    "reminderLabel": "Nhắc nhở",
+    "clearReminder": "Xóa",
+    "reminderHint": "Thông báo trên máy tính vào thời điểm này. Tự xóa sau khi đã nhắc."
   },
   "taskRow": {
     "markAs": "Đánh dấu là {{status}}",
@@ -586,5 +589,8 @@
       "note": "Ghi chú",
       "task": "Công việc"
     }
+  },
+  "reminder": {
+    "badgeTitle": "Nhắc nhở: {{time}}"
   }
 }

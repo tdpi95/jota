@@ -24,6 +24,9 @@ export interface Task {
   /** YYYY-MM-DD, or null if no due date. */
   due: string | null;
   priority: TaskPriority | null;
+  /** One-shot reminder, `YYYY-MM-DDTHH:MM` local time (the format a
+   * `datetime-local` input uses); removed from the file once it fires. */
+  remind: string | null;
   /** ISO8601 UTC, set once at creation and never rewritten. */
   created: string;
   /** ISO8601 UTC, present only while status === 'doing'. */
@@ -105,6 +108,7 @@ export interface IndexedTask {
   status: TaskStatus;
   due: string | null;
   priority: TaskPriority | null;
+  remind: string | null;
   createdAt: string;
   doingSince: string | null;
   spentMinutes: number;

@@ -157,8 +157,8 @@ function reconcileProjects(workspacePath: string, db: DatabaseSync): { scanned: 
     "DELETE FROM wikilinks WHERE source_kind = 'task' AND source_id IN (SELECT id FROM tasks WHERE project_slug = ?)",
   );
   const insertTask = db.prepare(`
-    INSERT INTO tasks (id, project_slug, text, status, due, priority, created_at, doing_since, spent_minutes, done_at, tags, description, checklist)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO tasks (id, project_slug, text, status, due, priority, remind, created_at, doing_since, spent_minutes, done_at, tags, description, checklist)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   const getTaskOwner = db.prepare('SELECT project_slug FROM tasks WHERE id = ?');
   const deleteTaskById = db.prepare('DELETE FROM tasks WHERE id = ?');
@@ -235,6 +235,7 @@ function reconcileProjects(workspacePath: string, db: DatabaseSync): { scanned: 
           task.status,
           task.due,
           task.priority,
+          task.remind,
           task.created,
           task.doingSince,
           task.spentMinutes,

@@ -21,6 +21,7 @@ export interface IndexedTask {
   status: TaskStatus;
   due: string | null;
   priority: TaskPriority | null;
+  remind: string | null;
   createdAt: string;
   doingSince: string | null;
   spentMinutes: number;
@@ -37,6 +38,7 @@ interface TaskJoinRow {
   status: TaskStatus;
   due: string | null;
   priority: TaskPriority | null;
+  remind: string | null;
   created_at: string;
   doing_since: string | null;
   spent_minutes: number;
@@ -60,6 +62,7 @@ function mapTaskRow(row: TaskJoinRow): IndexedTask {
     status: row.status,
     due: row.due,
     priority: row.priority,
+    remind: row.remind,
     createdAt: row.created_at,
     doingSince: row.doing_since,
     spentMinutes: row.spent_minutes,
@@ -71,7 +74,7 @@ function mapTaskRow(row: TaskJoinRow): IndexedTask {
 }
 
 const TASK_JOIN_SELECT = `
-  SELECT t.id, t.project_slug, t.text, t.status, t.due, t.priority, t.created_at, t.doing_since,
+  SELECT t.id, t.project_slug, t.text, t.status, t.due, t.priority, t.remind, t.created_at, t.doing_since,
          t.spent_minutes, t.done_at, t.tags, t.description, t.checklist,
          p.name AS project_name, p.color AS project_color, p.group_name AS project_group
   FROM tasks t
@@ -86,6 +89,21 @@ export function queryOpenTasks(workspacePath: string): IndexedTask[] {
     const rows = db
       .prepare(`${TASK_JOIN_SELECT} WHERE t.status != 'done' ORDER BY (t.due IS NULL), t.due ASC, t.created_at ASC`)
       .all() as unknown as TaskJoinRow[];
+    return rows.map(mapTaskRow);
+  } finally {
+    db.close();
+  }
+}
+
+/** Not-done tasks whose `@remind(...)` is at or before `now` (both local
+ * `YYYY-MM-DDTHH:MM`, so a plain string compare orders them correctly),
+ * oldest first — backs the Electron task-reminder scheduler. */
+export function queryDueReminders(workspacePath: string, now: string): IndexedTask[] {
+  const db = openIndexDb(workspacePath);
+  try {
+    const rows = db
+      .prepare(`${TASK_JOIN_SELECT} WHERE t.status != 'done' AND t.remind IS NOT NULL AND t.remind <= ? ORDER BY t.remind ASC`)
+      .all(now) as unknown as TaskJoinRow[];
     return rows.map(mapTaskRow);
   } finally {
     db.close();
@@ -441,7 +459,7 @@ export function queryFullTextSearch(workspacePath: string, input: SearchInput): 
     if (types.has('task')) {
       const rows = db
         .prepare(
-          `SELECT t.id, t.project_slug, t.text, t.status, t.due, t.priority, t.created_at, t.doing_since,
+          `SELECT t.id, t.project_slug, t.text, t.status, t.due, t.priority, t.remind, t.created_at, t.doing_since,
                   t.spent_minutes, t.done_at, t.tags, t.description, t.checklist,
                   p.name AS project_name, p.color AS project_color, p.group_name AS project_group, ${SNIPPET_EXPR('tasks_fts')} AS snippet
            FROM tasks_fts

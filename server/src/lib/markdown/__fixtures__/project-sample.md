@@ -18,4 +18,4 @@ color: '#4f86f7'
 
   Check with Linh about the hero image licensing before this goes live.
 - [x] Buy domain name @due(2026-08-01) @created(2026-07-20T10:00:00Z) @done(2026-08-01) <!-- id:t_1122aa -->
-- [ ] Write launch announcement blog post @created(2026-09-11T08:00:00Z) #content #high <!-- id:t_a1b2c3 -->
+- [ ] Write launch announcement blog post @remind(2026-09-12T09:30) @created(2026-09-11T08:00:00Z) #content #high <!-- id:t_a1b2c3 -->

@@ -1,6 +1,6 @@
 // Small, hand-rolled dictionary for the handful of native-OS strings the
 // Electron main process itself renders (tray menu, tray tooltip, the daily-
-// reminder notification) — PLAN.md "Localization": these aren't part of the
+// reminder and task-reminder notifications) — PLAN.md "Localization": these aren't part of the
 // React client bundle (which uses react-i18next, `client/src/i18n/`) and
 // don't need a full i18n library for four strings.
 //
@@ -25,7 +25,16 @@ export interface ReminderStrings {
   body: string;
 }
 
-const DICT: Record<Lang, TrayStrings & ReminderStrings> = {
+export interface TaskReminderStrings {
+  /** Notification action button (macOS/Windows only). */
+  snooze: string;
+  /** Title of the single summary notification shown when many task
+   * reminders come due at once (e.g. after waking from sleep). */
+  manyTitle: string;
+  manyBody: (count: number) => string;
+}
+
+const DICT: Record<Lang, TrayStrings & ReminderStrings & TaskReminderStrings> = {
   en: {
     tooltip: 'Jota',
     open: 'Open Jota',
@@ -33,6 +42,9 @@ const DICT: Record<Lang, TrayStrings & ReminderStrings> = {
     quit: 'Quit',
     title: 'Time to journal',
     body: "You haven't written today's entry yet",
+    snooze: 'Snooze 10 min',
+    manyTitle: 'Task reminders',
+    manyBody: (count) => `${count} tasks are due for a reminder`,
   },
   vi: {
     tooltip: 'Jota',
@@ -41,6 +53,9 @@ const DICT: Record<Lang, TrayStrings & ReminderStrings> = {
     quit: 'Thoát',
     title: 'Đến giờ viết nhật ký',
     body: 'Bạn chưa viết nhật ký cho hôm nay',
+    snooze: 'Nhắc lại sau 10 phút',
+    manyTitle: 'Nhắc việc',
+    manyBody: (count) => `Có ${count} việc cần nhắc`,
   },
 };
 
@@ -49,6 +64,10 @@ export function trayStrings(lang: Lang): TrayStrings {
 }
 
 export function reminderStrings(lang: Lang): ReminderStrings {
+  return DICT[lang];
+}
+
+export function taskReminderStrings(lang: Lang): TaskReminderStrings {
   return DICT[lang];
 }
 

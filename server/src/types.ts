@@ -27,6 +27,10 @@ export interface Task {
   due: string | null;
   /** `@priority(...)` token; null if the task has none. */
   priority: TaskPriority | null;
+  /** `@remind(...)` token: `YYYY-MM-DDTHH:MM` in the user's *local* wall-clock
+   * time (no zone, same as a `datetime-local` input), or null. One-shot: the
+   * Electron scheduler removes it from the file when the notification fires. */
+  remind: string | null;
   /** ISO8601 UTC, set once at creation and never rewritten. */
   created: string;
   /** ISO8601 UTC, present only while status === 'doing'. */

@@ -9,6 +9,7 @@ import { HttpError } from '../lib/httpError.js';
 import { generateTaskId } from '../lib/ids.js';
 import {
   queryAllTasksForReport,
+  queryDueReminders,
   queryJournalLinksForTask,
   queryOpenTasks,
   querySearchTasks,
@@ -16,7 +17,7 @@ import {
   relevantDateOf,
   type IndexedTask,
 } from '../lib/index/queries.js';
-import type { ProjectBodyBlock } from '../lib/markdown/taskLine.js';
+import { normalizeRemindValue, type ProjectBodyBlock } from '../lib/markdown/taskLine.js';
 import { TASK_PRIORITIES } from '../types.js';
 import type { ChecklistItem, Task, TaskPriority, TaskStatus } from '../types.js';
 import { getProject, loadProjectFile, saveProjectFile } from './projects.js';
@@ -33,6 +34,8 @@ export interface CreateTaskInput {
   text: string;
   due?: string | null;
   priority?: TaskPriority | null;
+  /** `YYYY-MM-DDTHH:MM`, local time. */
+  remind?: string | null;
   tags?: string[];
   description?: string | null;
   checklist?: ChecklistItem[];
@@ -44,6 +47,8 @@ export interface UpdateTaskInput {
   due?: string | null;
   /** `null` clears the priority; `undefined` leaves it untouched. */
   priority?: TaskPriority | null;
+  /** `YYYY-MM-DDTHH:MM` local time; `null` clears, `undefined` leaves it. */
+  remind?: string | null;
   tags?: string[];
   /**
    * Full replacement of the task's checklist (sub-tasks), same
@@ -103,6 +108,16 @@ function normalizePriority(value: unknown): TaskPriority | null {
   throw new TaskServiceError(`priority must be one of ${TASK_PRIORITIES.join(', ')}`, 400);
 }
 
+/** Validates a caller-supplied reminder: blank/null clears it, otherwise it
+ * must be a real local `YYYY-MM-DDTHH:MM` (seconds are accepted and dropped,
+ * since some `datetime-local` inputs send them). */
+function normalizeRemind(value: unknown): string | null {
+  if (value === undefined || value === null || value === '') return null;
+  const normalized = typeof value === 'string' ? normalizeRemindValue(value) : null;
+  if (!normalized) throw new TaskServiceError('remind must be a local date-time in the form YYYY-MM-DDTHH:MM', 400);
+  return normalized;
+}
+
 export function createTask(workspacePath: string, slug: string, input: CreateTaskInput, origin = 'api'): Task {
   const text = input.text?.trim();
   if (!text) throw new TaskServiceError('text is required', 400);
@@ -114,6 +129,7 @@ export function createTask(workspacePath: string, slug: string, input: CreateTas
     text,
     due: input.due ?? null,
     priority: normalizePriority(input.priority),
+    remind: normalizeRemind(input.remind),
     created: new Date().toISOString(),
     doingSince: null,
     spentMinutes: 0,
@@ -145,6 +161,7 @@ export function updateTask(
   if (input.description !== undefined) task.description = input.description;
   if (input.due !== undefined) task.due = input.due;
   if (input.priority !== undefined) task.priority = normalizePriority(input.priority);
+  if (input.remind !== undefined) task.remind = normalizeRemind(input.remind);
   if (input.tags !== undefined) task.tags = input.tags;
   if (input.checklist !== undefined) task.checklist = input.checklist;
 
@@ -181,6 +198,29 @@ export function deleteTask(workspacePath: string, slug: string, taskId: string, 
   refreshLinkedTaskTitles(workspacePath, taskId, origin);
 }
 
+/**
+ * Called by the Electron scheduler right before it shows a task reminder's
+ * notification: removes the one-shot `@remind(...)` token (PLAN.md "Task
+ * reminders"). `expected` is the value the scheduler saw in the index; the
+ * token is only removed if the file still holds exactly that value, so a
+ * reminder rescheduled in the meantime (by the UI or an agent) is never
+ * wiped. Returns whether it cleared, i.e. whether the caller should notify.
+ */
+export function markTaskReminderFired(
+  workspacePath: string,
+  slug: string,
+  taskId: string,
+  expected: string,
+  origin = 'reminder',
+): boolean {
+  const parsed = loadProjectFile(workspacePath, slug);
+  const task = findTaskBlock(parsed.blocks, taskId).task;
+  if (task.status === 'done' || task.remind === null || task.remind !== expected) return false;
+  task.remind = null;
+  saveProjectFile(workspacePath, slug, parsed, origin, `reminder_fired ${taskId} (${slug})`);
+  return true;
+}
+
 // --- Aggregate/query reads (PLAN.md "Which reads go where" — these go
 // through the index, not the source files, and can show stale data until
 // the next reconciliation). ---
@@ -188,6 +228,15 @@ export function deleteTask(workspacePath: string, slug: string, taskId: string, 
 /** `GET /api/tasks/open` — every not-done task across all projects. */
 export function listOpenTasks(workspacePath: string): IndexedTask[] {
   return queryOpenTasks(workspacePath);
+}
+
+/** `GET /api/tasks/reminders/due?now=` — not-done tasks whose reminder is
+ * at or before `now`. `now` is the caller's local `YYYY-MM-DDTHH:MM`: like
+ * the daily reminder, the server never decides what local time it is. */
+export function listDueReminders(workspacePath: string, now: unknown): IndexedTask[] {
+  const normalized = typeof now === 'string' ? normalizeRemindValue(now) : null;
+  if (!normalized) throw new TaskServiceError('now must be a local date-time in the form YYYY-MM-DDTHH:MM', 400);
+  return queryDueReminders(workspacePath, normalized);
 }
 
 /** `GET /api/tasks/search?q=` — empty/whitespace-only query returns no

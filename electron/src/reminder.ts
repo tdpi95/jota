@@ -1,6 +1,6 @@
 import { Notification } from 'electron';
 
-import { asLang, type Lang, reminderStrings } from './i18n';
+import { asLang, type Lang, reminderStrings, taskReminderStrings } from './i18n';
 
 // The daily-reminder scheduler (PLAN.md "Daily reminder"): a main-process
 // interval, checked once a minute, comparing local wall-clock time against
@@ -13,6 +13,26 @@ import { asLang, type Lang, reminderStrings } from './i18n';
 // actual local clock about what day or time it is.
 
 const CHECK_INTERVAL_MS = 60_000;
+
+/** Task reminders (PLAN.md "Task reminders"): the notification's Snooze
+ * action pushes the reminder this far into the future. */
+const SNOOZE_MINUTES = 10;
+
+/** More task reminders than this coming due in one tick (e.g. the laptop
+ * slept through a morning's worth) collapse into a single summary
+ * notification instead of a stack of them. */
+const MAX_TASK_NOTIFICATIONS_PER_TICK = 3;
+
+// Electron's docs: a `Notification` that gets garbage-collected loses its
+// click/action handlers. Held here until it's dismissed or acted on.
+const liveNotifications = new Set<Notification>();
+
+function keepAlive(notification: Notification): Notification {
+  liveNotifications.add(notification);
+  const release = () => liveNotifications.delete(notification);
+  notification.on('close', release).on('click', release).on('action', release).on('failed', release);
+  return notification;
+}
 
 function pad(n: number): string {
   return String(n).padStart(2, '0');
@@ -29,6 +49,11 @@ function localDateOf(d: Date): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
+/** `YYYY-MM-DDTHH:MM`, local — the `@remind(...)` token's format. */
+function localDateTimeOf(d: Date): string {
+  return `${localDateOf(d)}T${localTimeOf(d)}`;
+}
+
 interface ActiveWorkspaceReminderFields {
   reminderTime?: string | null;
   lastReminderFiredDate?: string | null;
@@ -42,6 +67,9 @@ export interface ReminderSchedulerOptions {
    * notification's click handler (PLAN.md: "clicking the notification
    * shows/focuses the window and navigates to /journal"). */
   onNotificationClick: () => void;
+  /** Shows the window on a task's project page with that task highlighted
+   * (`null` taskId: the summary notification, which opens the Dashboard). */
+  onTaskNotificationClick: (projectSlug: string | null, taskId: string | null) => void;
   /** Called whenever a tick observes the app-wide language preference
    * (PLAN.md "Localization") differing from what the previous tick saw —
    * lets `main.ts` rebuild the tray menu without polling for that
@@ -96,7 +124,7 @@ async function checkOnce(port: number, onNotificationClick: () => void, language
   if (entryRes.entry.body.trim() !== '') return; // already journaled today — a smart no-op, not a nag
 
   const strings = reminderStrings(language);
-  new Notification({ title: strings.title, body: strings.body }).on('click', onNotificationClick).show();
+  keepAlive(new Notification({ title: strings.title, body: strings.body })).on('click', onNotificationClick).show();
 
   // Recorded only on an actual fire (never on a skip above) so a plain
   // "haven't checked yet today" state keeps re-checking every tick until
@@ -106,6 +134,73 @@ async function checkOnce(port: number, onNotificationClick: () => void, language
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ date: today }),
   });
+}
+
+interface DueReminderTask {
+  id: string;
+  projectSlug: string;
+  projectName: string;
+  text: string;
+  remind: string;
+}
+
+/**
+ * Task reminders (PLAN.md "Task reminders"): every not-done task in the
+ * active workspace whose one-shot `@remind(...)` is at or before the current
+ * local minute. Each one's token is removed through the server *before* its
+ * notification shows, and only a successful removal shows one: that is what
+ * stops it re-firing next tick, and the server refuses the removal if the
+ * reminder was rescheduled since the index was read.
+ */
+async function checkTaskReminders(
+  port: number,
+  onClick: ReminderSchedulerOptions['onTaskNotificationClick'],
+  language: Lang,
+): Promise<void> {
+  const base = `http://127.0.0.1:${port}/api`;
+  const res = await fetchJson<{ tasks: DueReminderTask[] }>(
+    `${base}/tasks/reminders/due?now=${encodeURIComponent(localDateTimeOf(new Date()))}`,
+  );
+  if (!res || res.tasks.length === 0) return;
+
+  const fired: DueReminderTask[] = [];
+  for (const task of res.tasks) {
+    const cleared = await fetchJson<{ cleared: boolean }>(
+      `${base}/projects/${encodeURIComponent(task.projectSlug)}/tasks/${encodeURIComponent(task.id)}/reminder/fired`,
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ remind: task.remind }) },
+    );
+    if (cleared?.cleared) fired.push(task);
+  }
+  if (fired.length === 0) return;
+
+  const strings = taskReminderStrings(language);
+  if (fired.length > MAX_TASK_NOTIFICATIONS_PER_TICK) {
+    keepAlive(new Notification({ title: strings.manyTitle, body: strings.manyBody(fired.length) }))
+      .on('click', () => onClick(null, null))
+      .show();
+    return;
+  }
+
+  for (const task of fired) {
+    // `actions` only render on macOS/Windows; on Linux the notification is
+    // click-only, and the reminder can be re-set from the task's edit form.
+    keepAlive(
+      new Notification({
+        title: task.text,
+        body: task.projectName,
+        actions: [{ type: 'button', text: strings.snooze }],
+      }),
+    )
+      .on('click', () => onClick(task.projectSlug, task.id))
+      .on('action', () => {
+        const snoozed = localDateTimeOf(new Date(Date.now() + SNOOZE_MINUTES * 60_000));
+        void fetchJson(
+          `${base}/projects/${encodeURIComponent(task.projectSlug)}/tasks/${encodeURIComponent(task.id)}/reminder/snooze`,
+          { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ remind: snoozed }) },
+        );
+      })
+      .show();
+  }
 }
 
 /** Starts the once-a-minute check; returns a function that stops it. */
@@ -129,6 +224,8 @@ export function startReminderScheduler(opts: ReminderSchedulerOptions): () => vo
       if (lastLanguage !== undefined && language !== lastLanguage) opts.onLanguageChange?.(language);
       lastLanguage = language;
 
+      // Independent of the journal reminder's early returns.
+      await checkTaskReminders(port, opts.onTaskNotificationClick, language);
       await checkOnce(port, opts.onNotificationClick, language);
     })().catch((err) => {
       console.error('[reminder] check failed:', err);

@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   status TEXT NOT NULL,
   due TEXT,
   priority TEXT,
+  remind TEXT,
   created_at TEXT NOT NULL,
   doing_since TEXT,
   spent_minutes INTEGER NOT NULL,
@@ -167,6 +168,15 @@ export function openIndexDb(workspacePath: string): DatabaseSync {
   // it backfilled on the next reconcile instead of staying NULL.
   try {
     db.exec('ALTER TABLE tasks ADD COLUMN priority TEXT');
+    db.exec('UPDATE projects SET source_mtime = 0');
+  } catch {
+    // already has the column
+  }
+  // Same for `remind` (task reminders): the Electron scheduler finds due
+  // reminders through this column, so a pre-existing `@remind(...)` token
+  // must be backfilled or it would never fire.
+  try {
+    db.exec('ALTER TABLE tasks ADD COLUMN remind TEXT');
     db.exec('UPDATE projects SET source_mtime = 0');
   } catch {
     // already has the column

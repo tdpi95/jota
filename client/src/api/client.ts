@@ -135,6 +135,8 @@ export interface CreateTaskInput {
   text: string;
   due?: string | null;
   priority?: TaskPriority | null;
+  /** `YYYY-MM-DDTHH:MM`, local time. */
+  remind?: string | null;
   tags?: string[];
   description?: string | null;
   checklist?: ChecklistItem[];
@@ -150,6 +152,8 @@ export interface UpdateTaskInput {
   due?: string | null;
   /** `null` clears the priority. */
   priority?: TaskPriority | null;
+  /** `null` clears the reminder. */
+  remind?: string | null;
   tags?: string[];
   /** Full replacement of the task's checklist (sub-tasks), same
    * full-replace-on-provide convention as `tags`. */

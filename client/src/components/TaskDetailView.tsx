@@ -9,6 +9,7 @@ import type { Task, TaskStatus } from '../types';
 import Backlinks from './Backlinks';
 import DueDateBadge from './DueDateBadge';
 import PriorityBadge from './PriorityBadge';
+import ReminderBadge from './ReminderBadge';
 import TaskStatusButton from './TaskStatusButton';
 import TimeSpentBadge from './TimeSpentBadge';
 
@@ -59,6 +60,7 @@ export default function TaskDetailView({
       <div className="task-meta-row">
         <PriorityBadge priority={task.priority} />
         <DueDateBadge due={task.due} />
+        {task.status !== 'done' && <ReminderBadge remind={task.remind} />}
         {hasChecklist && (
           <span className="checklist-badge">
             {checklistDoneCount}/{task.checklist.length}

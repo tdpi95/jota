@@ -14,6 +14,7 @@ export interface TaskFormValues {
   text: string;
   due: string | null;
   priority: TaskPriority | null;
+  remind: string | null;
   tags: string[];
   description: string | null;
   checklist: ChecklistItem[];
@@ -24,6 +25,7 @@ function initialValues(task?: Task, initialText?: string): TaskFormValues {
     text: task?.text ?? initialText ?? '',
     due: task?.due ?? null,
     priority: task?.priority ?? null,
+    remind: task?.remind ?? null,
     tags: task?.tags ?? [],
     description: task?.description ?? null,
     checklist: task?.checklist ?? [],
@@ -31,7 +33,7 @@ function initialValues(task?: Task, initialText?: string): TaskFormValues {
 }
 
 /**
- * Create/edit form for a task's text/due/tags/description. `compact` is
+ * Create/edit form for a task's text/due/priority/reminder/tags/description. `compact` is
  * just the single-line "add-task-row" quick-add (matching
  * design/Main.dc.html) — its "more fields" button hands the typed title to
  * `onMoreFields` instead of expanding inline, so the caller can open the
@@ -84,6 +86,7 @@ export default function TaskForm({
       text,
       due: values.due || null,
       priority: values.priority,
+      remind: values.remind || null,
       tags: values.tags,
       description: values.description?.trim() ? values.description : null,
       checklist: values.checklist,
@@ -150,6 +153,22 @@ export default function TaskForm({
             </option>
           ))}
         </select>
+      </div>
+      <div className="form-field">
+        <label>{t('taskForm.reminderLabel')}</label>
+        <div className="reminder-field">
+          <input
+            type="datetime-local"
+            value={values.remind ?? ''}
+            onChange={(e) => setValues({ ...values, remind: e.target.value || null })}
+          />
+          {values.remind && (
+            <button type="button" className="btn-secondary" onClick={() => setValues({ ...values, remind: null })}>
+              {t('taskForm.clearReminder')}
+            </button>
+          )}
+        </div>
+        <div className="reminder-field-hint">{t('taskForm.reminderHint')}</div>
       </div>
       <div className="form-field">
         <label>{t('taskForm.tagsLabel')}</label>

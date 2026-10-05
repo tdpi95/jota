@@ -70,10 +70,12 @@ export default function ProjectDetailPage() {
   // the task id via navigation state rather than a query param, so a raw
   // page refresh doesn't re-trigger the scroll/highlight. Expand the Done
   // column's "older" collapse first if that's where the task lives, since
-  // its row has no ref (isn't rendered) until then.
+  // its row has no ref (isn't rendered) until then. A task-reminder
+  // notification click (Electron main process, a full page load that can't
+  // carry router state) uses `?task=<id>` instead, stripped the same way.
   useEffect(() => {
     const navState = location.state as { highlightTaskId?: string } | null;
-    const taskId = navState?.highlightTaskId;
+    const taskId = navState?.highlightTaskId ?? new URLSearchParams(location.search).get('task');
     if (!taskId || !data) return;
     const task = data.project.tasks.find((t) => t.id === taskId);
     if (!task) return;
@@ -83,7 +85,7 @@ export default function ProjectDetailPage() {
     setHighlightedTaskId(taskId);
     navigate(location.pathname, { replace: true, state: null });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, location.state]);
+  }, [data, location.state, location.search]);
 
   useEffect(() => {
     if (!highlightedTaskId) return;
