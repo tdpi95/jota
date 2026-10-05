@@ -37,8 +37,27 @@ export default function ProjectDetailPage() {
   const [dragOverInfo, setDragOverInfo] = useState<{ status: TaskStatus; afterId: string | null } | null>(null);
   const [showAllDone, setShowAllDone] = useState(false);
   // View-only: orders the Todo/Doing columns by priority instead of the
-  // file's (drag-reorderable) order — nothing is written to the file.
+  // file's (drag-reorderable) order — nothing is written to the file. The
+  // choice persists across restarts (`~/.jota/config.json` via
+  // `GET/PUT /api/preferences/project-sort-by-priority`), same
+  // fetch-once-and-apply-on-top-of-the-default shape as the Dashboard's
+  // `pinnedOpen`.
   const [sortByPriority, setSortByPriority] = useState(false);
+  const { data: sortByPriorityData } = useQuery({
+    queryKey: ['projectSortByPriorityPreference'],
+    queryFn: () => api.getProjectSortByPriorityPreference(),
+  });
+  useEffect(() => {
+    if (sortByPriorityData) setSortByPriority(sortByPriorityData.enabled);
+  }, [sortByPriorityData]);
+  const setSortByPriorityMutation = useMutation({
+    mutationFn: (enabled: boolean) => api.setProjectSortByPriorityPreference(enabled),
+  });
+  function toggleSortByPriority() {
+    const next = !sortByPriority;
+    setSortByPriority(next);
+    setSortByPriorityMutation.mutate(next);
+  }
   const [highlightedTaskId, setHighlightedTaskId] = useState<string | null>(null);
   const rowRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
@@ -301,7 +320,7 @@ export default function ProjectDetailPage() {
           className={`ws-row-btn pd-sort-btn ${sortByPriority ? 'is-active' : ''}`}
           aria-pressed={sortByPriority}
           title={t('projectDetail.sortByPriorityHint')}
-          onClick={() => setSortByPriority((v) => !v)}
+          onClick={toggleSortByPriority}
         >
           <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M3 6h18" />

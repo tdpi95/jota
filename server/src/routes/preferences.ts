@@ -166,6 +166,25 @@ router.put('/dashboard-pinned-open', (req, res, next) => {
   }
 });
 
+// Project board's "Sort by priority" toggle — same shape as
+// /dashboard-pinned-open above.
+router.get('/project-sort-by-priority', (_req, res) => {
+  res.json({ enabled: workspaceService.getProjectSortByPriorityPreference() });
+});
+
+router.put('/project-sort-by-priority', (req, res, next) => {
+  try {
+    const { enabled } = req.body ?? {};
+    if (typeof enabled !== 'boolean') {
+      res.status(400).json({ error: 'enabled (boolean) is required' });
+      return;
+    }
+    res.json({ enabled: workspaceService.setProjectSortByPriorityPreference(enabled) });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // Dashboard's group-filter selection (milestone 26 follow-up) — same shape
 // as /dashboard-pinned-open above.
 router.get('/dashboard-group-filter', (_req, res) => {

@@ -109,6 +109,10 @@ export interface WorkspaceRegistry {
    * expanded is what the section (formerly "Recent projects") already
    * defaulted to before this preference existed. */
   dashboardPinnedOpen?: boolean;
+  /** Project board's "Sort by priority" toggle — app-wide, same reasoning as
+   * `theme` above. `undefined` normalizes to `false` (file order) in
+   * `services/workspaces.ts`. */
+  projectSortByPriority?: boolean;
   /** Dashboard's group-filter selection (PLAN.md "organize projects into
    * groups") — app-wide, not per-workspace, same reasoning as `theme` above
    * (a personal display preference, not vault content — group *names* are

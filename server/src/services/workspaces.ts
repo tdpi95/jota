@@ -372,6 +372,22 @@ export function setDashboardPinnedOpenPreference(open: boolean, homeDir: string 
 }
 
 /**
+ * Project board's "Sort by priority" toggle — app-wide, not per-workspace,
+ * same shape as the preferences above. `undefined` normalizes to `false`
+ * (the board's original file/drag order).
+ */
+export function getProjectSortByPriorityPreference(homeDir: string = os.homedir()): boolean {
+  return readRegistry(homeDir).projectSortByPriority ?? false;
+}
+
+export function setProjectSortByPriorityPreference(enabled: boolean, homeDir: string = os.homedir()): boolean {
+  const registry = readRegistry(homeDir);
+  registry.projectSortByPriority = enabled;
+  writeRegistry(registry, homeDir);
+  return enabled;
+}
+
+/**
  * Dashboard's group-filter selection — app-wide, not per-workspace, same
  * shape and reasoning as `getDashboardPinnedOpenPreference` above.
  * `undefined` normalizes to `[]` (no filter applied).

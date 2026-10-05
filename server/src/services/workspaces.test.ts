@@ -16,6 +16,7 @@ import {
   getCalendarModePreference,
   getDashboardGroupFilterPreference,
   getDashboardPinnedOpenPreference,
+  getProjectSortByPriorityPreference,
   getLanguagePreference,
   getLaunchAtLoginPreference,
   getNoteViewModePreference,
@@ -33,6 +34,7 @@ import {
   setCalendarModePreference,
   setDashboardGroupFilterPreference,
   setDashboardPinnedOpenPreference,
+  setProjectSortByPriorityPreference,
   setLanguagePreference,
   setNoteViewModePreference,
   setPinnedNotesPreference,
@@ -313,6 +315,17 @@ test('dashboard pinned-open preference defaults to true and persists an explicit
 
   setDashboardPinnedOpenPreference(true, homeDir);
   assert.equal(getDashboardPinnedOpenPreference(homeDir), true);
+});
+
+test('project sort-by-priority preference defaults to false and persists an explicit choice', () => {
+  const homeDir = scratchDir('jota-home-');
+  assert.equal(getProjectSortByPriorityPreference(homeDir), false);
+
+  setProjectSortByPriorityPreference(true, homeDir);
+  assert.equal(getProjectSortByPriorityPreference(homeDir), true);
+
+  setProjectSortByPriorityPreference(false, homeDir);
+  assert.equal(getProjectSortByPriorityPreference(homeDir), false);
 });
 
 test('dashboard group-filter preference defaults to empty and persists an explicit choice', () => {

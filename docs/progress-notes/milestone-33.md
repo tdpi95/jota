@@ -30,6 +30,12 @@ An isolated scratch server and a throwaway Vite config on spare ports. The user'
 
 ## Follow-up: Kanban "Sort by priority" toggle
 
-Requested right after the milestone. A `ProjectDetailPage` toolbar toggle (`aria-pressed`, `.ws-row-btn`) sorts the Todo and Doing columns with the shared `byPriority`. It is view-only and ephemeral, like the Dashboard status switch. It was not persisted because persisting needs a new `config.json` preference. Done stays newest-first.
+Requested right after the milestone. A `ProjectDetailPage` toolbar toggle (`aria-pressed`, `.ws-row-btn`) sorts the Todo and Doing columns with the shared `byPriority`. It is view-only. It started out ephemeral, like the Dashboard status switch, and was then persisted at the user's request (see below). Done stays newest-first.
 
 While it is on, within-column reordering is disabled: the drop indicators are hidden and a same-column drop is ignored, because `afterTaskId` is a position in the file and the visible order no longer matches it. A cross-column drop sends only `status`, with no `afterTaskId`, so the task keeps its file position. Verified live on a scratch server: with the toggle on, Todo ordered Medium, Low, Low, then unprioritized, with ties in file order, and the column returned to file order with it off. The drag-and-drop path itself was not exercised in the browser.
+
+### Persisting the toggle
+
+Requested next: remember the toggle. It follows the existing app-wide preference pattern (`~/.jota/config.json`, not per-workspace and not vault content). `projectSortByPriority?: boolean` is added to `WorkspaceRegistry`, with `get/setProjectSortByPriorityPreference` in `services/workspaces.ts` (default `false`) and `GET/PUT /api/preferences/project-sort-by-priority` (`{ enabled }`, 400 on a non-boolean). `ProjectDetailPage` fetches it once and applies it over the default, and writes it on each toggle.
+
+It is one setting shared by every project, not per project. Verified live on a scratch server: toggle on, full reload, still on and still sorted, and `config.json` had the key. The invalid-body 400 was confirmed with curl. `npm test -w server` is at 237 with the new default/persist test.

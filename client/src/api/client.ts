@@ -474,6 +474,16 @@ export function setDashboardPinnedOpenPreference(open: boolean): Promise<{ open:
   return request('/preferences/dashboard-pinned-open', { method: 'PUT', body: JSON.stringify({ open }) });
 }
 
+// Project board's "Sort by priority" toggle — same shape as
+// dashboard-pinned-open above.
+export function getProjectSortByPriorityPreference(): Promise<{ enabled: boolean }> {
+  return request('/preferences/project-sort-by-priority');
+}
+
+export function setProjectSortByPriorityPreference(enabled: boolean): Promise<{ enabled: boolean }> {
+  return request('/preferences/project-sort-by-priority', { method: 'PUT', body: JSON.stringify({ enabled }) });
+}
+
 // Dashboard's group-filter selection (milestone 26 follow-up) — same shape
 // as dashboard-pinned-open above.
 export function getDashboardGroupFilterPreference(): Promise<{ groups: string[] }> {
