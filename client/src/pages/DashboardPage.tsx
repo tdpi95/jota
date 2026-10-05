@@ -32,6 +32,11 @@ const BUCKET_LIMIT = 10;
  * GitHub) displays its own shortcut hint. */
 const SEARCH_SHORTCUT_LABEL = shortcutLabel("K");
 
+/** Which task buckets the Dashboard shows: everything (the default), just
+ * what's in progress, or just what's still to do (todo status). */
+type StatusView = "all" | "doing" | "todo";
+const STATUS_VIEWS: StatusView[] = ["all", "doing", "todo"];
+
 export default function DashboardPage() {
   const { t, i18n } = useTranslation();
   const language = i18n.language === "vi" ? "vi" : "en";
@@ -62,6 +67,7 @@ export default function DashboardPage() {
   >({});
   const [tagFilters, setTagFilters] = useState<string[]>([]);
   const [groupFilters, setGroupFilters] = useState<string[]>([]);
+  const [statusView, setStatusView] = useState<StatusView>("all");
 
   // Persists across restarts (`~/.jota/config.json` via
   // `GET/PUT /api/preferences/dashboard-pinned-open`) — same
@@ -208,15 +214,26 @@ export default function DashboardPage() {
         activeGroupFilters.includes(t.projectGroup),
     );
 
+  // The "Todo" view only lists tasks still in the todo status — a doing task
+  // lives in the "Doing" view instead — so the due-date buckets are built
+  // from this narrower list there and from every open task otherwise.
+  const dueBucketTasks =
+    statusView === "todo"
+      ? bucketTasks.filter((t) => t.status === "todo")
+      : bucketTasks;
   const overdue: IndexedTask[] = [];
   const dueToday: IndexedTask[] = [];
   const week: IndexedTask[] = [];
-  for (const t of bucketTasks) {
-    if (!t.due) continue;
-    const diff = daysBetween(today, t.due);
-    if (diff < 0) overdue.push(t);
+  // Only populated in the "Todo" view: todo tasks with no due date, or due
+  // more than a week out, which no due-date bucket above would ever show.
+  const later: IndexedTask[] = [];
+  for (const t of dueBucketTasks) {
+    const diff = t.due ? daysBetween(today, t.due) : null;
+    if (diff === null) later.push(t);
+    else if (diff < 0) overdue.push(t);
     else if (diff === 0) dueToday.push(t);
     else if (diff <= 7) week.push(t);
+    else later.push(t);
   }
   // Everything currently in progress, regardless of due date — a task with
   // no due date (or one due further out) would otherwise never appear on
@@ -485,6 +502,25 @@ export default function DashboardPage() {
           </div>
         )}
 
+        <div
+          className="cp-view-toggle dashboard-status-toggle"
+          role="radiogroup"
+          aria-label={t("dashboard.statusView.label")}
+        >
+          {STATUS_VIEWS.map((view) => (
+            <button
+              key={view}
+              type="button"
+              role="radio"
+              aria-checked={statusView === view}
+              className={`ws-row-btn ${statusView === view ? "is-active" : ""}`}
+              onClick={() => setStatusView(view)}
+            >
+              {t(`dashboard.statusView.${view}`)}
+            </button>
+          ))}
+        </div>
+
         {isLoading && (
           <p className="page-sub">{t("dashboard.loadingOpenTasks")}</p>
         )}
@@ -498,16 +534,29 @@ export default function DashboardPage() {
 
         {!isLoading && !isError && (
           <div className="dashboard-tasks">
-            {renderBucket("doing", t("dashboard.buckets.doing"), doing, {
-              hideIfEmpty: true,
-            })}
-            {renderBucket("today", t("dashboard.buckets.today"), dueToday, {
-              emptyLabel: t("dashboard.nothingDueToday"),
-            })}
-            {renderBucket("overdue", t("dashboard.buckets.overdue"), overdue, {
-              hideIfEmpty: true,
-            })}
-            {renderBucket("thisWeek", t("dashboard.buckets.thisWeek"), week)}
+            {statusView !== "todo" &&
+              renderBucket("doing", t("dashboard.buckets.doing"), doing, {
+                hideIfEmpty: statusView === "all",
+                emptyLabel: t("dashboard.nothingDoing"),
+              })}
+            {statusView !== "doing" && (
+              <>
+                {renderBucket("today", t("dashboard.buckets.today"), dueToday, {
+                  emptyLabel: t("dashboard.nothingDueToday"),
+                })}
+                {renderBucket(
+                  "overdue",
+                  t("dashboard.buckets.overdue"),
+                  overdue,
+                  { hideIfEmpty: true },
+                )}
+                {renderBucket("thisWeek", t("dashboard.buckets.thisWeek"), week)}
+                {statusView === "todo" &&
+                  renderBucket("later", t("dashboard.buckets.later"), later, {
+                    hideIfEmpty: true,
+                  })}
+              </>
+            )}
           </div>
         )}
       </div>

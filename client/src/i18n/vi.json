@@ -391,9 +391,17 @@
       "doing": "Đang làm",
       "today": "Đến hạn hôm nay",
       "overdue": "Quá hạn",
-      "thisWeek": "Tuần này"
+      "thisWeek": "Tuần này",
+      "later": "Sau này / chưa có hạn"
     },
     "nothingDueToday": "Không có việc nào đến hạn hôm nay.",
+    "nothingDoing": "Không có việc nào đang làm.",
+    "statusView": {
+      "label": "Trạng thái việc",
+      "all": "Tất cả",
+      "doing": "Đang làm",
+      "todo": "Cần làm"
+    },
     "showMore": "+{{count}} nữa",
     "showFewer": "Ẩn bớt",
     "filterByGroup": "Nhóm",

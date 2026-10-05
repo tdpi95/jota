@@ -574,6 +574,9 @@ textarea {
 .cp-view-toggle .ws-row-btn {
   margin-left: 0;
 }
+.dashboard-status-toggle {
+  margin-bottom: 16px;
+}
 .cp-mode-btn {
   display: inline-flex;
   align-items: center;

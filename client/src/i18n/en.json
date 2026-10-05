@@ -391,9 +391,17 @@
       "doing": "Doing",
       "today": "Due today",
       "overdue": "Overdue",
-      "thisWeek": "This week"
+      "thisWeek": "This week",
+      "later": "Later / no due date"
     },
     "nothingDueToday": "Nothing due today.",
+    "nothingDoing": "Nothing in progress.",
+    "statusView": {
+      "label": "Task status",
+      "all": "All",
+      "doing": "Doing",
+      "todo": "Todo"
+    },
     "showMore": "+{{count}} more",
     "showFewer": "Show fewer",
     "filterByGroup": "Group",
