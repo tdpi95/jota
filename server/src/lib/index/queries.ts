@@ -7,7 +7,7 @@
 // to lib/index/*.ts (PLAN.md).
 
 import { openIndexDb } from './db.js';
-import type { ChecklistItem, TaskStatus } from '../../types.js';
+import type { ChecklistItem, TaskPriority, TaskStatus } from '../../types.js';
 
 export interface IndexedTask {
   id: string;
@@ -20,6 +20,7 @@ export interface IndexedTask {
   text: string;
   status: TaskStatus;
   due: string | null;
+  priority: TaskPriority | null;
   createdAt: string;
   doingSince: string | null;
   spentMinutes: number;
@@ -35,6 +36,7 @@ interface TaskJoinRow {
   text: string;
   status: TaskStatus;
   due: string | null;
+  priority: TaskPriority | null;
   created_at: string;
   doing_since: string | null;
   spent_minutes: number;
@@ -57,6 +59,7 @@ function mapTaskRow(row: TaskJoinRow): IndexedTask {
     text: row.text,
     status: row.status,
     due: row.due,
+    priority: row.priority,
     createdAt: row.created_at,
     doingSince: row.doing_since,
     spentMinutes: row.spent_minutes,
@@ -68,7 +71,7 @@ function mapTaskRow(row: TaskJoinRow): IndexedTask {
 }
 
 const TASK_JOIN_SELECT = `
-  SELECT t.id, t.project_slug, t.text, t.status, t.due, t.created_at, t.doing_since,
+  SELECT t.id, t.project_slug, t.text, t.status, t.due, t.priority, t.created_at, t.doing_since,
          t.spent_minutes, t.done_at, t.tags, t.description, t.checklist,
          p.name AS project_name, p.color AS project_color, p.group_name AS project_group
   FROM tasks t
@@ -438,7 +441,7 @@ export function queryFullTextSearch(workspacePath: string, input: SearchInput): 
     if (types.has('task')) {
       const rows = db
         .prepare(
-          `SELECT t.id, t.project_slug, t.text, t.status, t.due, t.created_at, t.doing_since,
+          `SELECT t.id, t.project_slug, t.text, t.status, t.due, t.priority, t.created_at, t.doing_since,
                   t.spent_minutes, t.done_at, t.tags, t.description, t.checklist,
                   p.name AS project_name, p.color AS project_color, p.group_name AS project_group, ${SNIPPET_EXPR('tasks_fts')} AS snippet
            FROM tasks_fts

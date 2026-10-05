@@ -19,7 +19,7 @@ import {
 } from "../lib/date";
 import { usePinnedNotes, usePinnedProjects } from "../lib/pins";
 import { shortcutLabel } from "../lib/shortcuts";
-import { toTask } from "../lib/tasks";
+import { byPriority, toTask } from "../lib/tasks";
 import type { IndexedTask, TaskStatus } from "../types";
 
 /** Each task bucket (Doing/Today/Overdue/This week) below the fold shows at
@@ -283,7 +283,11 @@ export default function DashboardPage() {
   ) {
     if (tasks.length === 0 && opts.hideIfEmpty) return null;
     const expanded = expandedBuckets[key] ?? false;
-    const visibleTasks = expanded ? tasks : tasks.slice(0, BUCKET_LIMIT);
+    // Highest priority first within the bucket (stable, so equal priorities
+    // keep the server's due-date order) — sorted before the BUCKET_LIMIT cut
+    // so a high-priority task is never hidden behind "+N more".
+    const sorted = [...tasks].sort(byPriority);
+    const visibleTasks = expanded ? sorted : sorted.slice(0, BUCKET_LIMIT);
     const hiddenCount = tasks.length - visibleTasks.length;
     return (
       <div className="bucket" key={key}>

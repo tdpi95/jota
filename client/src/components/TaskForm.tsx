@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 
 import type { CreateTaskInput, UpdateTaskInput } from '../api/client';
 import { useUnsavedChanges } from '../lib/unsavedChanges';
-import type { ChecklistItem, Task } from '../types';
+import { TASK_PRIORITIES } from '../types';
+import type { ChecklistItem, Task, TaskPriority } from '../types';
 import AttachmentField, { useAttachmentField } from './AttachmentField';
 import ChecklistEditor from './ChecklistEditor';
 import MarkdownEditor from './MarkdownEditor';
@@ -12,6 +13,7 @@ import TagInput from './TagInput';
 export interface TaskFormValues {
   text: string;
   due: string | null;
+  priority: TaskPriority | null;
   tags: string[];
   description: string | null;
   checklist: ChecklistItem[];
@@ -21,6 +23,7 @@ function initialValues(task?: Task, initialText?: string): TaskFormValues {
   return {
     text: task?.text ?? initialText ?? '',
     due: task?.due ?? null,
+    priority: task?.priority ?? null,
     tags: task?.tags ?? [],
     description: task?.description ?? null,
     checklist: task?.checklist ?? [],
@@ -80,6 +83,7 @@ export default function TaskForm({
     onSubmit({
       text,
       due: values.due || null,
+      priority: values.priority,
       tags: values.tags,
       description: values.description?.trim() ? values.description : null,
       checklist: values.checklist,
@@ -131,6 +135,21 @@ export default function TaskForm({
       <div className="form-field">
         <label>{t('taskForm.dueDateLabel')}</label>
         <input type="date" value={values.due ?? ''} onChange={(e) => setValues({ ...values, due: e.target.value || null })} />
+      </div>
+      <div className="form-field">
+        <label>{t('taskForm.priorityLabel')}</label>
+        <select
+          className="quick-add-select"
+          value={values.priority ?? ''}
+          onChange={(e) => setValues({ ...values, priority: (e.target.value || null) as TaskPriority | null })}
+        >
+          <option value="">{t('priority.none')}</option>
+          {TASK_PRIORITIES.map((level) => (
+            <option key={level} value={level}>
+              {t(`priority.${level}`)}
+            </option>
+          ))}
+        </select>
       </div>
       <div className="form-field">
         <label>{t('taskForm.tagsLabel')}</label>

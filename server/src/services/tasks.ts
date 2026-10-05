@@ -17,7 +17,8 @@ import {
   type IndexedTask,
 } from '../lib/index/queries.js';
 import type { ProjectBodyBlock } from '../lib/markdown/taskLine.js';
-import type { ChecklistItem, Task, TaskStatus } from '../types.js';
+import { TASK_PRIORITIES } from '../types.js';
+import type { ChecklistItem, Task, TaskPriority, TaskStatus } from '../types.js';
 import { getProject, loadProjectFile, saveProjectFile } from './projects.js';
 import { refreshLinkedTaskTitles } from './journal.js';
 
@@ -31,6 +32,7 @@ export class TaskServiceError extends HttpError {
 export interface CreateTaskInput {
   text: string;
   due?: string | null;
+  priority?: TaskPriority | null;
   tags?: string[];
   description?: string | null;
   checklist?: ChecklistItem[];
@@ -40,6 +42,8 @@ export interface UpdateTaskInput {
   text?: string;
   description?: string | null;
   due?: string | null;
+  /** `null` clears the priority; `undefined` leaves it untouched. */
+  priority?: TaskPriority | null;
   tags?: string[];
   /**
    * Full replacement of the task's checklist (sub-tasks), same
@@ -91,6 +95,14 @@ function applyStatusTransition(task: Task, newStatus: TaskStatus, now: Date): vo
   task.status = newStatus;
 }
 
+/** Validates a caller-supplied priority (REST bodies are untyped): a blank
+ * or null value means "no priority", anything else must be a known level. */
+function normalizePriority(value: unknown): TaskPriority | null {
+  if (value === undefined || value === null || value === '') return null;
+  if (typeof value === 'string' && (TASK_PRIORITIES as readonly string[]).includes(value)) return value as TaskPriority;
+  throw new TaskServiceError(`priority must be one of ${TASK_PRIORITIES.join(', ')}`, 400);
+}
+
 export function createTask(workspacePath: string, slug: string, input: CreateTaskInput, origin = 'api'): Task {
   const text = input.text?.trim();
   if (!text) throw new TaskServiceError('text is required', 400);
@@ -101,6 +113,7 @@ export function createTask(workspacePath: string, slug: string, input: CreateTas
     status: 'todo',
     text,
     due: input.due ?? null,
+    priority: normalizePriority(input.priority),
     created: new Date().toISOString(),
     doingSince: null,
     spentMinutes: 0,
@@ -131,6 +144,7 @@ export function updateTask(
   if (input.text !== undefined) task.text = input.text;
   if (input.description !== undefined) task.description = input.description;
   if (input.due !== undefined) task.due = input.due;
+  if (input.priority !== undefined) task.priority = normalizePriority(input.priority);
   if (input.tags !== undefined) task.tags = input.tags;
   if (input.checklist !== undefined) task.checklist = input.checklist;
 

@@ -4,6 +4,11 @@
 
 export type TaskStatus = 'todo' | 'doing' | 'done';
 
+/** Task priority, highest first. A task with no priority has `null`, not a
+ * fourth level. */
+export const TASK_PRIORITIES = ['high', 'medium', 'low'] as const;
+export type TaskPriority = (typeof TASK_PRIORITIES)[number];
+
 /** One sub-task checklist entry beneath a task — plain text + done state,
  * deliberately lightweight (no due/tags/time-tracking of its own, unlike a
  * top-level task) so it stays a quick, hand-editable GFM checkbox rather
@@ -20,6 +25,8 @@ export interface Task {
   text: string;
   /** YYYY-MM-DD, or null if no due date. */
   due: string | null;
+  /** `@priority(...)` token; null if the task has none. */
+  priority: TaskPriority | null;
   /** ISO8601 UTC, set once at creation and never rewritten. */
   created: string;
   /** ISO8601 UTC, present only while status === 'doing'. */

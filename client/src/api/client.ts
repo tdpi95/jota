@@ -21,6 +21,7 @@ import type {
   SearchResult,
   SyncStatus,
   Task,
+  TaskPriority,
   TaskStatus,
   WebDavConflictDetail,
   WebDavFileVersion,
@@ -133,6 +134,7 @@ export function deleteProject(slug: string): Promise<void> {
 export interface CreateTaskInput {
   text: string;
   due?: string | null;
+  priority?: TaskPriority | null;
   tags?: string[];
   description?: string | null;
   checklist?: ChecklistItem[];
@@ -146,6 +148,8 @@ export interface UpdateTaskInput {
   text?: string;
   description?: string | null;
   due?: string | null;
+  /** `null` clears the priority. */
+  priority?: TaskPriority | null;
   tags?: string[];
   /** Full replacement of the task's checklist (sub-tasks), same
    * full-replace-on-provide convention as `tags`. */

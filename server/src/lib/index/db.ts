@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   text TEXT NOT NULL,
   status TEXT NOT NULL,
   due TEXT,
+  priority TEXT,
   created_at TEXT NOT NULL,
   doing_since TEXT,
   spent_minutes INTEGER NOT NULL,
@@ -157,6 +158,16 @@ export function openIndexDb(workspacePath: string): DatabaseSync {
   // error on every subsequent open once it's there.
   try {
     db.exec("ALTER TABLE tasks ADD COLUMN checklist TEXT NOT NULL DEFAULT '[]'");
+  } catch {
+    // already has the column
+  }
+  // Same shape for `priority` (task priority): the new column needs the
+  // usual source_mtime reset so a task whose file already carries an
+  // `@priority(...)` token (hand-edited, or written by a newer build) gets
+  // it backfilled on the next reconcile instead of staying NULL.
+  try {
+    db.exec('ALTER TABLE tasks ADD COLUMN priority TEXT');
+    db.exec('UPDATE projects SET source_mtime = 0');
   } catch {
     // already has the column
   }

@@ -1,10 +1,12 @@
-import type { ChecklistItem, Task, TaskStatus } from '../../types.js';
+import { TASK_PRIORITIES } from '../../types.js';
+import type { ChecklistItem, Task, TaskPriority, TaskStatus } from '../../types.js';
 
 // The task-line grammar: everything else (services, MCP tools, UI) depends on
 // this being exactly right. See PLAN.md's "Storage format" section for the
 // grammar spec. On write, tokens are always re-emitted in this fixed order:
 //
-//   @due(YYYY-MM-DD) -> @created(ISO8601 UTC) -> @doingSince(ISO8601 UTC)
+//   @due(YYYY-MM-DD) -> @priority(high|medium|low) -> @created(ISO8601 UTC)
+//     -> @doingSince(ISO8601 UTC)
 //     -> @spent(XhYm) -> @done(YYYY-MM-DD) -> #tag(s) -> <!-- id:t_xxxxxx -->
 //
 // On read, tokens are accepted in any order/whitespace — the regex below
@@ -20,7 +22,7 @@ const CHECKLIST_ITEM_RE = /^- \[( |x)\] (.*)$/;
 /** Matches one recognized inline token; alternation groups line up 1:1 with
  * the `groups` destructure in parseTaskTokens below. */
 const TOKEN_RE =
-  /@due\(([^)]*)\)|@created\(([^)]*)\)|@doingSince\(([^)]*)\)|@spent\(([^)]*)\)|@done\(([^)]*)\)|#([^\s#()]+)|<!--\s*id:(\S+?)\s*-->/g;
+  /@due\(([^)]*)\)|@priority\(([^)]*)\)|@created\(([^)]*)\)|@doingSince\(([^)]*)\)|@spent\(([^)]*)\)|@done\(([^)]*)\)|#([^\s#()]+)|<!--\s*id:(\S+?)\s*-->/g;
 
 /** A parsed project body is a sequence of blocks: recognized tasks, and raw
  * content (anything else) preserved verbatim so the parser never silently
@@ -52,9 +54,18 @@ export function parseDuration(raw: string): number {
   return days * 1440 + hours * 60 + minutes;
 }
 
+/** Lenient on read, like the rest of the grammar: an unrecognized value (a
+ * hand-typo like `@priority(urgent)`) is treated as no priority rather than
+ * failing the whole project file to parse. */
+function parsePriority(raw: string): TaskPriority | null {
+  const value = raw.trim().toLowerCase();
+  return (TASK_PRIORITIES as readonly string[]).includes(value) ? (value as TaskPriority) : null;
+}
+
 interface ParsedTokens {
   text: string;
   due: string | null;
+  priority: TaskPriority | null;
   created: string;
   doingSince: string | null;
   spentMinutes: number;
@@ -65,6 +76,7 @@ interface ParsedTokens {
 
 function parseTaskTokens(rest: string): ParsedTokens {
   let due: string | null = null;
+  let priority: TaskPriority | null = null;
   let created: string | null = null;
   let doingSince: string | null = null;
   let spentMinutes = 0;
@@ -73,8 +85,9 @@ function parseTaskTokens(rest: string): ParsedTokens {
   let id: string | null = null;
 
   const text = rest
-    .replace(TOKEN_RE, (_m, dueM, createdM, doingSinceM, spentM, doneM, tagM, idM) => {
+    .replace(TOKEN_RE, (_m, dueM, priorityM, createdM, doingSinceM, spentM, doneM, tagM, idM) => {
       if (dueM !== undefined) due = dueM;
+      else if (priorityM !== undefined) priority = parsePriority(priorityM);
       else if (createdM !== undefined) created = createdM;
       else if (doingSinceM !== undefined) doingSince = doingSinceM;
       else if (spentM !== undefined) spentMinutes = parseDuration(spentM);
@@ -89,7 +102,7 @@ function parseTaskTokens(rest: string): ParsedTokens {
   if (!created) throw new Error(`Task line missing required @created(...) token: "${rest}"`);
   if (!id) throw new Error(`Task line missing required <!-- id:... --> token: "${rest}"`);
 
-  return { text, due, created, doingSince, spentMinutes, doneAt, tags, id };
+  return { text, due, priority, created, doingSince, spentMinutes, doneAt, tags, id };
 }
 
 /** Serializes one task to its checkbox line + indented checklist/description
@@ -106,6 +119,7 @@ export function serializeTask(task: Task): string {
 
   const tokens: string[] = [];
   if (task.due) tokens.push(`@due(${task.due})`);
+  if (task.priority) tokens.push(`@priority(${task.priority})`);
   tokens.push(`@created(${task.created})`);
   if (task.doingSince) tokens.push(`@doingSince(${task.doingSince})`);
   if (task.spentMinutes > 0) tokens.push(`@spent(${formatDuration(task.spentMinutes)})`);
@@ -197,6 +211,7 @@ export function parseProjectBody(body: string): ProjectBodyBlock[] {
         status,
         text: tokens.text,
         due: tokens.due,
+        priority: tokens.priority,
         created: tokens.created,
         doingSince: tokens.doingSince,
         spentMinutes: tokens.spentMinutes,

@@ -1476,6 +1476,27 @@ textarea {
   color: var(--ink-muted);
   border: 1px dashed var(--border-muted);
 }
+.priority-badge {
+  font-size: 10.5px;
+  padding: 2px 8px;
+  border-radius: 20px;
+  font-weight: 700;
+  font-family: "JetBrains Mono", monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.priority-badge.high {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.priority-badge.medium {
+  background: var(--today-bg);
+  color: var(--today-fg);
+}
+.priority-badge.low {
+  background: var(--good-soft);
+  color: var(--good);
+}
 .tag-pill {
   font-size: 10px;
   padding: 2px 8px;

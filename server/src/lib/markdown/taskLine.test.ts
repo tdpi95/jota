@@ -7,7 +7,7 @@ import path from 'node:path';
 import { parseProjectFile, serializeProjectFile, tasksOfProject } from './project.js';
 import { parseJournalFile, serializeJournalFile } from './journal.js';
 import { parseNoteFile, serializeNoteFile } from './note.js';
-import { formatDuration, parseDuration, serializeTask } from './taskLine.js';
+import { formatDuration, parseDuration, parseProjectBody, serializeTask, tasksOf } from './taskLine.js';
 import type { Task } from '../../types.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -41,6 +41,7 @@ test('project file parses frontmatter and every task field', () => {
     status: 'doing',
     text: 'Draft new homepage copy',
     due: '2026-09-20',
+    priority: 'high',
     created: '2026-09-08T09:15:00Z',
     doingSince: '2026-09-10T13:00:00Z',
     spentMinutes: 135,
@@ -58,6 +59,7 @@ test('project file parses frontmatter and every task field', () => {
     status: 'done',
     text: 'Buy domain name',
     due: '2026-08-01',
+    priority: null,
     created: '2026-07-20T10:00:00Z',
     doingSince: null,
     spentMinutes: 0,
@@ -71,6 +73,7 @@ test('project file parses frontmatter and every task field', () => {
     status: 'todo',
     text: 'Write launch announcement blog post',
     due: null,
+    priority: null,
     created: '2026-09-11T08:00:00Z',
     doingSince: null,
     spentMinutes: 0,
@@ -178,6 +181,7 @@ test('serializeTask always re-emits tokens in the fixed order', () => {
     status: 'doing',
     text: 'Reordered input',
     due: '2026-03-01',
+    priority: 'medium',
     created: '2026-01-01T00:00:00Z',
     doingSince: '2026-01-02T00:00:00Z',
     spentMinutes: 60,
@@ -188,8 +192,42 @@ test('serializeTask always re-emits tokens in the fixed order', () => {
   };
   assert.equal(
     serializeTask(task),
-    '- [/] Reordered input @due(2026-03-01) @created(2026-01-01T00:00:00Z) @doingSince(2026-01-02T00:00:00Z) @spent(1h) #a #b <!-- id:t_zzzzzz -->',
+    '- [/] Reordered input @due(2026-03-01) @priority(medium) @created(2026-01-01T00:00:00Z) @doingSince(2026-01-02T00:00:00Z) @spent(1h) #a #b <!-- id:t_zzzzzz -->',
   );
+});
+
+test('@priority parses case-insensitively in any position, and an unknown value reads as no priority', () => {
+  const body = [
+    '- [ ] A @created(2026-01-01T00:00:00Z) <!-- id:t_aaaaaa --> @priority(HIGH)',
+    '- [ ] B @priority(urgent) @created(2026-01-01T00:00:00Z) <!-- id:t_bbbbbb -->',
+  ].join('\n');
+  const [a, b] = tasksOf(parseProjectBody(body));
+  assert.equal(a.priority, 'high');
+  assert.equal(a.text, 'A');
+  assert.equal(b.priority, null);
+  assert.equal(b.text, 'B');
+});
+
+test('serializeTask writes @priority right after @due and omits it when null', () => {
+  const base: Task = {
+    id: 't_pppppp',
+    status: 'todo',
+    text: 'Prioritized',
+    due: '2026-03-01',
+    priority: 'low',
+    created: '2026-01-01T00:00:00Z',
+    doingSince: null,
+    spentMinutes: 0,
+    doneAt: null,
+    tags: [],
+    description: null,
+    checklist: [],
+  };
+  assert.equal(
+    serializeTask(base),
+    '- [ ] Prioritized @due(2026-03-01) @priority(low) @created(2026-01-01T00:00:00Z) <!-- id:t_pppppp -->',
+  );
+  assert.ok(!serializeTask({ ...base, priority: null }).includes('@priority'));
 });
 
 test('serializeTask writes checklist items right after the checkbox line, before the description', () => {
@@ -198,6 +236,7 @@ test('serializeTask writes checklist items right after the checkbox line, before
     status: 'todo',
     text: 'Ship the feature',
     due: null,
+    priority: null,
     created: '2026-01-01T00:00:00Z',
     doingSince: null,
     spentMinutes: 0,
@@ -224,6 +263,7 @@ test('checklist round-trips through parse -> serialize and coexists with a descr
     status: 'todo',
     text: 'Ship the feature',
     due: null,
+    priority: null,
     created: '2026-01-01T00:00:00Z',
     doingSince: null,
     spentMinutes: 0,

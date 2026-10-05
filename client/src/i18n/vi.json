@@ -299,12 +299,19 @@
     "addItem": "+ Thêm mục",
     "removeItem": "Xóa mục"
   },
+  "priority": {
+    "none": "Không ưu tiên",
+    "high": "Cao",
+    "medium": "Trung bình",
+    "low": "Thấp"
+  },
   "taskForm": {
     "titleLabel": "Tiêu đề",
     "titlePlaceholder": "Tên công việc mới…",
     "moreFields": "Thêm trường",
     "addTask": "+ Thêm việc",
     "dueDateLabel": "Hạn chót",
+    "priorityLabel": "Mức ưu tiên",
     "tagsLabel": "Thẻ",
     "checklistLabel": "Việc cần làm",
     "descriptionLabel": "Mô tả",

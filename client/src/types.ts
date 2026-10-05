@@ -13,12 +13,17 @@ export interface ChecklistItem {
   done: boolean;
 }
 
+/** Highest first; a task with no priority has `null`, not a fourth level. */
+export const TASK_PRIORITIES = ['high', 'medium', 'low'] as const;
+export type TaskPriority = (typeof TASK_PRIORITIES)[number];
+
 export interface Task {
   id: string;
   status: TaskStatus;
   text: string;
   /** YYYY-MM-DD, or null if no due date. */
   due: string | null;
+  priority: TaskPriority | null;
   /** ISO8601 UTC, set once at creation and never rewritten. */
   created: string;
   /** ISO8601 UTC, present only while status === 'doing'. */
@@ -99,6 +104,7 @@ export interface IndexedTask {
   text: string;
   status: TaskStatus;
   due: string | null;
+  priority: TaskPriority | null;
   createdAt: string;
   doingSince: string | null;
   spentMinutes: number;

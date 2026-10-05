@@ -1,4 +1,17 @@
-import type { IndexedTask, Task } from '../types';
+import { TASK_PRIORITIES } from '../types';
+import type { IndexedTask, Task, TaskPriority } from '../types';
+
+/** Sort rank: high -> low, with no priority after every level. */
+function priorityRank(priority: TaskPriority | null): number {
+  return priority ? TASK_PRIORITIES.indexOf(priority) : TASK_PRIORITIES.length;
+}
+
+/** `Array.prototype.sort` comparator — highest priority first, unprioritized
+ * last. Sort is stable, so tasks of equal priority keep their existing
+ * (due-date) order. */
+export function byPriority(a: { priority: TaskPriority | null }, b: { priority: TaskPriority | null }): number {
+  return priorityRank(a.priority) - priorityRank(b.priority);
+}
 
 /** `GET /api/tasks/open`'s `IndexedTask` (project name/color/slug joined
  * in) -> the `Task` shape `TaskRow`/`TaskForm` actually render. Same fields
@@ -13,6 +26,7 @@ export function toTask(t: IndexedTask): Task {
     status: t.status,
     text: t.text,
     due: t.due,
+    priority: t.priority,
     created: t.createdAt,
     doingSince: t.doingSince,
     spentMinutes: t.spentMinutes,

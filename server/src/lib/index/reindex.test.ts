@@ -30,6 +30,7 @@ function makeTask(id: string, overrides: Partial<Task> = {}): Task {
     status: 'todo',
     text: `Task ${id}`,
     due: null,
+    priority: null,
     created: '2026-01-01T00:00:00.000Z',
     doingSince: null,
     spentMinutes: 0,

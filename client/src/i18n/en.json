@@ -299,12 +299,19 @@
     "addItem": "+ Add item",
     "removeItem": "Remove item"
   },
+  "priority": {
+    "none": "No priority",
+    "high": "High",
+    "medium": "Medium",
+    "low": "Low"
+  },
   "taskForm": {
     "titleLabel": "Title",
     "titlePlaceholder": "New task title…",
     "moreFields": "More fields",
     "addTask": "+ Add task",
     "dueDateLabel": "Due date",
+    "priorityLabel": "Priority",
     "tagsLabel": "Tags",
     "checklistLabel": "Checklist",
     "descriptionLabel": "Description",

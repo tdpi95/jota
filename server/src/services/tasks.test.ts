@@ -53,6 +53,30 @@ test('createTask appends a task with required tokens, indexes, and commits', () 
   assert.equal(getHistory(ws)[0].message, `[api] create_task ${task.id} (website-redesign)`);
 });
 
+test('priority can be set on create, changed, and cleared; invalid values are rejected', () => {
+  const ws = scratchWorkspace();
+  createProject(ws, { name: 'Prio' });
+
+  const task = createTask(ws, 'prio', { text: 'Important', priority: 'high' });
+  assert.equal(task.priority, 'high');
+  assert.match(fs.readFileSync(projectFile(ws, 'prio'), 'utf8'), /@priority\(high\)/);
+  assert.equal(listOpenTasks(ws)[0].priority, 'high');
+
+  updateTask(ws, 'prio', task.id, { priority: 'low' });
+  assert.equal(listOpenTasks(ws)[0].priority, 'low');
+
+  // Leaving priority out of an unrelated update must not touch it.
+  updateTask(ws, 'prio', task.id, { text: 'Renamed' });
+  assert.equal(listOpenTasks(ws)[0].priority, 'low');
+
+  updateTask(ws, 'prio', task.id, { priority: null });
+  assert.equal(listOpenTasks(ws)[0].priority, null);
+  assert.ok(!fs.readFileSync(projectFile(ws, 'prio'), 'utf8').includes('@priority'));
+
+  assert.throws(() => createTask(ws, 'prio', { text: 'Bad', priority: 'urgent' as never }), /priority must be one of/);
+  assert.throws(() => updateTask(ws, 'prio', task.id, { priority: 'urgent' as never }), /priority must be one of/);
+});
+
 test('createTask requires non-empty text', () => {
   const ws = scratchWorkspace();
   createProject(ws, { name: 'Website Redesign' });

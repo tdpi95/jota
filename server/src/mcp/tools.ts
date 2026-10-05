@@ -18,6 +18,7 @@ import * as searchService from '../services/search.js';
 import * as taskService from '../services/tasks.js';
 
 const TASK_STATUS = z.enum(['todo', 'doing', 'done']);
+const TASK_PRIORITY = z.enum(['high', 'medium', 'low']);
 const DATE = z.string().describe('YYYY-MM-DD');
 const CHECKLIST_ITEM = z.object({ text: z.string(), done: z.boolean() });
 const CONTENT_TYPE = z.enum(['task', 'note', 'journal', 'project']);
@@ -65,14 +66,15 @@ export function registerTools(server: McpServer, workspacePath: string): void {
         projectSlug: z.string().describe('The project the task belongs to — see list_projects.'),
         text: z.string().describe('The task title.'),
         due: z.string().optional().describe('YYYY-MM-DD due date.'),
+        priority: TASK_PRIORITY.optional().describe('Omit for no priority.'),
         tags: z.array(z.string()).optional(),
         description: z.string().optional().describe('Free-text description.'),
         checklist: z.array(CHECKLIST_ITEM).optional().describe('Sub-task checklist items, in order.'),
       },
     },
-    ({ projectSlug, text, due, tags, description, checklist }) =>
+    ({ projectSlug, text, due, priority, tags, description, checklist }) =>
       wrap(() =>
-        taskService.createTask(workspacePath, projectSlug, { text, due, tags, description, checklist }, 'mcp:create_task'),
+        taskService.createTask(workspacePath, projectSlug, { text, due, priority, tags, description, checklist }, 'mcp:create_task'),
       ),
   );
 
@@ -81,7 +83,7 @@ export function registerTools(server: McpServer, workspacePath: string): void {
     {
       title: 'Update task',
       description:
-        "Updates a task's text/description/due/tags/checklist, or transitions its status. Moving to 'doing' starts the time " +
+        "Updates a task's text/description/due/priority/tags/checklist, or transitions its status. Moving to 'doing' starts the time " +
         "tracker; moving away from 'doing' automatically folds elapsed time into spentMinutes — there is no separate " +
         'start/stop tool. `checklist`, if given, replaces the whole sub-task list — read the task first (get_project/' +
         'search_tasks) to toggle/add/remove one item without losing the others.',
@@ -91,18 +93,19 @@ export function registerTools(server: McpServer, workspacePath: string): void {
         text: z.string().optional(),
         description: z.string().nullable().optional(),
         due: z.string().nullable().optional(),
+        priority: TASK_PRIORITY.nullable().optional().describe('null clears the priority.'),
         tags: z.array(z.string()).optional(),
         checklist: z.array(CHECKLIST_ITEM).optional().describe('Full replacement of the sub-task checklist.'),
         status: TASK_STATUS.optional(),
       },
     },
-    ({ projectSlug, taskId, text, description, due, tags, checklist, status }) =>
+    ({ projectSlug, taskId, text, description, due, priority, tags, checklist, status }) =>
       wrap(() =>
         taskService.updateTask(
           workspacePath,
           projectSlug,
           taskId,
-          { text, description, due, tags, checklist, status },
+          { text, description, due, priority, tags, checklist, status },
           'mcp:update_task',
         ),
       ),
