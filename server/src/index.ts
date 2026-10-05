@@ -12,6 +12,7 @@ import { pathToFileURL } from 'node:url';
 import { HttpError } from './lib/httpError.js';
 import { reconcileWorkspace } from './lib/index/reindex.js';
 import attachmentsRouter from './routes/attachments.js';
+import autoSyncRouter from './routes/autoSync.js';
 import calendarRouter from './routes/calendar.js';
 import indexRouter from './routes/index.js';
 import journalRouter from './routes/journal.js';
@@ -28,6 +29,7 @@ import tasksRouter from './routes/tasks.js';
 import vaultRouter from './routes/vault.js';
 import webdavSyncRouter from './routes/webdavSync.js';
 import workspacesRouter from './routes/workspaces.js';
+import { startAutoSyncScheduler } from './services/autoSync.js';
 import * as workspaceService from './services/workspaces.js';
 
 const handleServiceError: ErrorRequestHandler = (err, _req, res, _next) => {
@@ -48,6 +50,7 @@ export function createApp() {
   app.use('/api/index', indexRouter);
   app.use('/api/vault/git', syncRouter);
   app.use('/api/vault/webdav', webdavSyncRouter);
+  app.use('/api/vault/auto-sync', autoSyncRouter);
   app.use('/api/vault', vaultRouter);
   app.use('/api/projects', projectsRouter);
   app.use('/api/projects/:slug/tasks', tasksRouter);
@@ -106,6 +109,10 @@ export function startServer(port = 0, host = '127.0.0.1'): Promise<{ server: Ser
           console.error(`[index] startup index reconcile failed for ${active.path}:`, (err as Error).message);
         }
       }
+      // Auto sync (PLAN.md "Auto sync") lives with the listening server, not
+      // createApp, so tests that build an app never start a timer.
+      const stopAutoSync = startAutoSyncScheduler();
+      server.once('close', stopAutoSync);
       const address = server.address();
       const actualPort = typeof address === 'object' && address !== null ? address.port : port;
       resolve({ server, port: actualPort });

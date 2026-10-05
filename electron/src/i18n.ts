@@ -1,6 +1,6 @@
 // Small, hand-rolled dictionary for the handful of native-OS strings the
 // Electron main process itself renders (tray menu, tray tooltip, the daily-
-// reminder and task-reminder notifications) — PLAN.md "Localization": these aren't part of the
+// reminder, task-reminder and sync-conflict notifications) — PLAN.md "Localization": these aren't part of the
 // React client bundle (which uses react-i18next, `client/src/i18n/`) and
 // don't need a full i18n library for four strings.
 //
@@ -34,7 +34,20 @@ export interface TaskReminderStrings {
   manyBody: (count: number) => string;
 }
 
-const DICT: Record<Lang, TrayStrings & ReminderStrings & TaskReminderStrings> = {
+/** Auto sync (PLAN.md "Auto sync"): shown when a run finds new conflicts. */
+export interface SyncConflictStrings {
+  title: string;
+  oneBody: (path: string) => string;
+  manyBody: (count: number) => string;
+}
+
+interface SyncConflictDict {
+  syncConflictTitle: string;
+  syncConflictOneBody: (path: string) => string;
+  syncConflictManyBody: (count: number) => string;
+}
+
+const DICT: Record<Lang, TrayStrings & ReminderStrings & TaskReminderStrings & SyncConflictDict> = {
   en: {
     tooltip: 'Jota',
     open: 'Open Jota',
@@ -45,6 +58,9 @@ const DICT: Record<Lang, TrayStrings & ReminderStrings & TaskReminderStrings> = 
     snooze: 'Snooze 10 min',
     manyTitle: 'Task reminders',
     manyBody: (count) => `${count} tasks are due for a reminder`,
+    syncConflictTitle: 'Sync conflict',
+    syncConflictOneBody: (path) => `${path} changed on both this device and the server. Open Settings to resolve it.`,
+    syncConflictManyBody: (count) => `${count} files changed on both this device and the server. Open Settings to resolve them.`,
   },
   vi: {
     tooltip: 'Jota',
@@ -56,6 +72,9 @@ const DICT: Record<Lang, TrayStrings & ReminderStrings & TaskReminderStrings> = 
     snooze: 'Nhắc lại sau 10 phút',
     manyTitle: 'Nhắc việc',
     manyBody: (count) => `Có ${count} việc cần nhắc`,
+    syncConflictTitle: 'Xung đột đồng bộ',
+    syncConflictOneBody: (path) => `${path} đã bị sửa cả trên máy này và trên máy chủ. Mở Cài đặt để xử lý.`,
+    syncConflictManyBody: (count) => `${count} tệp đã bị sửa cả trên máy này và trên máy chủ. Mở Cài đặt để xử lý.`,
   },
 };
 
@@ -69,6 +88,11 @@ export function reminderStrings(lang: Lang): ReminderStrings {
 
 export function taskReminderStrings(lang: Lang): TaskReminderStrings {
   return DICT[lang];
+}
+
+export function syncConflictStrings(lang: Lang): SyncConflictStrings {
+  const d = DICT[lang];
+  return { title: d.syncConflictTitle, oneBody: d.syncConflictOneBody, manyBody: d.syncConflictManyBody };
 }
 
 /** Normalizes anything unexpected (a fetch failure, an older/foreign value)

@@ -19,6 +19,7 @@ import { getFreePort } from './freePort';
 import { asLang, type Lang } from './i18n';
 import { getLaunchAtLogin, setLaunchAtLogin } from './loginItem';
 import { startReminderScheduler } from './reminder';
+import { startSyncNotifier } from './syncNotifier';
 import { applyTrayLanguage, createTray, type TrayCallbacks } from './tray';
 
 const isDev = !app.isPackaged;
@@ -35,6 +36,7 @@ let serverProcess: ChildProcess | null = null;
 let serverPort: number | null = null;
 let isQuitting = false;
 let stopReminderScheduler: (() => void) | null = null;
+let stopSyncNotifier: (() => void) | null = null;
 let tray: Tray | null = null;
 let trayCallbacks: TrayCallbacks | null = null;
 
@@ -448,6 +450,10 @@ if (process.argv.includes(APPIMAGE_MCP_SERVER_FLAG)) {
             if (tray && trayCallbacks) applyTrayLanguage(tray, trayCallbacks, lang);
           },
         });
+        stopSyncNotifier = startSyncNotifier({
+          getServerPort: () => serverPort,
+          onNotificationClick: () => navigateMainWindow('/settings'),
+        });
       })
       .catch((err) => {
         console.error('[main] startup failed:', err);
@@ -470,6 +476,7 @@ if (process.argv.includes(APPIMAGE_MCP_SERVER_FLAG)) {
 
     app.on('will-quit', () => {
       stopReminderScheduler?.();
+      stopSyncNotifier?.();
       stopServer();
     });
   }

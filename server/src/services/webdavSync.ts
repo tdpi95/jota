@@ -8,6 +8,7 @@ import os from 'node:os';
 
 import { HttpError } from '../lib/httpError.js';
 import { reconcileWorkspace } from '../lib/index/reindex.js';
+import { withSyncLock } from '../lib/sync/lock.js';
 import * as webdav from '../lib/sync/webdav.js';
 import type {
   WebDavConflictDetail,
@@ -121,7 +122,7 @@ export async function push(homeDir: string = os.homedir()): Promise<WebDavSyncRe
   const workspace = requireWebdavConfig(homeDir);
   let result: WebDavSyncResult;
   try {
-    result = await webdav.push(workspace.path, workspace.config);
+    result = await withSyncLock(workspace.path, () => webdav.push(workspace.path, workspace.config));
   } catch (err) {
     throw new WebdavSyncServiceError(`push failed: ${(err as Error).message}`, 502);
   }
@@ -135,7 +136,7 @@ export async function pull(homeDir: string = os.homedir()): Promise<WebDavSyncRe
   const workspace = requireWebdavConfig(homeDir);
   let result: WebDavSyncResult;
   try {
-    result = await webdav.pull(workspace.path, workspace.config);
+    result = await withSyncLock(workspace.path, () => webdav.pull(workspace.path, workspace.config));
   } catch (err) {
     throw new WebdavSyncServiceError(`pull failed: ${(err as Error).message}`, 502);
   }
@@ -195,7 +196,9 @@ export async function resolveConflict(
   const workspace = requireWebdavConfig(homeDir);
   let result: Awaited<ReturnType<typeof webdav.resolveConflict>>;
   try {
-    result = await webdav.resolveConflict(workspace.path, workspace.config, filePath, input.resolution, input.expected);
+    result = await withSyncLock(workspace.path, () =>
+      webdav.resolveConflict(workspace.path, workspace.config, filePath, input.resolution, input.expected)
+    );
   } catch (err) {
     throw new WebdavSyncServiceError(`resolving conflict failed: ${(err as Error).message}`, 502);
   }

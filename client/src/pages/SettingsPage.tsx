@@ -8,6 +8,7 @@ import { formatTimestamp } from '../lib/date';
 import { getJotaBridge, type ReminderSettings } from '../lib/jotaBridge';
 import { searchLocations, TEMPERATURE_UNITS, type LocationSearchResult, type TemperatureUnit, type WeatherLocation } from '../lib/weather';
 import { ACCENT_PALETTE_SWATCH, ACCENT_PALETTES, applyAccentPalette, applyTheme, THEMES, type AccentPalette, type ThemeMode } from '../lib/theme';
+import AutoSyncField from '../components/AutoSyncField';
 import WebdavConflictModal from '../components/WebdavConflictModal';
 import type { PullResult, WorkspaceSyncConfig } from '../types';
 
@@ -724,6 +725,7 @@ export default function SettingsPage() {
                   </div>
                 );
               })()}
+              {activeSync.provider === 'git-remote' && <AutoSyncField provider="git-remote" onRunFinished={invalidateSync} />}
             </div>
           )}
 
@@ -858,6 +860,7 @@ export default function SettingsPage() {
                   </div>
                 );
               })()}
+              {activeSync.provider === 'webdav' && <AutoSyncField provider="webdav" onRunFinished={invalidateSync} />}
             </div>
           )}
         </div>

@@ -68,6 +68,19 @@
       "lastSynced": "Đồng bộ lần cuối {{time}}",
       "neverSynced": "Chưa từng đồng bộ.",
       "conflictNotice": "Pull phát hiện xung đột nên đã bị hủy — không có gì thay đổi. Các file xung đột:",
+      "auto": {
+        "label": "Tự động đồng bộ",
+        "off": "Tắt",
+        "every": "{{count}} phút",
+        "hint": "Pull rồi push theo lịch này khi Jota đang chạy, kể cả khi đã đóng cửa sổ và app chỉ còn ở khay hệ thống. Các file thay đổi ở cả hai phía sẽ được bỏ qua để bạn tự xử lý, và bạn sẽ nhận được thông báo khi điều đó xảy ra.",
+        "running": "Đang tự động đồng bộ…",
+        "noRunYet": "Đang chờ lần tự động đồng bộ đầu tiên.",
+        "lastOk": "Tự động đồng bộ lần cuối {{time}}",
+        "lastConflicts_one": "Tự động đồng bộ lần cuối {{time}}: bỏ qua {{count}} file do xung đột",
+        "lastConflicts_other": "Tự động đồng bộ lần cuối {{time}}: bỏ qua {{count}} file do xung đột",
+        "lastFailed": "Tự động đồng bộ thất bại ({{time}}): {{error}}",
+        "saveFailed": "Không lưu được cài đặt tự động đồng bộ."
+      },
       "actionFailed": "Thao tác đồng bộ thất bại.",
       "webdav": {
         "urlLabel": "URL WebDAV",

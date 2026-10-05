@@ -48,6 +48,12 @@ export interface WorkspaceEntry {
    * owns all the wall-clock/local-date logic; the server never computes
    * "today" itself for this field, only stores what it's told. */
   lastReminderFiredDate?: string | null;
+  /** Auto sync interval in minutes for this workspace's active sync provider
+   * (PLAN.md "Auto sync"), or `null`/`undefined` for off — the default, so
+   * a workspace configured before this existed keeps syncing only when the
+   * user clicks Push/Pull. Kept across provider switches and disconnects;
+   * the scheduler simply does nothing while the provider is `none`. */
+  autoSyncMinutes?: number | null;
 }
 
 export interface WorkspaceRegistry {

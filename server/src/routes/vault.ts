@@ -6,6 +6,7 @@ import { Router } from 'express';
 
 import { reconcileWorkspace } from '../lib/index/reindex.js';
 import { getDiff, getHeadCommit, getHistory, revertCommit } from '../lib/vaultGit.js';
+import { getLocalChangeAt } from '../services/autoSync.js';
 import * as workspaceService from '../services/workspaces.js';
 
 const router = Router();
@@ -16,11 +17,13 @@ const router = Router();
 // the commit hash, not a body worth invalidating a cache over on its own:
 // the client compares hashes and, on a change, invalidates its whole query
 // cache (same "something changed, re-fetch everything" pattern the
-// WorkspaceSwitcher already uses for a workspace switch).
+// WorkspaceSwitcher already uses for a workspace switch). `syncedAt` is the
+// one change the hash can't show: an auto sync's WebDAV pull rewrites files
+// without committing them (PLAN.md "Auto sync").
 router.get('/head', (req, res, next) => {
   try {
     const workspace = workspaceService.getActiveWorkspaceOrThrow();
-    res.json({ hash: getHeadCommit(workspace.path) });
+    res.json({ hash: getHeadCommit(workspace.path), syncedAt: getLocalChangeAt(workspace.id) });
   } catch (err) {
     next(err);
   }

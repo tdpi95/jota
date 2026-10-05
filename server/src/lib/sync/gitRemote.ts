@@ -14,9 +14,35 @@ import { execFileSync } from 'node:child_process';
 
 import type { PullResult, SyncStatus } from './types.js';
 
-function run(workspacePath: string, args: string[], opts: { allowFailure?: boolean } = {}): string {
+/** Options for a push/pull nobody is watching (auto sync, PLAN.md "Auto
+ * sync"). `unattended` makes git fail fast instead of waiting on a
+ * credential or SSH-passphrase prompt that no one will answer — and since
+ * these calls are synchronous, a hung git would freeze the whole server. */
+export interface GitRunOptions {
+  unattended?: boolean;
+}
+
+const UNATTENDED_TIMEOUT_MS = 120_000;
+
+function unattendedEnv(): NodeJS.ProcessEnv {
+  return {
+    ...process.env,
+    GIT_TERMINAL_PROMPT: '0',
+    GCM_INTERACTIVE: 'never',
+    // Keep a user's own SSH command if they set one; only add BatchMode
+    // (no passphrase/host-key prompts) when git would use plain ssh.
+    GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND ?? 'ssh -o BatchMode=yes',
+  };
+}
+
+function run(workspacePath: string, args: string[], opts: { allowFailure?: boolean } & GitRunOptions = {}): string {
   try {
-    return execFileSync('git', args, { cwd: workspacePath, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    return execFileSync('git', args, {
+      cwd: workspacePath,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      ...(opts.unattended ? { env: unattendedEnv(), timeout: UNATTENDED_TIMEOUT_MS } : {}),
+    });
   } catch (err) {
     if (opts.allowFailure) return '';
     const stderr = (err as { stderr?: Buffer | string }).stderr?.toString().trim();
@@ -55,18 +81,18 @@ function remoteBranchExists(workspacePath: string, branch: string): boolean {
   }
 }
 
-export function push(workspacePath: string): void {
+export function push(workspacePath: string, opts: GitRunOptions = {}): void {
   if (!getRemote(workspacePath)) throw new Error('no remote configured — set one first');
   const branch = getCurrentBranch(workspacePath);
-  run(workspacePath, ['push', '-u', 'origin', branch]);
+  run(workspacePath, ['push', '-u', 'origin', branch], opts);
 }
 
 const CONFLICT_STATUS_RE = /^(UU|AA|DD|AU|UA|UD|DU) (.+)$/;
 
-export function pull(workspacePath: string): PullResult {
+export function pull(workspacePath: string, opts: GitRunOptions = {}): PullResult {
   if (!getRemote(workspacePath)) throw new Error('no remote configured — set one first');
   const branch = getCurrentBranch(workspacePath);
-  run(workspacePath, ['fetch', 'origin']);
+  run(workspacePath, ['fetch', 'origin'], opts);
 
   if (!remoteBranchExists(workspacePath, branch)) {
     return { conflict: false }; // remote has no history for this branch yet — nothing to pull

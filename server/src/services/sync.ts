@@ -66,10 +66,10 @@ function requireRemote(homeDir: string): { path: string; id: string } {
 }
 
 /** `POST /api/vault/git/push`. */
-export function push(homeDir: string = os.homedir()): void {
+export function push(homeDir: string = os.homedir(), opts: gitRemote.GitRunOptions = {}): void {
   const workspace = requireRemote(homeDir);
   try {
-    gitRemote.push(workspace.path);
+    gitRemote.push(workspace.path, opts);
   } catch (err) {
     throw new SyncServiceError(`push failed: ${(err as Error).message}`, 502);
   }
@@ -83,11 +83,11 @@ export function push(homeDir: string = os.homedir()): void {
  * whatever changed (PLAN.md "Recovery surface" applies the same pattern to
  * revert).
  */
-export function pull(homeDir: string = os.homedir()): PullResult {
+export function pull(homeDir: string = os.homedir(), opts: gitRemote.GitRunOptions = {}): PullResult {
   const workspace = requireRemote(homeDir);
   let result: PullResult;
   try {
-    result = gitRemote.pull(workspace.path);
+    result = gitRemote.pull(workspace.path, opts);
   } catch (err) {
     throw new SyncServiceError(`pull failed: ${(err as Error).message}`, 502);
   }

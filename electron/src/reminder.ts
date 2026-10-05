@@ -1,6 +1,7 @@
 import { Notification } from 'electron';
 
 import { asLang, type Lang, reminderStrings, taskReminderStrings } from './i18n';
+import { fetchJson, keepAlive } from './notify';
 
 // The daily-reminder scheduler (PLAN.md "Daily reminder"): a main-process
 // interval, checked once a minute, comparing local wall-clock time against
@@ -22,17 +23,6 @@ const SNOOZE_MINUTES = 10;
  * slept through a morning's worth) collapse into a single summary
  * notification instead of a stack of them. */
 const MAX_TASK_NOTIFICATIONS_PER_TICK = 3;
-
-// Electron's docs: a `Notification` that gets garbage-collected loses its
-// click/action handlers. Held here until it's dismissed or acted on.
-const liveNotifications = new Set<Notification>();
-
-function keepAlive(notification: Notification): Notification {
-  liveNotifications.add(notification);
-  const release = () => liveNotifications.delete(notification);
-  notification.on('close', release).on('click', release).on('action', release).on('failed', release);
-  return notification;
-}
 
 function pad(n: number): string {
   return String(n).padStart(2, '0');
@@ -76,19 +66,6 @@ export interface ReminderSchedulerOptions {
    * separately. Not called on the very first tick's initial read, only on
    * an actual change thereafter. */
   onLanguageChange?: (lang: Lang) => void;
-}
-
-async function fetchJson<T>(url: string, init?: RequestInit): Promise<T | null> {
-  try {
-    const res = await fetch(url, init);
-    if (!res.ok) return null;
-    return (await res.json()) as T;
-  } catch {
-    // Server not reachable this tick (starting up, restarting, whatever) —
-    // never let a network hiccup crash the scheduler or spam an error for
-    // something that'll just resolve itself on the next tick a minute later.
-    return null;
-  }
 }
 
 async function checkOnce(port: number, onNotificationClick: () => void, language: Lang): Promise<void> {

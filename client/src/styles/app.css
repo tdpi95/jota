@@ -3361,6 +3361,15 @@ a.wikilink:hover {
   margin-top: 12px;
   font-family: "JetBrains Mono", monospace;
 }
+/* Settings' Auto sync control, under a provider's Push/Pull block. */
+.sync-auto {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--hairline);
+}
+.sync-auto .sync-status {
+  margin-top: 8px;
+}
 /* Small inline busy indicator for an in-flight sync action (Push/Pull/Test
    connection) — uses currentColor so it matches whichever button/text color
    it's placed in, in both themes, with no new color tokens needed. */

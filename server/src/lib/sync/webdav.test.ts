@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
-import type { Server } from 'node:http';
+import http, { type Server } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, beforeEach, test } from 'node:test';
@@ -46,14 +46,18 @@ before(async () => {
     rootFileSystem: new webdavServer.PhysicalFileSystem(remoteRoot),
   });
 
-  httpServer = await new Promise<Server>((resolve) => davServer.start(0, (server) => resolve(server!)));
+  // Not `davServer.start(0)`: webdav-server reads a port of 0 as "unset" and
+  // falls back to its default 1900, so two test files using it at once
+  // collide and the second never starts. Serve it on a real ephemeral port.
+  httpServer = http.createServer((req, res) => davServer.executeRequest(req, res));
+  await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', resolve));
   const address = httpServer.address();
   const port = typeof address === 'object' && address !== null ? address.port : 0;
   config = { url: `http://127.0.0.1:${port}`, username: 'alice', password: 'secret' };
 });
 
 after(async () => {
-  await davServer.stopAsync();
+  await new Promise((resolve) => httpServer.close(resolve));
 });
 
 // Each test gets a fresh local workspace *and* a fresh remote root, so

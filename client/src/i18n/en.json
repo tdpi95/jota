@@ -68,6 +68,19 @@
       "lastSynced": "Last synced {{time}}",
       "neverSynced": "Never synced.",
       "conflictNotice": "Pull found conflicts and was aborted — nothing was changed. Conflicting files:",
+      "auto": {
+        "label": "Auto sync",
+        "off": "Off",
+        "every": "{{count}} min",
+        "hint": "Pulls, then pushes, on this schedule while Jota is running, including from the tray with the window closed. Files that changed on both sides are skipped and left for you to resolve, and you get a notification when that happens.",
+        "running": "Auto syncing…",
+        "noRunYet": "Waiting for the first auto sync.",
+        "lastOk": "Last auto sync {{time}}",
+        "lastConflicts_one": "Last auto sync {{time}}: {{count}} file skipped because of a conflict",
+        "lastConflicts_other": "Last auto sync {{time}}: {{count}} files skipped because of conflicts",
+        "lastFailed": "Last auto sync failed ({{time}}): {{error}}",
+        "saveFailed": "Couldn't save the auto sync setting."
+      },
       "actionFailed": "Sync action failed.",
       "webdav": {
         "urlLabel": "WebDAV URL",

@@ -6,6 +6,7 @@
 // backend's own write-path contract.
 
 import type {
+  AutoSyncStatus,
   CalendarDay,
   ChecklistItem,
   HistoryCommit,
@@ -324,7 +325,7 @@ export function revertVaultCommit(commit: string): Promise<{ commit: HistoryComm
  * to auto-refresh the UI after a change made outside the client's own
  * mutations (an MCP agent, most notably, but also a hand-edit + commit or a
  * `git pull`). */
-export function getVaultHead(): Promise<{ hash: string | null }> {
+export function getVaultHead(): Promise<{ hash: string | null; syncedAt: string | null }> {
   return request('/vault/head');
 }
 
@@ -393,6 +394,16 @@ export function resolveWebdavConflict(input: { path: string; resolution: WebDavR
     method: 'POST',
     body: JSON.stringify({ path: input.path, ...input.resolution, expected: input.expected }),
   });
+}
+
+/** Auto sync (PLAN.md "Auto sync") — provider-agnostic, like disconnect
+ * below: the server's scheduler syncs whichever provider is active. */
+export function getAutoSync(): Promise<AutoSyncStatus> {
+  return request('/vault/auto-sync');
+}
+
+export function setAutoSync(intervalMinutes: number | null): Promise<AutoSyncStatus> {
+  return request('/vault/auto-sync', { method: 'PUT', body: JSON.stringify({ intervalMinutes }) });
 }
 
 /** Provider-agnostic "disconnect" — resets the active workspace's sync

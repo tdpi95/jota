@@ -40,7 +40,9 @@ export default function VaultChangePoller() {
 
   useEffect(() => {
     if (data === undefined) return;
-    const hash = data.hash;
+    // `syncedAt` moves when an auto sync's WebDAV pull rewrote local files,
+    // which makes no commit for the hash to show (PLAN.md "Auto sync").
+    const hash = `${data.hash ?? ''}|${data.syncedAt ?? ''}`;
     if (lastHash.current !== undefined && lastHash.current !== hash) {
       // Don't re-invalidate the head query itself in the same sweep — it
       // already has the fresh value that triggered this.

@@ -138,6 +138,25 @@ export interface Workspace {
   sync?: WorkspaceSyncConfig;
 }
 
+/** `services/autoSync.ts`'s `AutoSyncRun`/`AutoSyncStatus` (PLAN.md "Auto
+ * sync") — a scheduled pull-then-push for whichever provider is active. */
+export interface AutoSyncRun {
+  at: string;
+  ok: boolean;
+  error: string | null;
+  conflicts: string[];
+  newConflicts: string[];
+  changedLocal: boolean;
+}
+
+export interface AutoSyncStatus {
+  intervalMinutes: number | null;
+  running: boolean;
+  lastRun: AutoSyncRun | null;
+}
+
+export const AUTO_SYNC_INTERVALS = [5, 15, 30, 60] as const;
+
 /** `lib/sync/types.ts`'s `SyncStatus`/`PullResult` — back the Settings page's
  * Sync panel (milestone 16, git-remote provider only). */
 export interface SyncStatus {
