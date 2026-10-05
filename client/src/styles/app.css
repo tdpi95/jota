@@ -582,6 +582,14 @@ textarea {
 .pd-toolbar .ws-row-btn {
   margin-left: 0;
 }
+/* Compact: icon + short label, smaller than the stock .ws-row-btn. */
+.pd-sort-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  font-size: 11px;
+}
 .dashboard-status-toggle {
   margin-bottom: 16px;
 }

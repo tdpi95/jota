@@ -298,11 +298,16 @@ export default function ProjectDetailPage() {
       <div className="pd-toolbar">
         <button
           type="button"
-          className={`ws-row-btn ${sortByPriority ? 'is-active' : ''}`}
+          className={`ws-row-btn pd-sort-btn ${sortByPriority ? 'is-active' : ''}`}
           aria-pressed={sortByPriority}
           title={t('projectDetail.sortByPriorityHint')}
           onClick={() => setSortByPriority((v) => !v)}
         >
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M3 6h18" />
+            <path d="M3 12h12" />
+            <path d="M3 18h6" />
+          </svg>
           {t('projectDetail.sortByPriority')}
         </button>
       </div>
