@@ -574,6 +574,14 @@ textarea {
 .cp-view-toggle .ws-row-btn {
   margin-left: 0;
 }
+.pd-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin: 12px 0 8px;
+}
+.pd-toolbar .ws-row-btn {
+  margin-left: 0;
+}
 .dashboard-status-toggle {
   margin-bottom: 16px;
 }

@@ -10,6 +10,7 @@ import ProjectForm from '../components/ProjectForm';
 import TaskForm from '../components/TaskForm';
 import TaskRow from '../components/TaskRow';
 import { daysBetween, todayStr, yearOf } from '../lib/date';
+import { byPriority } from '../lib/tasks';
 import type { Task, TaskStatus } from '../types';
 
 /** A project's Done column can grow without bound over the project's
@@ -35,6 +36,9 @@ export default function ProjectDetailPage() {
   const [draggingTaskId, setDraggingTaskId] = useState<string | null>(null);
   const [dragOverInfo, setDragOverInfo] = useState<{ status: TaskStatus; afterId: string | null } | null>(null);
   const [showAllDone, setShowAllDone] = useState(false);
+  // View-only: orders the Todo/Doing columns by priority instead of the
+  // file's (drag-reorderable) order — nothing is written to the file.
+  const [sortByPriority, setSortByPriority] = useState(false);
   const [highlightedTaskId, setHighlightedTaskId] = useState<string | null>(null);
   const rowRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
@@ -159,8 +163,17 @@ export default function ProjectDetailPage() {
   const olderDoneTasks = allDoneTasks.filter((t) => t.doneAt !== null && daysBetween(t.doneAt, today) > RECENT_DONE_DAYS);
   const visibleDoneTasks = showAllDone ? allDoneTasks : allDoneTasks.filter((t) => !olderDoneTasks.includes(t));
 
+  // Done is already newest-first, so the priority sort only applies to
+  // Todo/Doing. Array.prototype.sort is stable: equal priorities keep their
+  // file order. While it's on, within-column drag-reordering is disabled
+  // (the visual order no longer matches the file's, so "drop after task X"
+  // would write a position the user can't see); dragging between columns
+  // still changes status.
+  const reorderEnabled = !sortByPriority;
   function columnTasks(status: TaskStatus): Task[] {
-    return status === 'done' ? visibleDoneTasks : byStatus(status);
+    if (status === 'done') return visibleDoneTasks;
+    const statusTasks = byStatus(status);
+    return sortByPriority ? statusTasks.sort(byPriority) : statusTasks;
   }
 
   /** Drag-and-drop within/between the Kanban columns (PLAN.md milestone 18).
@@ -194,9 +207,14 @@ export default function ProjectDetailPage() {
     if (!taskId || !info || info.status !== status) return;
     const task = tasks.find((t) => t.id === taskId);
     if (!task) return;
+    const changesStatus = task.status !== status;
+    if (!reorderEnabled && !changesStatus) return;
     updateTaskMutation.mutate({
       taskId,
-      values: { afterTaskId: info.afterId, ...(task.status !== status ? { status } : {}) },
+      values: {
+        ...(reorderEnabled ? { afterTaskId: info.afterId } : {}),
+        ...(changesStatus ? { status } : {}),
+      },
     });
   }
 
@@ -277,6 +295,18 @@ export default function ProjectDetailPage() {
         </Modal>
       )}
 
+      <div className="pd-toolbar">
+        <button
+          type="button"
+          className={`ws-row-btn ${sortByPriority ? 'is-active' : ''}`}
+          aria-pressed={sortByPriority}
+          title={t('projectDetail.sortByPriorityHint')}
+          onClick={() => setSortByPriority((v) => !v)}
+        >
+          {t('projectDetail.sortByPriority')}
+        </button>
+      </div>
+
       <div className="pd-columns">
         {COLUMNS.map((col) => {
           const colTasks = columnTasks(col.status);
@@ -291,7 +321,7 @@ export default function ProjectDetailPage() {
                 {col.title} <span className="count">{totalCount}</span>
               </div>
               <div className="task-list" onDragOver={(e) => handleColumnDragOver(e, col.status)} onDrop={(e) => handleColumnDrop(e, col.status)}>
-                {isDragOverColumn && dragOverInfo?.afterId === null && <div className="drop-indicator" />}
+                {isDragOverColumn && reorderEnabled && dragOverInfo?.afterId === null && <div className="drop-indicator" />}
                 {colTasks.map((task) => (
                   <div
                     key={task.id}
@@ -317,7 +347,7 @@ export default function ProjectDetailPage() {
                       onDelete={() => deleteTaskMutation.mutate(task.id)}
                       onLogToday={() => logTodayMutation.mutate(task.id)}
                     />
-                    {isDragOverColumn && dragOverInfo?.afterId === task.id && <div className="drop-indicator" />}
+                    {isDragOverColumn && reorderEnabled && dragOverInfo?.afterId === task.id && <div className="drop-indicator" />}
                   </div>
                 ))}
                 {col.status === 'done' && !showAllDone && olderDoneTasks.length > 0 && (

@@ -27,3 +27,9 @@ Requested by the user (2026-10-05) right after the Dashboard All/Doing/Todo stat
 ## Verified live
 
 An isolated scratch server and a throwaway Vite config on spare ports. The user's own `npm run dev` session was running on 5173/4174 against their real vault and was not touched. Created tasks at each level via the API and confirmed `@priority(...)` in the file, the 400 on a bad value, the Dashboard ordering (high → medium → low → none), and an edit-form change High → Low landing in the file.
+
+## Follow-up: Kanban "Sort by priority" toggle
+
+Requested right after the milestone. A `ProjectDetailPage` toolbar toggle (`aria-pressed`, `.ws-row-btn`) sorts the Todo and Doing columns with the shared `byPriority`. It is view-only and ephemeral, like the Dashboard status switch. It was not persisted because persisting needs a new `config.json` preference. Done stays newest-first.
+
+While it is on, within-column reordering is disabled: the drop indicators are hidden and a same-column drop is ignored, because `afterTaskId` is a position in the file and the visible order no longer matches it. A cross-column drop sends only `status`, with no `afterTaskId`, so the task keeps its file position. Verified live on a scratch server: with the toggle on, Todo ordered Medium, Low, Low, then unprioritized, with ties in file order, and the column returned to file order with it off. The drag-and-drop path itself was not exercised in the browser.

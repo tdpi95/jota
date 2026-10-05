@@ -429,6 +429,8 @@
   },
   "projectDetail": {
     "allProjects": "← All projects",
+    "sortByPriority": "Sort by priority",
+    "sortByPriorityHint": "Order Todo and Doing by priority (dragging to reorder is off while this is on)",
     "archivedSuffix": " (archived)",
     "editProject": "Edit project",
     "editProjectModalTitle": "Edit project",

@@ -428,6 +428,8 @@
     "empty": "Chưa có dự án nào — tạo một dự án để bắt đầu."
   },
   "projectDetail": {
+    "sortByPriority": "Sắp xếp theo ưu tiên",
+    "sortByPriorityHint": "Sắp xếp Cần làm và Đang làm theo mức ưu tiên (tắt kéo thả sắp xếp khi bật)",
     "allProjects": "← Tất cả dự án",
     "archivedSuffix": " (đã lưu trữ)",
     "editProject": "Sửa dự án",
