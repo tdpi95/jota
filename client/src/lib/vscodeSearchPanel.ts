@@ -18,7 +18,7 @@ import { runScopeHandlers, type EditorView, type Panel, type ViewUpdate } from '
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-const ICON_PATHS = {
+export const ICON_PATHS = {
   chevronRight: '<path d="M9 6l6 6-6 6"/>',
   chevronDown: '<path d="M6 9l6 6 6-6"/>',
   chevronUp: '<path d="M18 15l-6-6-6 6"/>',

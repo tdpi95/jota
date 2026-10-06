@@ -2,7 +2,7 @@ import { autocompletion } from '@codemirror/autocomplete';
 import { useQueryClient } from '@tanstack/react-query';
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import { Annotation, Compartment, EditorState, findClusterBreak, RangeSetBuilder, StateEffect, StateField, Transaction } from '@codemirror/state';
-import { Decoration, drawSelection, dropCursor, EditorView, keymap, placeholder as placeholderExt, showTooltip, ViewPlugin, WidgetType } from '@codemirror/view';
+import { Decoration, drawSelection, dropCursor, EditorView, keymap, panels, placeholder as placeholderExt, showTooltip, ViewPlugin, WidgetType } from '@codemirror/view';
 import type { DecorationSet, Tooltip, ViewUpdate } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { bracketMatching, HighlightStyle, indentOnInput, syntaxHighlighting, syntaxTree } from '@codemirror/language';
@@ -560,6 +560,9 @@ const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorProps>(fun
 ) {
   const queryClient = useQueryClient();
   const containerRef = useRef<HTMLDivElement | null>(null);
+  // Where the find panel mounts (`panels({ topContainer })` below) — outside
+  // the editor box, so it can stick to the top of the page while scrolling.
+  const findAnchorRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
@@ -727,14 +730,21 @@ const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorProps>(fun
           // carries F3/Cmd-G (find next/previous), Escape (close), and
           // Cmd-D (select next occurrence) — none of which collide with this
           // app's own global shortcuts (`KeyboardShortcuts.tsx`'s digit/,/T/J
-          // bindings), so nothing needed to change there. `top: true` because
-          // this editor has no internal scroll of its own (.journal-body grows
-          // to fit its content instead of scrolling — see app.css) — the
-          // default bottom-panel placement would insert the find bar *after*
-          // every line, off past the bottom of the fold on anything longer
-          // than a screenful, exactly where a user reaching for "find" isn't
-          // looking.
-          search({ top: true, createPanel: (searchView) => new VscodeSearchPanel(searchView) }),
+          // bindings), so nothing needed to change there. `top: true` plus
+          // `panels({ topContainer })` mounts the panel in `findAnchorRef`
+          // (a zero-height sticky anchor just above the editor box, the same
+          // one `PreviewFind` uses in Preview) rather than inside the editor:
+          // .journal-body is `overflow: auto` (for its resize handle) but
+          // normally grows to fit instead of scrolling, so a panel sticky
+          // *inside* it scrolled off with the page on any long entry.
+          // Matches scroll to the center so the floating panel can't hide
+          // the one just jumped to.
+          search({
+            top: true,
+            createPanel: (searchView) => new VscodeSearchPanel(searchView),
+            scrollToMatch: (range) => EditorView.scrollIntoView(range, { y: 'center' }),
+          }),
+          panels({ topContainer: findAnchorRef.current ?? undefined }),
           // `[[` picker for links to journal days, notes and tasks (milestone
           // 32). Its own keymap (Enter/Tab accept, arrows, Escape) only
           // applies while the popup is open.
@@ -847,7 +857,17 @@ const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorProps>(fun
   }, [disabled, editableCompartment, autoFocus]);
 
   const classes = ['md-editor', className, disabled ? 'is-disabled' : ''].filter(Boolean).join(' ');
-  return <div ref={containerRef} className={classes} />;
+  return (
+    <div className="find-float-host">
+      {/* CodeMirror gives `topContainer` its theme classes, whose base rule
+          forces `position: relative !important` — so it's this inner slot,
+          not the sticky anchor itself. */}
+      <div className="find-float-anchor">
+        <div ref={findAnchorRef} />
+      </div>
+      <div ref={containerRef} className={classes} />
+    </div>
+  );
 });
 
 export default MarkdownEditor;

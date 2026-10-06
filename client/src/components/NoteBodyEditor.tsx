@@ -8,6 +8,7 @@ import { useViewModeShortcuts, VIEW_MODE_SHORTCUT_LABELS } from '../lib/useViewM
 import AttachmentField, { useAttachmentField } from './AttachmentField';
 import { useBodyEncryption } from './BodyEncryption';
 import MarkdownEditor, { type MarkdownEditorHandle } from './MarkdownEditor';
+import PreviewFind, { type PreviewFindHandle } from './PreviewFind';
 
 // Pencil (edit) / eye (preview, same path HistoryPanel's "view diff" button
 // already uses) — icon-only, so each button still carries its label via
@@ -60,7 +61,8 @@ export default function NoteBodyEditor({
   const [viewMode, setViewMode] = useState<'edit' | 'preview'>('edit');
   const attachmentState = useAttachmentField('notes', body, onChange);
   const editorRef = useRef<MarkdownEditorHandle>(null);
-  useFindShortcut(viewMode, setViewMode, editorRef);
+  const previewFindRef = useRef<PreviewFindHandle>(null);
+  useFindShortcut(viewMode, editorRef, previewFindRef);
 
   const { data: noteViewModeData } = useQuery({
     queryKey: ['noteViewModePreference'],
@@ -114,14 +116,18 @@ export default function NoteBodyEditor({
           />
           <AttachmentField state={attachmentState} disabled={disabled} />
         </>
-      ) : body.trim() ? (
-        <div
-          className="note-preview journal-body"
-          onClick={encryption.handlePreviewClick}
-          dangerouslySetInnerHTML={{ __html: encryption.previewHtml }}
-        />
       ) : (
-        <div className="note-preview journal-body note-preview-empty">{t('noteDetail.previewEmpty')}</div>
+        <PreviewFind ref={previewFindRef}>
+          {body.trim() ? (
+            <div
+              className="note-preview journal-body"
+              onClick={encryption.handlePreviewClick}
+              dangerouslySetInnerHTML={{ __html: encryption.previewHtml }}
+            />
+          ) : (
+            <div className="note-preview journal-body note-preview-empty">{t('noteDetail.previewEmpty')}</div>
+          )}
+        </PreviewFind>
       )}
     </>
   );

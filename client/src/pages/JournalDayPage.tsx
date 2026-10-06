@@ -10,6 +10,7 @@ import Backlinks from '../components/Backlinks';
 import HistoryPanel from '../components/HistoryPanel';
 import RawFileRepair, { isUnparsableFileError } from '../components/RawFileRepair';
 import MarkdownEditor, { type MarkdownEditorHandle } from '../components/MarkdownEditor';
+import PreviewFind, { type PreviewFindHandle } from '../components/PreviewFind';
 import { VIEW_MODE_ICONS } from '../components/NoteBodyEditor';
 import TagInput from '../components/TagInput';
 import { addDays, formatDateLong, todayStr, yearOf } from '../lib/date';
@@ -88,7 +89,8 @@ function JournalDayPageInner({ date }: { date: string }) {
   // active.
   const [viewMode, setViewMode] = useState<'edit' | 'preview'>(() => (date === todayStr() ? 'edit' : 'preview'));
   const editorRef = useRef<MarkdownEditorHandle>(null);
-  useFindShortcut(viewMode, setViewMode, editorRef);
+  const previewFindRef = useRef<PreviewFindHandle>(null);
+  useFindShortcut(viewMode, editorRef, previewFindRef);
   useViewModeShortcuts(setViewMode);
   // 'unsaved' (waiting out the debounce) is distinct from 'saving' (the PUT
   // is actually in flight) — the debounce timer resets on every keystroke,
@@ -326,14 +328,18 @@ function JournalDayPageInner({ date }: { date: string }) {
               />
               <AttachmentField state={attachmentState} disabled={entryQuery.isLoading} />
         </>
-      ) : body.trim() ? (
-        <div
-          className="note-preview journal-body"
-          onClick={encryption.handlePreviewClick}
-          dangerouslySetInnerHTML={{ __html: encryption.previewHtml }}
-        />
       ) : (
-        <div className="note-preview journal-body note-preview-empty">{t('journalDay.previewEmpty')}</div>
+        <PreviewFind ref={previewFindRef}>
+          {body.trim() ? (
+            <div
+              className="note-preview journal-body"
+              onClick={encryption.handlePreviewClick}
+              dangerouslySetInnerHTML={{ __html: encryption.previewHtml }}
+            />
+          ) : (
+            <div className="note-preview journal-body note-preview-empty">{t('journalDay.previewEmpty')}</div>
+          )}
+        </PreviewFind>
       )}
       <div className="journal-save-status">
         {saveState === 'unsaved' && t('journalDay.unsaved')}

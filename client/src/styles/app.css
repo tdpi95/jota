@@ -2869,6 +2869,51 @@ textarea {
 .md-editor .cm-searchMatch-selected {
   background: var(--find-match-selected-bg) !important;
 }
+/* Floating find bar, shared by both modes: Edit (MarkdownEditor's
+   `panels({ topContainer })` mounts CodeMirror's `.cm-panels` wrapper, with
+   `VscodeSearchPanel` inside, into a slot div inside `.find-float-anchor`) and Preview
+   (components/PreviewFind.tsx renders `.find-float-panel` there itself).
+   It floats over the box's top-right corner, VS Code-style, and the
+   zero-height sticky anchor keeps it on screen while the page scrolls
+   through a long entry. The `.cm-panels` selector is deep enough
+   to outrank CodeMirror's injected two-class base theme (sticky
+   positioning, light-grey background, #ddd bottom border). */
+.find-float-anchor {
+  position: sticky;
+  top: 0;
+  height: 0;
+  z-index: 5;
+}
+/* Sticky offsets count from inside `.main`'s 30px top padding, and the
+   panel itself sits 20px below the anchor — pull the anchor up by both so
+   a pinned panel rests 8px from the top of the page, not 50px. Scoped to
+   `.main`: modals (TaskForm's description editor) are portaled outside it,
+   with their own padding. */
+.main .find-float-anchor {
+  top: calc(8px - 30px - 20px);
+}
+.find-float-panel,
+.find-float-anchor > div > .cm-panels {
+  position: absolute;
+  top: 20px;
+  right: 8px;
+  left: auto;
+  width: min(420px, calc(100% - 16px));
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px var(--shadow-color-soft);
+  background: var(--paper-card);
+  overflow: hidden;
+}
+.find-float-anchor > div > .cm-panels > .find-panel {
+  border-bottom: none;
+}
+::highlight(preview-find-match) {
+  background-color: var(--find-match-bg);
+}
+::highlight(preview-find-current) {
+  background-color: var(--find-match-selected-bg);
+}
 /* Fenced/indented code block band (MarkdownEditor.tsx's codeBlockBackground
    line-decoration plugin) — a full-line background spanning the empty
    space to the right of short lines too, not just the characters. Kept
