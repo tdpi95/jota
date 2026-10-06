@@ -198,6 +198,10 @@
       "saveFailed": "Couldn't update the applications menu entry."
     },
     "desktopOnlyNotice": "The daily reminder and launch-at-login toggle are only available in the desktop app.",
+    "about": {
+      "sectionTitle": "About",
+      "version": "Version {{version}}"
+    },
     "git": {
       "notFoundNotice": "Git wasn't found on this machine — undo history and the git-remote sync option won't work until it's installed. WebDAV sync doesn't need it.",
       "downloadLink": "Download Git"

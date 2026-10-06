@@ -17,6 +17,17 @@ type SyncProviderTab = (typeof SYNC_PROVIDERS)[number];
 
 const DEFAULT_REMINDER: ReminderSettings = { enabled: true, time: '20:00' };
 
+/** "Electron 38.1.0 · Chromium 140.0.7339.80" for the About section, read
+ * from the user agent (Electron's default one carries both) rather than a
+ * new preload-bridge call; `null` in a plain browser tab, which has no
+ * Electron token. */
+const runtimeVersions = (() => {
+  const electron = navigator.userAgent.match(/Electron\/([\d.]+)/)?.[1];
+  if (!electron) return null;
+  const chromium = navigator.userAgent.match(/Chrome\/([\d.]+)/)?.[1];
+  return chromium ? `Electron ${electron} · Chromium ${chromium}` : `Electron ${electron}`;
+})();
+
 /**
  * Workspace list/management, the active workspace's remote-sync panel, and
  * the desktop-only reminder-time/launch-at-login fields (PLAN.md `/settings`,
@@ -1098,6 +1109,12 @@ export default function SettingsPage() {
       )}
 
       {!bridge && <p className="placeholder-page">{t('settings.desktopOnlyNotice')}</p>}
+
+      <div className="settings-section">
+        <div className="section-title">{t('settings.about.sectionTitle')}</div>
+        <p style={{ margin: 0 }}>{t('settings.about.version', { version: __APP_VERSION__ })}</p>
+        {runtimeVersions && <p className="empty-note" style={{ marginTop: 4 }}>{runtimeVersions}</p>}
+      </div>
     </div>
   );
 }

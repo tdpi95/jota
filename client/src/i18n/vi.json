@@ -198,6 +198,10 @@
       "saveFailed": "Không thể cập nhật mục trong menu ứng dụng."
     },
     "desktopOnlyNotice": "Nhắc nhở hằng ngày và tùy chọn khởi động cùng hệ thống chỉ khả dụng trên ứng dụng desktop.",
+    "about": {
+      "sectionTitle": "Giới thiệu",
+      "version": "Phiên bản {{version}}"
+    },
     "git": {
       "notFoundNotice": "Không tìm thấy Git trên máy này — lịch sử hoàn tác và tùy chọn đồng bộ qua git-remote sẽ không hoạt động cho đến khi được cài đặt. Đồng bộ WebDAV thì không cần Git.",
       "downloadLink": "Tải Git"
