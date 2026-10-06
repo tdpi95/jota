@@ -227,6 +227,27 @@ async function createWindow(port: number): Promise<void> {
     return { action: 'deny' };
   });
 
+  // An ordinary link with no `target` (a plain `[text](https://...)` in a
+  // note/task/journal body, rendered by `renderMarkdown`) navigates the
+  // window itself rather than going through `setWindowOpenHandler` above —
+  // which would replace the whole app with that page, with no back button
+  // to return. Anything leaving the app's own origin goes to the OS's
+  // default browser/mail client instead; in-app navigation is untouched.
+  const appOrigin = new URL(isDev ? DEV_CLIENT_URL : `http://127.0.0.1:${port}`).origin;
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    let target: URL;
+    try {
+      target = new URL(url);
+    } catch {
+      return;
+    }
+    if (target.origin === appOrigin) return;
+    event.preventDefault();
+    if (target.protocol === 'http:' || target.protocol === 'https:' || target.protocol === 'mailto:') {
+      void shell.openExternal(url);
+    }
+  });
+
   // Dev: Vite's own dev server (proxying /api to the embedded server).
   // Prod: the embedded server's own URL, which also serves the built client.
   await mainWindow.loadURL(isDev ? DEV_CLIENT_URL : `http://127.0.0.1:${port}`);
