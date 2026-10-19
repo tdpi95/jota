@@ -43,49 +43,30 @@ test('$APPIMAGE set (packaged AppImage) ignores the ephemeral resourcesPath enti
   });
 
   assert.equal(info.command, '/home/user/Applications/Jota-1.0.0.AppImage');
-  assert.deepEqual(info.args, [APPIMAGE_MCP_SERVER_FLAG]);
-  assert.equal(info.env, undefined);
+  assert.deepEqual(info.args, [APPIMAGE_MCP_SERVER_FLAG, '--ozone-platform=headless', '--disable-gpu']);
 });
 
 test('$APPIMAGE takes priority even over a .ts caller URL — the AppImage case can never actually be dev, but the check is env-first regardless', () => {
   const info = getMcpLaunchInfo('file:///repo/server/src/routes/system.ts', { APPIMAGE: '/opt/Jota.AppImage' });
 
   assert.equal(info.command, '/opt/Jota.AppImage');
-  assert.deepEqual(info.args, [APPIMAGE_MCP_SERVER_FLAG]);
+  assert.deepEqual(info.args, [APPIMAGE_MCP_SERVER_FLAG, '--ozone-platform=headless', '--disable-gpu']);
 });
 
-// Milestone 18 part 20: launching the AppImage always boots Electron's
-// native layer first (even for this headless relaunch flag), which
-// segfaults without a real display/session-bus connection — and some MCP
-// hosts (observed: Claude Desktop on Linux) spawn child processes with a
-// stripped env that drops both even on a machine that has them. So the
-// AppImage branch carries $DISPLAY/$DBUS_SESSION_BUS_ADDRESS along in its
-// own `env`, read from this embedded server's *own* environment (it was
-// launched by the real, currently-running Electron app).
+// Milestone 18 part 39 (superseding part 20's DISPLAY/DBUS env): the
+// AppImage relaunch boots Electron's native layer before main.ts runs, so
+// it must be told on argv not to touch a display at all — carrying display
+// env along broke under GNOME/Xwayland, whose XAUTHORITY cookie file is
+// renamed every login. The generated config therefore needs no env, even
+// when this server's own process has a display session.
 
-test('$APPIMAGE with both $DISPLAY and $DBUS_SESSION_BUS_ADDRESS set carries both along in env', () => {
+test('$APPIMAGE never carries display/session env along, even when this process has it', () => {
   const info = getMcpLaunchInfo('file:///tmp/.mount_Jota1a2b3c/resources/server/dist/routes/system.js', {
     APPIMAGE: '/home/user/Applications/Jota-1.0.0.AppImage',
     DISPLAY: ':0',
+    XAUTHORITY: '/run/user/1000/.mutter-Xwaylandauth.ABC123',
     DBUS_SESSION_BUS_ADDRESS: 'unix:path=/run/user/1000/bus',
   });
 
-  assert.deepEqual(info.env, { DISPLAY: ':0', DBUS_SESSION_BUS_ADDRESS: 'unix:path=/run/user/1000/bus' });
-});
-
-test('$APPIMAGE with only $DISPLAY set (no dbus session) carries just that one along, not a literal "undefined"', () => {
-  const info = getMcpLaunchInfo('file:///tmp/.mount_Jota1a2b3c/resources/server/dist/routes/system.js', {
-    APPIMAGE: '/home/user/Applications/Jota-1.0.0.AppImage',
-    DISPLAY: ':1',
-  });
-
-  assert.deepEqual(info.env, { DISPLAY: ':1' });
-});
-
-test('$APPIMAGE with neither set (e.g. an all-Wayland session with no X display env) omits env entirely', () => {
-  const info = getMcpLaunchInfo('file:///tmp/.mount_Jota1a2b3c/resources/server/dist/routes/system.js', {
-    APPIMAGE: '/home/user/Applications/Jota-1.0.0.AppImage',
-  });
-
-  assert.equal(info.env, undefined);
+  assert.deepEqual(Object.keys(info), ['command', 'args']);
 });

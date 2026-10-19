@@ -430,22 +430,17 @@ export default function SettingsPage() {
   const mcpCommand = mcpInfoQuery.data?.command ?? 'npx';
   const mcpArgs = mcpInfoQuery.data?.args ?? ['tsx', '/path/to/jota/server/src/mcp/index.ts'];
   const mcpWorkspacePath = active?.path ?? '/path/to/your/workspace';
-  // Extra env the command itself needs to start reliably — only the
-  // packaged-AppImage case has any (DISPLAY/DBUS_SESSION_BUS_ADDRESS,
-  // milestone 18 part 20: launching the AppImage always boots Electron's
-  // native layer first, even for this headless relaunch flag, which
-  // segfaults without a real display/session-bus connection, and some MCP
-  // hosts spawn child processes with a stripped env that drops both even on
-  // a machine that has them). Deliberately does *not* default to including
-  // JOTA_WORKSPACE (milestone 18 part 21): the MCP server itself already
-  // falls back to whichever workspace jota currently has open when it's
-  // unset (server/src/mcp/index.ts's resolveWorkspacePath), so hardcoding
-  // today's active path into the saved config would silently pin the agent
-  // to it even after switching workspaces in the app later — the section
-  // below instead explains JOTA_WORKSPACE as an opt-in for anyone who wants
-  // an agent pinned to one workspace regardless of what's open.
-  const mcpEnv = mcpInfoQuery.data?.env ?? {};
-  const hasMcpEnv = Object.keys(mcpEnv).length > 0;
+  // Deliberately no `env` at all — in particular not JOTA_WORKSPACE
+  // (milestone 18 part 21): the MCP server itself already falls back to
+  // whichever workspace jota currently has open when it's unset
+  // (server/src/mcp/index.ts's resolveWorkspacePath), so hardcoding today's
+  // active path into the saved config would silently pin the agent to it
+  // even after switching workspaces in the app later — the section below
+  // instead explains JOTA_WORKSPACE as an opt-in for anyone who wants an
+  // agent pinned to one workspace regardless of what's open. (The
+  // packaged-AppImage case used to need DISPLAY/DBUS_SESSION_BUS_ADDRESS
+  // here, milestone 18 part 20; part 39 replaced that with headless
+  // Chromium switches in `args`.)
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   function copySnippet(key: string, text: string) {
@@ -461,7 +456,7 @@ export default function SettingsPage() {
   }
 
   const claudeDesktopSnippet = JSON.stringify(
-    { mcpServers: { jota: { command: mcpCommand, args: mcpArgs, ...(hasMcpEnv ? { env: mcpEnv } : {}) } } },
+    { mcpServers: { jota: { command: mcpCommand, args: mcpArgs } } },
     null,
     2,
   );
@@ -469,19 +464,8 @@ export default function SettingsPage() {
     '[mcp_servers.jota]',
     `command = "${mcpCommand}"`,
     `args = [${mcpArgs.map((arg) => `"${arg}"`).join(', ')}]`,
-    ...(hasMcpEnv
-      ? [`env = { ${Object.entries(mcpEnv)
-          .map(([key, value]) => `${key} = "${value}"`)
-          .join(', ')} }`]
-      : []),
   ].join('\n');
-  const claudeCodeCommand = [
-    'claude mcp add jota',
-    ...Object.entries(mcpEnv).map(([key, value]) => `-e ${key}=${value}`),
-    '--',
-    mcpCommand,
-    ...mcpArgs,
-  ].join(' ');
+  const claudeCodeCommand = ['claude mcp add jota', '--', mcpCommand, ...mcpArgs].join(' ');
 
   return (
     <div>

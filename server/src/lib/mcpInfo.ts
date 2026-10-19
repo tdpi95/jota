@@ -36,19 +36,39 @@ import { fileURLToPath } from 'node:url';
  * every other main-process/preload constant in this codebase). */
 export const APPIMAGE_MCP_SERVER_FLAG = '--jota-mcp-server';
 
+// The AppImage case (only) re-invokes this app's own Electron binary
+// (`--jota-mcp-server`, above) rather than a plain Node script — and
+// launching Electron normally always boots its native Chromium layer
+// first, *before* main.ts's own JS even gets to check that flag (so
+// `app.commandLine.appendSwitch` from main.ts is too late — these have to
+// be real argv switches). By default that native init connects to the X
+// display and crashes the whole process (exit 139, killing the MCP child
+// with it) when it can't: `Missing X server or $DISPLAY` /
+// `aura/env.cc: The platform failed to initialize`. Milestone 18 part 20
+// worked around this by carrying `DISPLAY`/`DBUS_SESSION_BUS_ADDRESS` in
+// the snippet's `env`, but that still broke on GNOME/Xwayland: Xwayland
+// also requires the `XAUTHORITY` cookie, whose file
+// (`/run/user/<uid>/.mutter-Xwaylandauth.<random>`) is renamed on every
+// login, so it can't be baked into a saved config either — and Claude
+// Desktop on Linux doesn't pass it through (milestone 18 part 39). Running
+// Chromium's headless ozone platform sidesteps the display entirely: no
+// window is ever created on this path anyway. `--disable-gpu` stops the
+// GPU process from still probing X/EGL and spamming the host's log on
+// every start; it doesn't affect whether the server works. Confirmed live
+// against the packaged AppImage with a fully empty env (`env -i`): clean
+// `initialize`/`tools/list` round trip, exit 0. The remaining stderr
+// noise without a session bus (`dbus/bus.cc: Failed to connect to the
+// bus`) is harmless.
+const APPIMAGE_HEADLESS_CHROMIUM_ARGS = ['--ozone-platform=headless', '--disable-gpu'];
+
 export interface McpLaunchInfo {
   /** The executable an MCP host should invoke. */
   command: string;
   /** Complete args for `command` — already includes the entrypoint path
-   * (or, for the AppImage case, just the relaunch flag) where relevant, so
+   * (or, for the AppImage case, just the relaunch flag plus Chromium's
+   * headless switches) where relevant, so
    * callers never need to append anything else. */
   args: string[];
-  /** Extra env vars (beyond `JOTA_WORKSPACE`, which callers already add
-   * themselves from the active workspace) the launched command actually
-   * needs to start reliably. Only the AppImage case populates this today —
-   * see below — every other shape is a plain Node process with nothing
-   * extra to add. */
-  env?: Record<string, string>;
 }
 
 /**
@@ -61,40 +81,11 @@ export interface McpLaunchInfo {
 export function getMcpLaunchInfo(callerModuleUrl: string, env: NodeJS.ProcessEnv = process.env): McpLaunchInfo {
   const appImagePath = env.APPIMAGE;
   if (appImagePath) {
-    return { command: appImagePath, args: [APPIMAGE_MCP_SERVER_FLAG], env: appImageDisplayEnv(env) };
+    return { command: appImagePath, args: [APPIMAGE_MCP_SERVER_FLAG, ...APPIMAGE_HEADLESS_CHROMIUM_ARGS] };
   }
 
   const callerDir = path.dirname(fileURLToPath(callerModuleUrl));
   const isCompiled = callerModuleUrl.endsWith('.js');
   const entryPath = path.resolve(callerDir, '..', 'mcp', isCompiled ? 'index.js' : 'index.ts');
   return isCompiled ? { command: 'node', args: [entryPath] } : { command: 'npx', args: ['tsx', entryPath] };
-}
-
-// The AppImage case (only) re-invokes this app's own Electron binary
-// (`--jota-mcp-server`, above) rather than a plain Node script — and
-// launching Electron normally always boots its native Chromium layer
-// first, *before* main.ts's own JS even gets to check that flag, no matter
-// how short-lived or window-less that particular invocation turns out to
-// be. That native init needs a real display/session-bus connection to
-// complete; without one it doesn't just skip GUI setup, it segfaults
-// outright (confirmed live: `Missing X server or $DISPLAY` →
-// `aura/env.cc: The platform failed to initialize. Exiting.`, then a
-// crash) rather than falling back to headless. Several MCP hosts spawn
-// child processes with a stripped environment that drops exactly these
-// two vars even when running on a machine that has a perfectly good
-// display (observed with Claude Desktop on Linux) — so the self-serve
-// snippet carries them along explicitly rather than assuming the host
-// will pass through whatever this server process itself was started
-// with. `DISPLAY`/`DBUS_SESSION_BUS_ADDRESS` are read from *this* embedded
-// server's own env (it was launched by the real, currently-running
-// Electron app, which by definition already has a working display session
-// right now) and only included if actually present — an all-Wayland
-// session with no `DISPLAY`, or one without a user dbus session, still
-// generates a usable snippet rather than one with a literal `"undefined"`
-// string baked in.
-function appImageDisplayEnv(env: NodeJS.ProcessEnv): Record<string, string> | undefined {
-  const extra: Record<string, string> = {};
-  if (env.DISPLAY) extra.DISPLAY = env.DISPLAY;
-  if (env.DBUS_SESSION_BUS_ADDRESS) extra.DBUS_SESSION_BUS_ADDRESS = env.DBUS_SESSION_BUS_ADDRESS;
-  return Object.keys(extra).length > 0 ? extra : undefined;
 }
