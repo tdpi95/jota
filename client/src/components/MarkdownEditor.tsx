@@ -293,6 +293,31 @@ const externalValueSync = Annotation.define<boolean>();
 // real edits, but allowed to add/remove sentinels.
 const regionEdit = Annotation.define<boolean>();
 
+/**
+ * "Jump to this line" from a search result (`revealTarget`): the target line
+ * gets a highlight that stays until the user edits the text or moves the
+ * selection themselves, so it can't be missed after the scroll. A
+ * programmatic rewrite (`externalValueSync`: the body arriving, tokens
+ * opening) only shifts it along with the text instead of clearing it.
+ */
+const setRevealLineEffect = StateEffect.define<number>();
+const revealLineMark = Decoration.line({ class: 'cm-search-target-line' });
+const revealLineField = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update: (decorations, tr) => {
+    for (const e of tr.effects) {
+      if (e.is(setRevealLineEffect)) {
+        const line = tr.state.doc.line(Math.min(Math.max(e.value, 1), tr.state.doc.lines));
+        return Decoration.set([revealLineMark.range(line.from)]);
+      }
+    }
+    if (decorations === Decoration.none) return decorations;
+    if ((tr.docChanged && !tr.annotation(externalValueSync)) || tr.isUserEvent('select')) return Decoration.none;
+    return tr.docChanged ? decorations.map(tr.changes) : decorations;
+  },
+  provide: (f) => EditorView.decorations.from(f),
+});
+
 function clusterBefore(state: EditorState, pos: number): number {
   const line = state.doc.lineAt(pos);
   return pos === line.from ? pos - 1 : line.from + findClusterBreak(line.text, pos - line.from, false);
@@ -534,6 +559,10 @@ interface MarkdownEditorProps {
    * tokens still render as (inert) lock chips and there's no popup.
    * `labels` are read at creation; the rest is followed live. */
   encryption?: EditorEncryption;
+  /** A search result's jump target: scrolls to and highlights that 1-based
+   * line once the body is in the editor. Applied once per request (`key`),
+   * the first time the document has that many lines — never on later edits. */
+  revealTarget?: { line: number; key: string } | null;
 }
 
 /** Imperative handle (via `ref`) for the one thing a *page* needs to drive
@@ -555,7 +584,7 @@ export interface MarkdownEditorHandle {
  * only changes how it's colored on screen.
  */
 const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorProps>(function MarkdownEditor(
-  { value, onChange, placeholder, disabled, className, onPasteFiles, autoFocus, encryption },
+  { value, onChange, placeholder, disabled, className, onPasteFiles, autoFocus, encryption, revealTarget },
   ref,
 ) {
   const queryClient = useQueryClient();
@@ -761,6 +790,7 @@ const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorProps>(fun
           inlineCodeBackground,
           encryptedTokensField(encryptionRef),
           regionsField,
+          revealLineField,
           keepRegionsBalanced,
           EditorView.clipboardOutputFilter.of((text) => stripSentinels(text)),
           EditorView.clipboardInputFilter.of((text) => stripSentinels(text)),
@@ -820,6 +850,21 @@ const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorProps>(fun
     openKnownTokens(view);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
+
+  // Search-result jump (`revealTarget`). Waits for a non-empty body that
+  // actually reaches the line — the journal/note body arrives after the
+  // editor has already mounted empty — then scrolls it to the middle of the
+  // window and highlights it, once per request.
+  const revealedKeyRef = useRef<string | null>(null);
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view || !revealTarget || revealedKeyRef.current === revealTarget.key) return;
+    if (value.length === 0 || view.state.doc.lines < revealTarget.line) return;
+    revealedKeyRef.current = revealTarget.key;
+    view.dispatch({
+      effects: [setRevealLineEffect.of(revealTarget.line), EditorView.scrollIntoView(view.state.doc.line(revealTarget.line).from, { y: 'center' })],
+    });
+  }, [value, revealTarget]);
 
   const decrypted = encryption?.decrypted;
   const unlocked = encryption?.unlocked ?? false;

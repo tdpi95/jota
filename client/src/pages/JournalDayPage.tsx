@@ -10,6 +10,7 @@ import Backlinks from '../components/Backlinks';
 import HistoryPanel from '../components/HistoryPanel';
 import RawFileRepair, { isUnparsableFileError } from '../components/RawFileRepair';
 import MarkdownEditor, { type MarkdownEditorHandle } from '../components/MarkdownEditor';
+import { useRevealPreviewLine, useSearchTarget } from '../lib/searchTarget';
 import PreviewFind, { type PreviewFindHandle } from '../components/PreviewFind';
 import { VIEW_MODE_ICONS } from '../components/NoteBodyEditor';
 import TagInput from '../components/TagInput';
@@ -91,6 +92,9 @@ function JournalDayPageInner({ date }: { date: string }) {
   const editorRef = useRef<MarkdownEditorHandle>(null);
   const previewFindRef = useRef<PreviewFindHandle>(null);
   useFindShortcut(viewMode, editorRef, previewFindRef);
+  // Opened from a search result: jump to (and highlight) the matched line.
+  const searchTarget = useSearchTarget();
+  const previewRef = useRef<HTMLDivElement>(null);
   useViewModeShortcuts(setViewMode);
   // 'unsaved' (waiting out the debounce) is distinct from 'saving' (the PUT
   // is actually in flight) — the debounce timer resets on every keystroke,
@@ -255,6 +259,7 @@ function JournalDayPageInner({ date }: { date: string }) {
 
   const attachmentState = useAttachmentField('journal', body, handleBodyChange);
   const encryption = useBodyEncryption({ body, onChange: handleBodyChange });
+  useRevealPreviewLine(previewRef, searchTarget, encryption.previewHtml);
 
   return (
     <div>
@@ -325,6 +330,7 @@ function JournalDayPageInner({ date }: { date: string }) {
                 encryption={encryption.editorEncryption}
                 disabled={entryQuery.isLoading}
                 autoFocus={focusEditorOnMount}
+                revealTarget={searchTarget}
               />
               <AttachmentField state={attachmentState} disabled={entryQuery.isLoading} />
         </>
@@ -332,6 +338,7 @@ function JournalDayPageInner({ date }: { date: string }) {
         <PreviewFind ref={previewFindRef}>
           {body.trim() ? (
             <div
+              ref={previewRef}
               className="note-preview journal-body"
               onClick={encryption.handlePreviewClick}
               dangerouslySetInnerHTML={{ __html: encryption.previewHtml }}

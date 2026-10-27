@@ -346,7 +346,9 @@ export function registerTools(server: McpServer, workspacePath: string): void {
         'once — unlike search_tasks (tasks only) and list_notes (title/tags only, never body), this matches body ' +
         'content across every content type, and can be narrowed by date range and/or content type. Each result ' +
         "carries a `date` (task: done/due/created; note: last updated; journal: the entry's own date; project: " +
-        'created) and a `snippet` excerpt with the match marked in **bold**. Results are ordered most-recent-first, ' +
+        'created) and a `snippet` excerpt with the match marked in **bold**. Note, journal and project results also carry ' +
+        '`matches` — the 1-based line(s) of the body the query hit (`{line, text}`, up to 3, with `totalMatches` for ' +
+        'the full count) — absent when only the title/tags matched. Results are ordered most-recent-first, ' +
         "not by text relevance (matches across different content types aren't meaningfully comparable on relevance " +
         'alone).',
       inputSchema: {

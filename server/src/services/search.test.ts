@@ -143,3 +143,28 @@ test('deleting the index and reindexing reproduces identical search results (PLA
 
   assert.deepEqual(after, before);
 });
+
+test('searchEverything locates the matching body line of note, journal and project results', () => {
+  const ws = scratchWorkspace();
+  createProject(ws, { name: 'Zeta', description: 'Line one.\nThe quasar budget lives here.' });
+  createNote(ws, { title: 'Astro', body: 'intro\n\nsecond paragraph\nA quasar was spotted tonight.' });
+  putJournalEntry(ws, '2026', '2026-06-05', { body: 'quasar on the first line' });
+
+  const results = searchEverything(ws, { query: 'quasar' });
+  const lineOf = (type: string) => {
+    const r = results.find((x) => x.type === type);
+    assert.ok(r && r.type !== 'task');
+    return { line: r.matches?.[0].line, total: r.totalMatches };
+  };
+  assert.deepEqual(lineOf('note'), { line: 4, total: 1 });
+  assert.deepEqual(lineOf('journal'), { line: 1, total: 1 });
+  assert.deepEqual(lineOf('project'), { line: 2, total: 1 });
+});
+
+test('searchEverything leaves matches off a result that only hit the title', () => {
+  const ws = scratchWorkspace();
+  createNote(ws, { title: 'Nebula plans', body: 'nothing relevant in the body' });
+  const [result] = searchEverything(ws, { query: 'nebula' });
+  assert.equal(result.type, 'note');
+  assert.equal(result.type === 'note' && result.matches, undefined);
+});

@@ -297,6 +297,15 @@ export interface IndexedProject {
  * PLAN.md) and a `snippet` excerpt with the match marked in `**bold**`. */
 export type SearchContentType = 'task' | 'note' | 'journal' | 'project';
 
+/** One body line a search hit — `line` is 1-based within the body, `text` an
+ * excerpt of it, `ranges` the `[start, end)` offsets in `text` to highlight.
+ * Absent on a result that only matched a title/tag. */
+export interface SearchLineMatch {
+  line: number;
+  text: string;
+  ranges: [number, number][];
+}
+
 export interface TaskSearchResult {
   type: 'task';
   date: string;
@@ -309,6 +318,8 @@ export interface NoteSearchResult {
   date: string;
   snippet: string;
   note: IndexedNote;
+  matches?: SearchLineMatch[];
+  totalMatches?: number;
 }
 
 export interface JournalSearchResult {
@@ -316,6 +327,8 @@ export interface JournalSearchResult {
   date: string;
   snippet: string;
   tags: string[];
+  matches?: SearchLineMatch[];
+  totalMatches?: number;
 }
 
 export interface ProjectSearchResult {
@@ -323,6 +336,8 @@ export interface ProjectSearchResult {
   date: string;
   snippet: string;
   project: IndexedProject;
+  matches?: SearchLineMatch[];
+  totalMatches?: number;
 }
 
 export type SearchResult = TaskSearchResult | NoteSearchResult | JournalSearchResult | ProjectSearchResult;

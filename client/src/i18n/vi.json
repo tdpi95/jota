@@ -417,6 +417,8 @@
       "project": "Dự án"
     },
     "searchResultGoTo": "Đi tới {{type}}",
+    "searchResultGoToLine": "Đi tới dòng {{line}}",
+    "searchResultMore": "+{{count}} dòng khớp khác",
     "taskAddedTo": "Đã thêm vào {{project}}",
     "projectLabel": "Dự án",
     "quickAddTaskTitle": "Thêm nhanh việc",

@@ -3,6 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 
 import * as api from '../api/client';
+import { useRevealPreviewLine, useSearchTarget } from '../lib/searchTarget';
 import { useFindShortcut } from '../lib/useFindShortcut';
 import { useViewModeShortcuts, VIEW_MODE_SHORTCUT_LABELS } from '../lib/useViewModeShortcuts';
 import AttachmentField, { useAttachmentField } from './AttachmentField';
@@ -63,6 +64,10 @@ export default function NoteBodyEditor({
   const editorRef = useRef<MarkdownEditorHandle>(null);
   const previewFindRef = useRef<PreviewFindHandle>(null);
   useFindShortcut(viewMode, editorRef, previewFindRef);
+  // Opened from a search result: jump to (and highlight) the matched line,
+  // in whichever mode the note is in.
+  const searchTarget = useSearchTarget();
+  const previewRef = useRef<HTMLDivElement>(null);
 
   const { data: noteViewModeData } = useQuery({
     queryKey: ['noteViewModePreference'],
@@ -79,6 +84,7 @@ export default function NoteBodyEditor({
   }
   useViewModeShortcuts(changeViewMode);
   const encryption = useBodyEncryption({ body, onChange });
+  useRevealPreviewLine(previewRef, searchTarget, encryption.previewHtml);
 
   return (
     <>
@@ -113,6 +119,7 @@ export default function NoteBodyEditor({
             onPasteFiles={attachmentState.handleFiles}
             encryption={encryption.editorEncryption}
             disabled={disabled}
+            revealTarget={searchTarget}
           />
           <AttachmentField state={attachmentState} disabled={disabled} />
         </>
@@ -120,6 +127,7 @@ export default function NoteBodyEditor({
         <PreviewFind ref={previewFindRef}>
           {body.trim() ? (
             <div
+              ref={previewRef}
               className="note-preview journal-body"
               onClick={encryption.handlePreviewClick}
               dangerouslySetInnerHTML={{ __html: encryption.previewHtml }}

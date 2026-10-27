@@ -1,12 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 
 import * as api from '../api/client';
 import { formatDateLong, todayStr, yearOf } from '../lib/date';
+import type { SearchTargetState } from '../lib/searchTarget';
 import { toTask } from '../lib/tasks';
-import type { IndexedTask, SearchResult, TaskStatus } from '../types';
+import type { IndexedTask, SearchLineMatch, SearchResult, TaskStatus } from '../types';
 import Modal from './Modal';
 import TaskRow from './TaskRow';
 
@@ -18,6 +19,20 @@ const SEARCH_DEBOUNCE_MS = 300;
  * markdown renderer for what is otherwise plain, already-escaped text. */
 function renderSnippet(snippet: string): React.ReactNode {
   return snippet.split('**').map((part, i) => (i % 2 === 1 ? <mark key={i}>{part}</mark> : part));
+}
+
+/** A matched line's excerpt with each hit wrapped in `<mark>`, using the
+ * server's own `[start, end)` offsets — no marker parsing involved. */
+function renderMatchText(match: SearchLineMatch): React.ReactNode {
+  const parts: React.ReactNode[] = [];
+  let at = 0;
+  match.ranges.forEach(([start, end], i) => {
+    if (start > at) parts.push(match.text.slice(at, start));
+    parts.push(<mark key={i}>{match.text.slice(start, end)}</mark>);
+    at = end;
+  });
+  if (at < match.text.length) parts.push(match.text.slice(at));
+  return parts;
 }
 
 /**
@@ -35,6 +50,7 @@ export default function SearchModal({ onClose }: { onClose: () => void }) {
   const { t, i18n } = useTranslation();
   const language = i18n.language === 'vi' ? 'vi' : 'en';
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const today = todayStr();
   const year = yearOf(today);
 
@@ -98,9 +114,19 @@ export default function SearchModal({ onClose }: { onClose: () => void }) {
     );
   }
 
+  /** Opens a result's page — at a specific body line when given, which the
+   * page scrolls to and highlights (`lib/searchTarget.ts`). The popup closes:
+   * it's a launcher, and would otherwise sit on top of the page it opened. */
+  function openResult(to: string, line?: number) {
+    const state: SearchTargetState | undefined = line ? { searchLine: line } : undefined;
+    onClose();
+    navigate(to, { state });
+  }
+
   /** A task result reuses `renderTaskRow` exactly; a note/journal/project
-   * result gets its own compact row (type badge, title/date, snippet, a
-   * "go to" link), since none of those have a status/due/checklist to show. */
+   * result gets its own compact card — type badge, title/date, the matched
+   * line(s) — and the whole card opens the result, at the first matching line
+   * where there is one. Each extra matched line opens at its own line. */
   function renderSearchResult(r: SearchResult) {
     if (r.type === 'task') return renderTaskRow(r.task);
 
@@ -110,22 +136,62 @@ export default function SearchModal({ onClose }: { onClose: () => void }) {
         : r.type === 'project'
           ? [r.project.name, `/projects/${r.project.slug}`, 'project']
           : [formatDateLong(r.date, language), `/journal/${yearOf(r.date)}/${r.date}`, 'journal'];
+    const typeLabel = t(`dashboard.searchResultType.${badgeKey}`);
+    const matches = r.matches ?? [];
+    // A project's description is rendered text on its page, not a line
+    // editor — its matches show the excerpt but have no line to jump to.
+    const jumpable = r.type !== 'project';
+    const firstLine = jumpable ? matches[0]?.line : undefined;
+    const more = (r.totalMatches ?? matches.length) - matches.length;
 
     return (
-      <div className="task-row search-result-row" key={`${r.type}-${to}`}>
-        <span className={`search-result-badge srr-${badgeKey}`}>{t(`dashboard.searchResultType.${badgeKey}`)}</span>
+      <div
+        className="task-row search-result-row search-result-clickable"
+        key={`${r.type}-${to}`}
+        role="link"
+        tabIndex={0}
+        onClick={() => openResult(to, firstLine)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && e.target === e.currentTarget) openResult(to, firstLine);
+        }}
+      >
+        <span className={`search-result-badge srr-${badgeKey}`}>{typeLabel}</span>
         <div className="task-main">
           <div className="task-title-row">
             <span className="task-title">{title}</span>
           </div>
-          <div className="search-result-snippet">{renderSnippet(r.snippet)}</div>
+          {matches.length > 0 ? (
+            <div className="search-result-lines">
+              {matches.map((m) => (
+                <div
+                  className="search-result-line"
+                  key={m.line}
+                  title={jumpable ? t('dashboard.searchResultGoToLine', { line: m.line }) : undefined}
+                  onClick={
+                    jumpable
+                      ? (e) => {
+                          e.stopPropagation();
+                          openResult(to, m.line);
+                        }
+                      : undefined
+                  }
+                >
+                  <span className="search-result-lineno">{m.line}</span>
+                  <span className="search-result-line-text">{renderMatchText(m)}</span>
+                </div>
+              ))}
+              {more > 0 && <div className="search-result-more">{t('dashboard.searchResultMore', { count: more })}</div>}
+            </div>
+          ) : (
+            <div className="search-result-snippet">{renderSnippet(r.snippet)}</div>
+          )}
         </div>
         <div className="task-actions">
-          <Link className="icon-btn" title={t('dashboard.searchResultGoTo', { type: t(`dashboard.searchResultType.${badgeKey}`) })} to={to}>
+          <span className="icon-btn" title={t('dashboard.searchResultGoTo', { type: typeLabel })} aria-hidden="true">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
               <path d="M5 12h14M13 6l6 6-6 6" />
             </svg>
-          </Link>
+          </span>
         </div>
       </div>
     );

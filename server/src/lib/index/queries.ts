@@ -7,6 +7,7 @@
 // to lib/index/*.ts (PLAN.md).
 
 import { openIndexDb } from './db.js';
+import type { LineMatch } from '../searchLines.js';
 import type { ChecklistItem, TaskPriority, TaskStatus } from '../../types.js';
 
 export interface IndexedTask {
@@ -370,6 +371,9 @@ interface NoteSearchResult {
   date: string;
   snippet: string;
   note: IndexedNote;
+  /** Where in the body the query hit (filled in by services/search.ts). */
+  matches?: LineMatch[];
+  totalMatches?: number;
 }
 
 interface JournalSearchResult {
@@ -377,6 +381,9 @@ interface JournalSearchResult {
   date: string;
   snippet: string;
   tags: string[];
+  /** Where in the body the query hit (filled in by services/search.ts). */
+  matches?: LineMatch[];
+  totalMatches?: number;
 }
 
 export interface IndexedProject {
@@ -394,6 +401,9 @@ interface ProjectSearchResult {
   date: string;
   snippet: string;
   project: IndexedProject;
+  /** Where in the body the query hit (filled in by services/search.ts). */
+  matches?: LineMatch[];
+  totalMatches?: number;
 }
 
 export type SearchResult = TaskSearchResult | NoteSearchResult | JournalSearchResult | ProjectSearchResult;

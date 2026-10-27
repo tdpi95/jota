@@ -417,6 +417,8 @@
       "project": "Project"
     },
     "searchResultGoTo": "Go to {{type}}",
+    "searchResultGoToLine": "Go to line {{line}}",
+    "searchResultMore": "+{{count}} more matching lines",
     "taskAddedTo": "Added to {{project}}",
     "projectLabel": "Project",
     "quickAddTaskTitle": "Quick add task",

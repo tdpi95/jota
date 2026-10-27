@@ -1356,6 +1356,79 @@ textarea {
   border-radius: 3px;
   padding: 0 2px;
 }
+.search-result-clickable {
+  cursor: pointer;
+}
+.search-result-clickable:hover,
+.search-result-clickable:focus-visible {
+  border-color: var(--accent-border);
+  outline: none;
+}
+.search-result-lines {
+  margin-top: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.search-result-line {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 2px 4px;
+  margin: 0 -4px;
+  border-radius: 5px;
+  font-size: 12px;
+  color: var(--ink-muted);
+  line-height: 1.5;
+}
+.search-result-line:hover {
+  background: var(--accent-soft);
+}
+.search-result-lineno {
+  flex-shrink: 0;
+  min-width: 22px;
+  text-align: right;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10.5px;
+  color: var(--ink-faint, var(--ink-muted));
+  opacity: 0.8;
+}
+.search-result-line-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.search-result-line-text mark {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-radius: 3px;
+  padding: 0 2px;
+}
+.search-result-more {
+  font-size: 11px;
+  color: var(--ink-muted);
+  padding-left: 26px;
+}
+/* Jump-to-line from a search result: the editor's matched line and, in
+   Preview, the matched block. Starts strong and settles to a softer tint that
+   stays until the user edits/clicks, so the target can't be missed after the
+   scroll. */
+@keyframes search-target-settle {
+  from {
+    background-color: var(--find-match-selected-bg);
+  }
+  to {
+    background-color: var(--find-match-bg);
+  }
+}
+.md-editor .cm-line.cm-search-target-line,
+.note-preview .search-target-block {
+  background-color: var(--find-match-bg);
+  animation: search-target-settle 1.6s ease-out;
+}
+.note-preview .search-target-block {
+  border-radius: 4px;
+  box-shadow: 0 0 0 4px var(--find-match-bg);
+}
 .bucket {
   margin-bottom: 26px;
 }

@@ -73,6 +73,17 @@ md.renderer.rules.link_open = (tokens, idx, options, env, self) => {
   return defaultLinkOpenRule(tokens, idx, options, env, self);
 };
 
+// Every block-level element is tagged with the 1-based source line it starts
+// on (`data-line`), so the preview can scroll to and highlight the block a
+// search result pointed at (`useRevealPreviewLine`) — the preview-mode
+// counterpart of the editor jumping to a line. Inline tokens are skipped
+// (they only repeat their parent block's range).
+md.core.ruler.push('source_lines', (state) => {
+  for (const token of state.tokens) {
+    if (token.map && token.type !== 'inline' && token.nesting >= 0) token.attrSet('data-line', String(token.map[0] + 1));
+  }
+});
+
 /** What the preview knows about each encrypted token (milestone 31, PLAN.md
  * "Encryption"), keyed by its payload (the `jota-enc:...` text): its
  * plaintext once decrypted, or 'error' when the session passphrase can't
