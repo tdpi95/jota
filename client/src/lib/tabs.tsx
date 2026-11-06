@@ -182,6 +182,7 @@ export function TabsProvider({ scrollRef, children }: { scrollRef: RefObject<HTM
   const workspaceIdRef = useRef<string | null>(null);
   const closedRef = useRef<ClosedTab[]>([]);
   const pendingRestoreRef = useRef<{ tabId: string; y: number } | null>(null);
+  const stopRestoreRef = useRef<() => void>(() => {});
   const focusHintRef = useRef({ focused: false, at: 0 });
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -253,8 +254,13 @@ export function TabsProvider({ scrollRef, children }: { scrollRef: RefObject<HTM
     const pending = pendingRestoreRef.current;
     if (!pending || pending.tabId !== activeId) return;
     pendingRestoreRef.current = null;
-    return restoreScroll(scrollRef.current, pending.y);
+    // Not cancelled by this effect's own cleanup: a tab switch changes the
+    // active id and then (a render later) the path, which would stop the loop
+    // before the page has loaded. A newer restore, or unmount, stops it.
+    stopRestoreRef.current();
+    stopRestoreRef.current = restoreScroll(scrollRef.current, pending.y);
   }, [activeId, path, scrollRef]);
+  useEffect(() => () => stopRestoreRef.current(), []);
 
   useEffect(() => {
     const onHide = () => {
