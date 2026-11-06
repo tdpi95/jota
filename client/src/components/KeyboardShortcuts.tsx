@@ -40,8 +40,8 @@ const NAV_SHORTCUTS: Record<string, string> = {
  *   focused, ready to type (vs. plain Cmd/Ctrl+3, which just opens the
  *   page).
  * - Tabs (milestone 38): Ctrl+Tab / Ctrl+Shift+Tab (also Ctrl+PgDn/PgUp)
- *   cycle, Cmd/Ctrl+W closes the tab, Cmd/Ctrl+Shift+T reopens the last
- *   closed one, Alt+1…9 jumps to tab N. Cmd/Ctrl+W never reaches the page in
+ *   cycle, Cmd/Ctrl+N opens a new tab (same as the strip's +), Cmd/Ctrl+W
+ *   closes the tab, Cmd/Ctrl+Shift+T reopens the last closed one, Alt+1…9 jumps to tab N. Cmd/Ctrl+W never reaches the page in
  *   Electron (its menu binds it to "Close Window") — the main process
  *   intercepts it and relays it over the preload bridge (`onCloseTab`); the
  *   keydown handling below is for running the client in a plain browser.
@@ -91,6 +91,10 @@ export default function KeyboardShortcuts() {
       }
       if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'w' && !e.shiftKey) {
         tabAction(e, () => t.closeTab(t.activeId));
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'n') {
+        tabAction(e, () => t.newTab());
         return;
       }
       if ((e.metaKey || e.ctrlKey) && !e.altKey && e.shiftKey && e.key.toLowerCase() === 't') {

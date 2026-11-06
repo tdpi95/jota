@@ -176,7 +176,7 @@ export default function TabStrip() {
       <button
         type="button"
         className="tab-new"
-        title={t('tabs.new')}
+        title={`${t('tabs.new')} (${shortcutLabel('N')})`}
         aria-label={t('tabs.new')}
         onMouseDownCapture={markEditorFocus}
         onClick={newTab}
