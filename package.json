@@ -1,7 +1,7 @@
 {
   "name": "jota",
   "private": true,
-  "version": "0.5.1",
+  "version": "0.6.0",
   "workspaces": [
     "server",
     "client",
