@@ -270,6 +270,53 @@ router.put('/pinned-notes', (req, res, next) => {
   }
 });
 
+// Open tabs (milestone 38), per workspace — the PUT names the workspace the
+// client loaded them for, so a write landing after a workspace switch can't
+// overwrite the new workspace's tabs.
+router.get('/tabs', (_req, res) => {
+  res.json(workspaceService.getTabsPreference());
+});
+
+function isCursor(v: unknown): boolean {
+  const c = v as { line?: unknown; col?: unknown } | null;
+  return !!c && Number.isInteger(c.line) && Number.isInteger(c.col);
+}
+
+function isTab(v: unknown): boolean {
+  const t = v as { id?: unknown; path?: unknown; scrollY?: unknown; editor?: any } | null;
+  if (!t || typeof t.id !== 'string' || typeof t.path !== 'string' || !t.path.startsWith('/') || typeof t.scrollY !== 'number') return false;
+  if (t.editor === undefined) return true;
+  const e = t.editor;
+  return (
+    !!e &&
+    (e.mode === 'edit' || e.mode === 'preview') &&
+    isCursor(e.anchor) &&
+    isCursor(e.head) &&
+    typeof e.scrollTop === 'number' &&
+    typeof e.focused === 'boolean'
+  );
+}
+
+router.put('/tabs', (req, res, next) => {
+  try {
+    const { workspaceId, tabs, activeId } = req.body ?? {};
+    if (
+      typeof workspaceId !== 'string' ||
+      typeof activeId !== 'string' ||
+      !Array.isArray(tabs) ||
+      tabs.length === 0 ||
+      !tabs.every(isTab) ||
+      !tabs.some((t: { id: string }) => t.id === activeId)
+    ) {
+      res.status(400).json({ error: 'workspaceId, a non-empty tabs array and an activeId naming one of them are required' });
+      return;
+    }
+    res.json(workspaceService.setTabsPreference(workspaceId, { tabs, activeId }));
+  } catch (err) {
+    next(err);
+  }
+});
+
 // NoteBodyEditor's Edit/Preview toggle — same shape as /dashboard-pinned-open
 // above.
 router.get('/note-view-mode', (_req, res) => {

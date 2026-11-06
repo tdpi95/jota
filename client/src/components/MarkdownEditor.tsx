@@ -1,7 +1,7 @@
 import { autocompletion } from '@codemirror/autocomplete';
 import { useQueryClient } from '@tanstack/react-query';
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
-import { Annotation, Compartment, EditorState, findClusterBreak, RangeSetBuilder, StateEffect, StateField, Transaction } from '@codemirror/state';
+import { Annotation, Compartment, EditorState, findClusterBreak, Text, RangeSetBuilder, StateEffect, StateField, Transaction } from '@codemirror/state';
 import { Decoration, drawSelection, dropCursor, EditorView, keymap, panels, placeholder as placeholderExt, showTooltip, ViewPlugin, WidgetType } from '@codemirror/view';
 import type { DecorationSet, Tooltip, ViewUpdate } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
@@ -10,11 +10,16 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { openSearchPanel, search, searchKeymap } from '@codemirror/search';
 import { tags as t } from '@lezer/highlight';
 
+import * as api from '../api/client';
 import { currentSealer } from '../lib/encryption';
 import { findRegions, hasSentinels, openableTokens, REGION_CLOSE, REGION_OPEN, sealRegions, stripSentinels } from '../lib/encryptedRegions';
 import type { SealedRegion } from '../lib/encryptedRegions';
 import { findEncryptedTokens } from '../lib/encryptionCrypto';
+import { IS_MAC } from '../lib/shortcuts';
+import { useTabsOptional } from '../lib/tabs';
+import type { EditorPosition, TabEditorState } from '../types';
 import { VscodeSearchPanel } from '../lib/vscodeSearchPanel';
+import { WIKILINK_RE, wikilinkHref } from '../lib/wikilinks';
 import { wikilinkCompletionSource } from '../lib/wikilinkCompletion';
 
 /**
@@ -563,6 +568,26 @@ interface MarkdownEditorProps {
    * line once the body is in the editor. Applied once per request (`key`),
    * the first time the document has that many lines — never on later edits. */
   revealTarget?: { line: number; key: string } | null;
+  /** The view this editor's tab had when it was last left (milestone 38):
+   * cursor/selection, scroll and focus, applied once — as soon as the body is
+   * in the editor and it's enabled — unless the user has typed first. */
+  initialViewState?: TabEditorState | null;
+}
+
+/** What `getViewState` reports — a `TabEditorState` minus the view mode, which
+ * is the page's to know. */
+export type EditorViewState = Omit<TabEditorState, 'mode'>;
+
+function toPosition(doc: Text, pos: number): EditorPosition {
+  const line = doc.lineAt(pos);
+  return { line: line.number, col: pos - line.from + 1 };
+}
+
+/** Clamped into the document, so a position saved against an older version of
+ * the file lands at the nearest valid spot instead of throwing. */
+function fromPosition(doc: Text, position: EditorPosition): number {
+  const line = doc.line(Math.min(Math.max(1, Math.floor(position.line)), doc.lines));
+  return line.from + Math.min(Math.max(1, Math.floor(position.col)) - 1, line.length);
 }
 
 /** Imperative handle (via `ref`) for the one thing a *page* needs to drive
@@ -573,6 +598,9 @@ interface MarkdownEditorProps {
  * in one call, safe to call as soon as the editor has mounted. */
 export interface MarkdownEditorHandle {
   openFind: () => void;
+  /** The cursor/selection, scroll and focus right now (for a tab to remember);
+   * `null` once the editor is gone. */
+  getViewState: () => EditorViewState | null;
 }
 
 /**
@@ -584,10 +612,14 @@ export interface MarkdownEditorHandle {
  * only changes how it's colored on screen.
  */
 const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorProps>(function MarkdownEditor(
-  { value, onChange, placeholder, disabled, className, onPasteFiles, autoFocus, encryption, revealTarget },
+  { value, onChange, placeholder, disabled, className, onPasteFiles, autoFocus, encryption, revealTarget, initialViewState },
   ref,
 ) {
   const queryClient = useQueryClient();
+  const tabs = useTabsOptional();
+  const tabsRef = useRef(tabs);
+  tabsRef.current = tabs;
+  const pendingViewStateRef = useRef(initialViewState ?? null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   // Where the find panel mounts (`panels({ topContainer })` below) — outside
   // the editor box, so it can stick to the top of the page while scrolling.
@@ -622,6 +654,17 @@ const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorProps>(fun
       if (!view) return;
       view.focus();
       openSearchPanel(view);
+    },
+    getViewState: () => {
+      const view = viewRef.current;
+      if (!view) return null;
+      const { anchor, head } = view.state.selection.main;
+      return {
+        anchor: toPosition(view.state.doc, anchor),
+        head: toPosition(view.state.doc, head),
+        scrollTop: Math.round(view.scrollDOM.scrollTop),
+        focused: view.hasFocus,
+      };
     },
   }), []);
 
@@ -800,6 +843,26 @@ const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorProps>(fun
           placeholderExt(placeholder ?? ''),
           editableCompartment.of([EditorView.editable.of(!disabled), EditorState.readOnly.of(!!disabled)]),
           EditorView.domEventHandlers({
+            // Cmd/Ctrl+click on a `[[wikilink]]` opens its target in a new
+            // tab (milestone 38); a plain click still just places the cursor.
+            mousedown: (event, view) => {
+              if (event.button !== 0 || !(IS_MAC ? event.metaKey : event.ctrlKey) || event.shiftKey || event.altKey) return false;
+              const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
+              if (pos === null) return false;
+              const line = view.state.doc.lineAt(pos);
+              for (const match of line.text.matchAll(WIKILINK_RE)) {
+                const from = line.from + match.index!;
+                if (pos < from || pos > from + match[0].length) continue;
+                event.preventDefault();
+                const target = match[1].trim();
+                void api.resolveLinks([target]).then(({ links }) => {
+                  const ref = links[0]?.ref;
+                  if (ref) tabsRef.current?.openTab(wikilinkHref(ref), ref.kind === 'task' ? { highlightTaskId: ref.id } : undefined);
+                });
+                return true;
+              }
+              return false;
+            },
             paste: (event) => {
               const files = event.clipboardData?.files;
               if (!files || files.length === 0 || !onPasteFilesRef.current) return false;
@@ -816,6 +879,8 @@ const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorProps>(fun
               pending.to = update.changes.mapPos(pending.to, -1);
             }
             if (update.transactions.some((tr) => tr.annotation(externalValueSync))) return;
+            // Typing before the saved view was applied supersedes it.
+            pendingViewStateRef.current = null;
             emitBody(update.state.doc.toString());
           }),
         ],
@@ -865,6 +930,23 @@ const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorProps>(fun
       effects: [setRevealLineEffect.of(revealTarget.line), EditorView.scrollIntoView(view.state.doc.line(revealTarget.line).from, { y: 'center' })],
     });
   }, [value, revealTarget]);
+
+  // A tab coming back (`initialViewState`): put the cursor/selection, scroll
+  // and focus back once the body is in and the editor is enabled. Positions
+  // are clamped to what the document is now.
+  useEffect(() => {
+    const view = viewRef.current;
+    const pending = pendingViewStateRef.current;
+    if (!view || !pending || disabled || view.state.doc.length === 0) return;
+    pendingViewStateRef.current = null;
+    const doc = view.state.doc;
+    view.dispatch({
+      selection: { anchor: fromPosition(doc, pending.anchor), head: fromPosition(doc, pending.head) },
+      annotations: Transaction.addToHistory.of(false),
+    });
+    view.scrollDOM.scrollTop = pending.scrollTop;
+    if (pending.focused) view.focus();
+  }, [value, disabled]);
 
   const decrypted = encryption?.decrypted;
   const unlocked = encryption?.unlocked ?? false;

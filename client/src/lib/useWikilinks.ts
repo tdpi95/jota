@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom';
 
 import * as api from '../api/client';
 import type { WikilinkPreviewState } from './renderMarkdown';
+import { shortcutLabel } from './shortcuts';
 import { extractWikilinks } from './wikilinks';
 
 /**
@@ -27,7 +28,7 @@ export function useWikilinkPreview(text: string) {
   });
 
   const preview = useMemo<WikilinkPreviewState>(
-    () => ({ resolved: new Map((data?.links ?? []).map((link) => [link.target, link])), labels: { missing: t('links.missing') } }),
+    () => ({ resolved: new Map((data?.links ?? []).map((link) => [link.target, link])), labels: { missing: t('links.missing'), openInTab: t('links.openInNewTab', { shortcut: shortcutLabel('click') }) } }),
     [data, t],
   );
 

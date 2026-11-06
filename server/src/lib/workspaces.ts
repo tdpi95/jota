@@ -173,6 +173,34 @@ export interface WorkspaceRegistry {
    * reasoning as `weatherLocation` above. `undefined` normalizes to
    * `'celsius'` in `getTemperatureUnitPreference`. */
   temperatureUnit?: 'celsius' | 'fahrenheit';
+  /** Open tabs (milestone 38), keyed by workspace id — an app-wide preference
+   * like the pins, never vault content, so each workspace comes back to its
+   * own tab set. */
+  tabsByWorkspace?: Record<string, TabsState>;
+}
+
+/** A note/journal tab's remembered editor view (milestone 38) — positions are
+ * 1-based line + column, so they survive the document changing a little. */
+export interface TabEditorState {
+  mode: 'edit' | 'preview';
+  anchor: { line: number; col: number };
+  head: { line: number; col: number };
+  scrollTop: number;
+  focused: boolean;
+}
+
+/** One open tab (milestone 38): a client route plus what's needed to put the
+ * view back as it was left. */
+export interface PersistedTab {
+  id: string;
+  path: string;
+  scrollY: number;
+  editor?: TabEditorState;
+}
+
+export interface TabsState {
+  tabs: PersistedTab[];
+  activeId: string;
 }
 
 export interface WeatherLocation {

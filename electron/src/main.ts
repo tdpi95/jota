@@ -195,6 +195,16 @@ async function createWindow(port: number): Promise<void> {
     },
   });
 
+  // Tabs (milestone 38): Cmd/Ctrl+W is "Close Window" in Electron's default
+  // menu (which here just hides to the tray). Swallow it before the menu sees
+  // it and let the renderer close the active tab instead.
+  mainWindow.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown' || input.alt || input.shift || input.key.toLowerCase() !== 'w') return;
+    if (!(process.platform === 'darwin' ? input.meta : input.control)) return;
+    event.preventDefault();
+    mainWindow?.webContents.send('jota:close-tab');
+  });
+
   // Any `target="_blank"` link (e.g. Settings' git-download link) must not
   // open a second Electron window — Electron's own default for an unhandled
   // `window.open` is to just deny it silently, which would make such a link

@@ -22,6 +22,7 @@ import {
   getLaunchAtLoginPreference,
   getNoteViewModePreference,
   getPinnedNotesPreference,
+  getTabsPreference,
   getPinnedProjectsPreference,
   getReminderSettings,
   getThemePreference,
@@ -40,6 +41,7 @@ import {
   setLanguagePreference,
   setNoteViewModePreference,
   setPinnedNotesPreference,
+  setTabsPreference,
   setPinnedProjectsPreference,
   setLaunchAtLoginPreference,
   setReminderSettings,
@@ -361,6 +363,32 @@ test('pinned-notes preference defaults to empty and persists an explicit choice'
 
   setPinnedNotesPreference([], homeDir);
   assert.deepEqual(getPinnedNotesPreference(homeDir), []);
+});
+
+test('tabs preference is saved per workspace and dropped with the workspace', () => {
+  const homeDir = scratchDir('jota-home-');
+  const a = addWorkspace({ path: scratchDir('jota-vault-a-') }, homeDir);
+  assert.deepEqual(getTabsPreference(homeDir), { workspaceId: a.id, tabs: null });
+
+  const tabsA = {
+    tabs: [
+      { id: 'tab-1', path: '/notes/reading-list', scrollY: 120, editor: { mode: 'edit' as const, anchor: { line: 4, col: 2 }, head: { line: 6, col: 9 }, scrollTop: 0, focused: true } },
+      { id: 'tab-2', path: '/projects/website', scrollY: 0 },
+    ],
+    activeId: 'tab-2',
+  };
+  setTabsPreference(a.id, tabsA, homeDir);
+  assert.deepEqual(getTabsPreference(homeDir).tabs, tabsA);
+
+  // Another workspace starts with none, and a late write for the first one
+  // doesn't touch it.
+  const b = addWorkspace({ path: scratchDir('jota-vault-b-') }, homeDir);
+  assert.deepEqual(getTabsPreference(homeDir), { workspaceId: b.id, tabs: null });
+  setTabsPreference(a.id, { tabs: [{ id: 'tab-3', path: '/', scrollY: 0 }], activeId: 'tab-3' }, homeDir);
+  assert.deepEqual(getTabsPreference(homeDir).tabs, null);
+
+  removeWorkspace(a.id, homeDir);
+  assert.equal(readRegistry(homeDir).tabsByWorkspace?.[a.id], undefined);
 });
 
 test('note view mode preference defaults to edit and persists an explicit choice', () => {

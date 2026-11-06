@@ -10,7 +10,7 @@ import path from 'node:path';
 import { HttpError } from '../lib/httpError.js';
 import { reconcileWorkspace } from '../lib/index/reindex.js';
 import { ensureGitHistory } from '../lib/vaultGit.js';
-import { readRegistry, scaffoldWorkspaceDirs, writeRegistry, type DailyQuotePick, type WeatherLocation, type WorkspaceEntry, type WorkspaceSyncConfig } from '../lib/workspaces.js';
+import { readRegistry, scaffoldWorkspaceDirs, writeRegistry, type DailyQuotePick, type TabsState, type WeatherLocation, type WorkspaceEntry, type WorkspaceSyncConfig } from '../lib/workspaces.js';
 
 /**
  * Best-effort reconciliation on open/add (PLAN.md "Sync strategy —
@@ -146,6 +146,7 @@ export function removeWorkspace(id: string, homeDir: string = os.homedir()): voi
 
   registry.workspaces.splice(index, 1);
   if (registry.activeWorkspaceId === id) registry.activeWorkspaceId = null;
+  if (registry.tabsByWorkspace) delete registry.tabsByWorkspace[id];
   writeRegistry(registry, homeDir);
 }
 
@@ -500,3 +501,27 @@ export function setTemperatureUnitPreference(
 }
 
 export type { WeatherLocation, WorkspaceEntry };
+
+/**
+ * Open tabs (milestone 38) for the active workspace — an app-wide preference
+ * keyed by workspace id, same storage choice as the pins. `tabs` is `null`
+ * until the workspace has ever saved a tab set; the client then starts with a
+ * single Dashboard tab. `workspaceId` is returned so the client can tell when
+ * the active workspace changed underneath it.
+ */
+export function getTabsPreference(homeDir: string = os.homedir()): { workspaceId: string | null; tabs: TabsState | null } {
+  const registry = readRegistry(homeDir);
+  const workspaceId = registry.activeWorkspaceId;
+  return { workspaceId, tabs: (workspaceId && registry.tabsByWorkspace?.[workspaceId]) || null };
+}
+
+/** Saves `tabs` for `workspaceId` (the one the client loaded them for, not
+ * necessarily still the active one — a late write after a switch must never
+ * land on the new workspace). Ignored for a workspace no longer registered. */
+export function setTabsPreference(workspaceId: string, tabs: TabsState, homeDir: string = os.homedir()): TabsState {
+  const registry = readRegistry(homeDir);
+  if (!registry.workspaces.some((w) => w.id === workspaceId)) return tabs;
+  registry.tabsByWorkspace = { ...registry.tabsByWorkspace, [workspaceId]: tabs };
+  writeRegistry(registry, homeDir);
+  return tabs;
+}

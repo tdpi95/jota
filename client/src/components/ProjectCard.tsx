@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
 import type { ProjectSummary } from '../types';
+import { useOpenInTabMenu } from './OpenInTabMenu';
 import PinButton from './PinButton';
 
 /**
@@ -38,6 +39,7 @@ export default function ProjectCard({
   const todoCount = tasks.filter((task) => task.status === 'todo').length;
   const doingCount = tasks.filter((task) => task.status === 'doing').length;
   const doneCount = tasks.filter((task) => task.status === 'done').length;
+  const tabMenu = useOpenInTabMenu(`/projects/${slug}`);
 
   const counts = (
     <div className="project-counts">
@@ -64,7 +66,7 @@ export default function ProjectCard({
 
   if (variant === 'grid') {
     return (
-      <Link className="project-card-grid" to={`/projects/${slug}`}>
+      <Link className="project-card-grid" to={`/projects/${slug}`} onContextMenu={tabMenu.onContextMenu}>
         {onTogglePin && <PinButton pinned={!!pinned} onToggle={onTogglePin} className="pin-btn-grid" />}
         <div className="project-card-head">
           {avatar}
@@ -75,12 +77,13 @@ export default function ProjectCard({
         </div>
         {frontmatter.description && <span className="project-desc project-desc-clamp">{frontmatter.description}</span>}
         {counts}
+        {tabMenu.menu}
       </Link>
     );
   }
 
   return (
-    <Link className="project-row" to={`/projects/${slug}`}>
+    <Link className="project-row" to={`/projects/${slug}`} onContextMenu={tabMenu.onContextMenu}>
       {avatar}
       <div className="project-row-main">
         <span className={`project-name ${frontmatter.archived ? 'archived' : ''}`}>
@@ -91,6 +94,7 @@ export default function ProjectCard({
       </div>
       {counts}
       {onTogglePin && <PinButton pinned={!!pinned} onToggle={onTogglePin} />}
+      {tabMenu.menu}
     </Link>
   );
 }

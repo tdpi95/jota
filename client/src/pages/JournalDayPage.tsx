@@ -16,6 +16,7 @@ import { VIEW_MODE_ICONS } from '../components/NoteBodyEditor';
 import TagInput from '../components/TagInput';
 import { addDays, formatDateLong, todayStr, yearOf } from '../lib/date';
 import { useFindShortcut } from '../lib/useFindShortcut';
+import { useOpenInNewTab, useTabEditorState } from '../lib/tabs';
 import { useViewModeShortcuts, VIEW_MODE_SHORTCUT_LABELS } from '../lib/useViewModeShortcuts';
 import type { IndexedTask, TaskStatus } from '../types';
 import { StatusIcon } from '../components/TaskStatusButton';
@@ -57,6 +58,7 @@ function JournalDayPageInner({ date }: { date: string }) {
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
+  const openInNewTab = useOpenInNewTab();
   // Set by the global "quick add journal" keyboard shortcut
   // (`KeyboardShortcuts`), which navigates here expecting to land the user
   // straight in the editor. Read once at mount (this component fully
@@ -88,8 +90,17 @@ function JournalDayPageInner({ date }: { date: string }) {
   // from that day's own date, so navigating via prev/next day always lands
   // on the right default rather than carrying over whatever mode was last
   // active.
-  const [viewMode, setViewMode] = useState<'edit' | 'preview'>(() => (date === todayStr() ? 'edit' : 'preview'));
+  // A tab coming back (milestone 38) keeps the mode/cursor/scroll it was left
+  // with instead.
   const editorRef = useRef<MarkdownEditorHandle>(null);
+  const viewModeRef = useRef<'edit' | 'preview'>('edit');
+  const tabEditorState = useTabEditorState(() => {
+    if (viewModeRef.current === 'preview') return { mode: 'preview', anchor: { line: 1, col: 1 }, head: { line: 1, col: 1 }, scrollTop: 0, focused: false };
+    const view = editorRef.current?.getViewState();
+    return view ? { mode: 'edit', ...view } : null;
+  });
+  const [viewMode, setViewMode] = useState<'edit' | 'preview'>(() => tabEditorState?.mode ?? (date === todayStr() ? 'edit' : 'preview'));
+  viewModeRef.current = viewMode;
   const previewFindRef = useRef<PreviewFindHandle>(null);
   useFindShortcut(viewMode, editorRef, previewFindRef);
   // Opened from a search result: jump to (and highlight) the matched line.
@@ -331,6 +342,7 @@ function JournalDayPageInner({ date }: { date: string }) {
                 disabled={entryQuery.isLoading}
                 autoFocus={focusEditorOnMount}
                 revealTarget={searchTarget}
+                initialViewState={tabEditorState}
               />
               <AttachmentField state={attachmentState} disabled={entryQuery.isLoading} />
         </>
@@ -373,7 +385,12 @@ function JournalDayPageInner({ date }: { date: string }) {
                     <button
                       type="button"
                       className="linked-row-title"
-                      onClick={() => navigate(`/projects/${info.projectSlug}`, { state: { highlightTaskId: taskId } })}
+                      onClick={(e) => {
+                        const to = `/projects/${info.projectSlug}`;
+                        const state = { highlightTaskId: taskId };
+                        if (!openInNewTab(e, to, state)) navigate(to, { state });
+                      }}
+                      onAuxClick={(e) => openInNewTab(e, `/projects/${info.projectSlug}`, { highlightTaskId: taskId })}
                     >
                       {info.title}
                     </button>

@@ -5,6 +5,7 @@ import { matchPath, useLocation, useNavigate } from 'react-router-dom';
 
 import * as api from '../api/client';
 import { monthShortLabel, todayStr } from '../lib/date';
+import { useOpenInNewTab } from '../lib/tabs';
 
 interface Cell {
   key: string;
@@ -33,6 +34,7 @@ export default function CalendarSidebar() {
   const language = i18n.language === 'vi' ? 'vi' : 'en';
   const weekdayLabels = t('calendarSidebar.weekdayLabels', { returnObjects: true }) as string[];
   const navigate = useNavigate();
+  const openInNewTab = useOpenInNewTab();
   const location = useLocation();
   const today = todayStr();
 
@@ -125,7 +127,12 @@ export default function CalendarSidebar() {
               !cell.blank && cell.hasJournalEntry ? 'has-journal' : ''
             }`}
             disabled={cell.blank}
-            onClick={() => cell.date && navigate(`/journal/${cell.date.slice(0, 4)}/${cell.date}`)}
+            onClick={(e) => {
+              if (!cell.date) return;
+              const to = `/journal/${cell.date.slice(0, 4)}/${cell.date}`;
+              if (!openInNewTab(e, to)) navigate(to);
+            }}
+            onAuxClick={(e) => cell.date && openInNewTab(e, `/journal/${cell.date.slice(0, 4)}/${cell.date}`)}
             title={cell.date}
           >
             {!cell.blank && (

@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 
 import type { IndexedNote } from '../types';
+import { useOpenInTabMenu } from './OpenInTabMenu';
 import PinButton from './PinButton';
 
 /** One note's metadata card/row — title, tags, and when it was last
@@ -27,6 +28,7 @@ export default function NoteRow({
   pinned?: boolean;
   onTogglePin?: () => void;
 }) {
+  const tabMenu = useOpenInTabMenu(`/notes/${note.slug}`);
   const tags = note.tags.length > 0 && (
     <div className="project-tags">
       {note.tags.map((tag) => (
@@ -39,23 +41,25 @@ export default function NoteRow({
 
   if (variant === 'grid') {
     return (
-      <Link className="note-card-grid" to={`/notes/${note.slug}`}>
+      <Link className="note-card-grid" to={`/notes/${note.slug}`} onContextMenu={tabMenu.onContextMenu}>
         {onTogglePin && <PinButton pinned={!!pinned} onToggle={onTogglePin} className="pin-btn-grid" />}
         <span className="note-title">{note.title}</span>
         {tags}
         <span className="note-updated">{updatedLabel}</span>
+        {tabMenu.menu}
       </Link>
     );
   }
 
   return (
-    <Link className="note-row" to={`/notes/${note.slug}`}>
+    <Link className="note-row" to={`/notes/${note.slug}`} onContextMenu={tabMenu.onContextMenu}>
       <div className="note-row-main">
         <span className="note-title">{note.title}</span>
         {tags}
       </div>
       <span className="note-updated">{updatedLabel}</span>
       {onTogglePin && <PinButton pinned={!!pinned} onToggle={onTogglePin} />}
+      {tabMenu.menu}
     </Link>
   );
 }

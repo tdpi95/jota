@@ -6,6 +6,7 @@
 // backend's own write-path contract.
 
 import type {
+  TabsState,
   AutoSyncStatus,
   CalendarDay,
   ChecklistItem,
@@ -551,6 +552,17 @@ export function getPinnedNotesPreference(): Promise<{ slugs: string[] }> {
 
 export function setPinnedNotesPreference(slugs: string[]): Promise<{ slugs: string[] }> {
   return request('/preferences/pinned-notes', { method: 'PUT', body: JSON.stringify({ slugs }) });
+}
+
+// Open tabs (milestone 38), per workspace. `workspaceId` says which one the
+// tabs belong to; the PUT names it explicitly so a save landing after a
+// workspace switch can't overwrite the new workspace's tabs.
+export function getTabsPreference(): Promise<{ workspaceId: string | null; tabs: TabsState | null }> {
+  return request('/preferences/tabs');
+}
+
+export function setTabsPreference(workspaceId: string, state: TabsState): Promise<TabsState> {
+  return request('/preferences/tabs', { method: 'PUT', body: JSON.stringify({ workspaceId, ...state }) });
 }
 
 // Dashboard weather widget's location — app-wide preference, picked in

@@ -4360,3 +4360,149 @@ a.wikilink:hover {
 .raw-repair-actions {
   margin-top: 12px;
 }
+
+/* Tab strip (milestone 38) — sits above `.main`, outside its scroll area. */
+.main-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.main-col .main {
+  min-height: 0;
+}
+.tab-strip {
+  flex-shrink: 0;
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  padding: 6px 12px 0;
+  border-bottom: 1px solid var(--hairline);
+  background: var(--paper);
+}
+.tab-list {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tab-list::-webkit-scrollbar {
+  display: none;
+}
+.tab {
+  flex: 0 1 180px;
+  min-width: 96px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 6px 6px 10px;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 8px 8px 0 0;
+  color: var(--ink-muted);
+  font-size: 13px;
+  cursor: default;
+  user-select: none;
+  margin-bottom: -1px;
+}
+.tab:hover {
+  background: var(--surface-hover);
+}
+.tab.is-active {
+  background: var(--paper-card);
+  border-color: var(--hairline);
+  color: var(--ink);
+}
+.tab.is-drag-over {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.tab-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+.tab-icon svg {
+  width: 14px;
+  height: 14px;
+}
+.tab .project-dot {
+  flex-shrink: 0;
+}
+.tab-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tab-close,
+.tab-new {
+  border: none;
+  background: none;
+  color: var(--ink-muted);
+  cursor: pointer;
+  font: inherit;
+  line-height: 1;
+}
+.tab-close {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  font-size: 15px;
+  opacity: 0;
+}
+.tab:hover .tab-close,
+.tab.is-active .tab-close {
+  opacity: 0.7;
+}
+.tab-close:hover {
+  opacity: 1;
+  background: var(--surface-muted);
+  color: var(--ink);
+}
+.tab-new {
+  flex-shrink: 0;
+  align-self: center;
+  width: 26px;
+  height: 26px;
+  margin-bottom: 4px;
+  border-radius: 6px;
+  font-size: 17px;
+}
+.tab-new:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+
+/* Right-click menu on project/note cards (milestone 38). */
+.context-menu {
+  position: fixed;
+  z-index: 60;
+  min-width: 160px;
+  padding: 4px;
+  background: var(--paper-card);
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  box-shadow: 0 10px 28px var(--shadow-color-soft);
+}
+.context-menu-item {
+  display: block;
+  width: 100%;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.context-menu-item:hover,
+.context-menu-item:focus-visible {
+  background: var(--surface-hover);
+  outline: none;
+}

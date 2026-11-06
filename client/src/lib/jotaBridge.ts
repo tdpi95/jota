@@ -40,6 +40,10 @@ export interface JotaBridge {
   /** Adds or removes the `~/.local/share/applications` entry + icon.
    * Rejects if `canCreateDesktopEntry()` is `false`. */
   setDesktopEntryInstalled: (enabled: boolean) => Promise<void>;
+  /** Cmd/Ctrl+W (tabs, milestone 38): Electron's default menu binds it to
+   * "Close Window", so the main process swallows the keystroke and relays it
+   * here instead. Returns the unsubscribe function. */
+  onCloseTab: (callback: () => void) => () => void;
 }
 
 declare global {

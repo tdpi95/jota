@@ -229,6 +229,12 @@
       "settings": "Settings"
     }
   },
+  "tabs": {
+    "openInNewTab": "Open in new tab",
+    "new": "New tab",
+    "close": "Close tab",
+    "newNote": "New note"
+  },
   "shortcuts": {
     "confirmLeaveUnsaved": "You have unsaved changes. Leave anyway?"
   },
@@ -615,6 +621,7 @@
   "links": {
     "linkedFrom": "Linked from",
     "missing": "No note or task matches this link",
+    "openInNewTab": "{{shortcut}} to open in a new tab",
     "kind": {
       "journal": "Journal",
       "note": "Note",

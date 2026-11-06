@@ -6,6 +6,8 @@ import { useNavigate } from 'react-router-dom';
 import * as api from '../api/client';
 import { formatDateLong, todayStr, yearOf } from '../lib/date';
 import type { SearchTargetState } from '../lib/searchTarget';
+import { IS_MAC } from '../lib/shortcuts';
+import { isNewTabClick, useTabsOptional } from '../lib/tabs';
 import { toTask } from '../lib/tasks';
 import type { IndexedTask, SearchLineMatch, SearchResult, TaskStatus } from '../types';
 import Modal from './Modal';
@@ -51,6 +53,7 @@ export default function SearchModal({ onClose }: { onClose: () => void }) {
   const language = i18n.language === 'vi' ? 'vi' : 'en';
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const tabs = useTabsOptional();
   const today = todayStr();
   const year = yearOf(today);
 
@@ -116,12 +119,18 @@ export default function SearchModal({ onClose }: { onClose: () => void }) {
 
   /** Opens a result's page — at a specific body line when given, which the
    * page scrolls to and highlights (`lib/searchTarget.ts`). The popup closes:
-   * it's a launcher, and would otherwise sit on top of the page it opened. */
-  function openResult(to: string, line?: number) {
+   * it's a launcher, and would otherwise sit on top of the page it opened.
+   * `newTab` (Cmd/Ctrl+click, Cmd/Ctrl+Enter, middle-click — milestone 38)
+   * opens it in a new tab instead, still at the matched line. */
+  function openResult(to: string, line?: number, newTab = false) {
     const state: SearchTargetState | undefined = line ? { searchLine: line } : undefined;
     onClose();
-    navigate(to, { state });
+    if (newTab && tabs) tabs.openTab(to, state);
+    else navigate(to, { state });
   }
+
+  /** Whether a mouse event on a result asks for a new tab. */
+  const wantsNewTab = (e: React.MouseEvent) => (e.type === 'auxclick' ? e.button === 1 : isNewTabClick(e));
 
   /** A task result reuses `renderTaskRow` exactly; a note/journal/project
    * result gets its own compact card — type badge, title/date, the matched
@@ -150,9 +159,10 @@ export default function SearchModal({ onClose }: { onClose: () => void }) {
         key={`${r.type}-${to}`}
         role="link"
         tabIndex={0}
-        onClick={() => openResult(to, firstLine)}
+        onClick={(e) => openResult(to, firstLine, wantsNewTab(e))}
+        onAuxClick={(e) => e.button === 1 && openResult(to, firstLine, true)}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && e.target === e.currentTarget) openResult(to, firstLine);
+          if (e.key === 'Enter' && e.target === e.currentTarget) openResult(to, firstLine, IS_MAC ? e.metaKey : e.ctrlKey);
         }}
       >
         <span className={`search-result-badge srr-${badgeKey}`}>{typeLabel}</span>
@@ -171,7 +181,16 @@ export default function SearchModal({ onClose }: { onClose: () => void }) {
                     jumpable
                       ? (e) => {
                           e.stopPropagation();
-                          openResult(to, m.line);
+                          openResult(to, m.line, wantsNewTab(e));
+                        }
+                      : undefined
+                  }
+                  onAuxClick={
+                    jumpable
+                      ? (e) => {
+                          if (e.button !== 1) return;
+                          e.stopPropagation();
+                          openResult(to, m.line, true);
                         }
                       : undefined
                   }

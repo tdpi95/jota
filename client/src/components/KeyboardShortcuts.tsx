@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { todayStr, yearOf } from '../lib/date';
+import { getJotaBridge } from '../lib/jotaBridge';
+import { useTabs } from '../lib/tabs';
 import { useUnsavedChangesGuard } from '../lib/unsavedChanges';
 import QuickAddTaskModal from './QuickAddTaskModal';
 import SearchModal from './SearchModal';
@@ -37,12 +39,19 @@ const NAV_SHORTCUTS: Record<string, string> = {
  * - Cmd/Ctrl+J — jump to today's journal entry with the editor already
  *   focused, ready to type (vs. plain Cmd/Ctrl+3, which just opens the
  *   page).
+ * - Tabs (milestone 38): Ctrl+Tab / Ctrl+Shift+Tab (also Ctrl+PgDn/PgUp)
+ *   cycle, Cmd/Ctrl+W closes the tab, Cmd/Ctrl+Shift+T reopens the last
+ *   closed one, Alt+1…9 jumps to tab N. Cmd/Ctrl+W never reaches the page in
+ *   Electron (its menu binds it to "Close Window") — the main process
+ *   intercepts it and relays it over the preload bridge (`onCloseTab`); the
+ *   keydown handling below is for running the client in a plain browser.
  *
  * No Shift needed for K/T/J — nothing else in the app claims plain
  * Cmd/Ctrl+K/T/J, and (like the digit/comma shortcuts) this is a
- * single-`BrowserWindow` Electron app with no tab strip, so none of these
- * keys' usual browser-chrome meaning (new tab / bookmarks / address-bar
- * search) applies here.
+ * single-`BrowserWindow` Electron app, so none of these keys' usual
+ * browser-chrome meaning (new tab / bookmarks / address-bar search) applies
+ * here — "new tab" in particular is Cmd/Ctrl+T's *task* here, with the tab
+ * strip's own + button for a new tab.
  *
  * Every one of these can navigate away from a half-filled form elsewhere on
  * the current page (a task/project `Modal`, the compact add-task row) —
@@ -53,11 +62,42 @@ const NAV_SHORTCUTS: Record<string, string> = {
 export default function KeyboardShortcuts() {
   const navigate = useNavigate();
   const confirmNavigation = useUnsavedChangesGuard();
+  const tabs = useTabs();
+  const tabsRef = useRef(tabs);
+  tabsRef.current = tabs;
   const [quickAddTaskOpen, setQuickAddTaskOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
 
   useEffect(() => {
+    /** Runs a tab action with any open popup dismissed first — the popups
+     * belong to the page being left. */
+    function tabAction(e: KeyboardEvent, run: () => void) {
+      e.preventDefault();
+      setQuickAddTaskOpen(false);
+      setSearchOpen(false);
+      run();
+    }
+
     function onKeyDown(e: KeyboardEvent) {
+      const t = tabsRef.current;
+      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && /^Digit[1-9]$/.test(e.code)) {
+        tabAction(e, () => t.jumpToTab(Number(e.code.slice(5))));
+        return;
+      }
+      if (e.ctrlKey && !e.altKey && (e.key === 'Tab' || e.key === 'PageDown' || e.key === 'PageUp')) {
+        const backwards = e.key === 'PageUp' || (e.key === 'Tab' && e.shiftKey);
+        tabAction(e, () => t.cycleTab(backwards ? -1 : 1));
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'w' && !e.shiftKey) {
+        tabAction(e, () => t.closeTab(t.activeId));
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.shiftKey && e.key.toLowerCase() === 't') {
+        tabAction(e, () => t.reopenClosedTab());
+        return;
+      }
+
       if (!(e.metaKey || e.ctrlKey) || e.shiftKey) return;
 
       const key = e.key.toLowerCase();
@@ -95,7 +135,15 @@ export default function KeyboardShortcuts() {
       navigate(path);
     }
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    const offCloseTab = getJotaBridge()?.onCloseTab?.(() => {
+      setQuickAddTaskOpen(false);
+      setSearchOpen(false);
+      tabsRef.current.closeTab(tabsRef.current.activeId);
+    });
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      offCloseTab?.();
+    };
   }, [navigate, confirmNavigation]);
 
   return (

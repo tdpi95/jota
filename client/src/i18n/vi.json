@@ -229,6 +229,12 @@
       "settings": "Cài đặt"
     }
   },
+  "tabs": {
+    "openInNewTab": "Mở trong tab mới",
+    "new": "Tab mới",
+    "close": "Đóng tab",
+    "newNote": "Ghi chú mới"
+  },
   "shortcuts": {
     "confirmLeaveUnsaved": "Bạn có thay đổi chưa lưu. Vẫn rời khỏi trang?"
   },
@@ -615,6 +621,7 @@
   "links": {
     "linkedFrom": "Được liên kết từ",
     "missing": "Không có ghi chú hoặc công việc nào khớp với liên kết này",
+    "openInNewTab": "{{shortcut}} để mở trong tab mới",
     "kind": {
       "journal": "Nhật ký",
       "note": "Ghi chú",

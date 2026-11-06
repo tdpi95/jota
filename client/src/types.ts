@@ -341,3 +341,36 @@ export interface ProjectSearchResult {
 }
 
 export type SearchResult = TaskSearchResult | NoteSearchResult | JournalSearchResult | ProjectSearchResult;
+
+/** A 1-based line + column — a tab's remembered cursor (milestone 38). Not a
+ * raw offset, so it still lands somewhere sensible after the file changed. */
+export interface EditorPosition {
+  line: number;
+  col: number;
+}
+
+/** A note/journal tab's editor view as it was left (mirrors the server's
+ * `TabEditorState`). `scrollTop` is the CodeMirror scroller's own; the page's
+ * scroll lives on the tab. */
+export interface TabEditorState {
+  mode: 'edit' | 'preview';
+  anchor: EditorPosition;
+  head: EditorPosition;
+  scrollTop: number;
+  focused: boolean;
+}
+
+/** One open tab (milestone 38): a client route plus what's needed to put the
+ * view back as it was left. */
+export interface Tab {
+  id: string;
+  /** Pathname + search, e.g. `/notes/reading-list`. */
+  path: string;
+  scrollY: number;
+  editor?: TabEditorState;
+}
+
+export interface TabsState {
+  tabs: Tab[];
+  activeId: string;
+}

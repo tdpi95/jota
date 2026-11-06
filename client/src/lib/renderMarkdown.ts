@@ -99,7 +99,7 @@ export interface EncryptedPreviewState {
  * a dangling-link marker. */
 export interface WikilinkPreviewState {
   resolved: Map<string, ResolvedLink>;
-  labels: { missing: string };
+  labels: { missing: string; openInTab?: string };
 }
 
 type RenderEnv = { encrypted?: EncryptedPreviewState; wikilinks?: WikilinkPreviewState } & Record<string, unknown>;
@@ -151,8 +151,9 @@ md.renderer.rules.wikilink = (tokens, idx, _options, env) => {
   const ref = resolved.ref;
   const status = ref.kind === 'task' && ref.status ? `<span class="wikilink-status st-${ref.status}"></span>` : '';
   const done = ref.status === 'done' ? ' is-done' : '';
+  const hint = state?.labels.openInTab ? ` title="${md.utils.escapeHtml(state.labels.openInTab)}"` : '';
   const taskId = ref.kind === 'task' ? ` data-task-id="${md.utils.escapeHtml(ref.id)}"` : '';
-  return `<a class="wikilink wikilink-${ref.kind}${done}" href="${md.utils.escapeHtml(wikilinkHref(ref))}" data-wikilink="${ref.kind}"${taskId}>${status}${text}</a>`;
+  return `<a class="wikilink wikilink-${ref.kind}${done}" href="${md.utils.escapeHtml(wikilinkHref(ref))}" data-wikilink="${ref.kind}"${taskId}${hint}>${status}${text}</a>`;
 };
 
 export function renderMarkdownToHtml(source: string, encrypted?: EncryptedPreviewState, wikilinks?: WikilinkPreviewState): string {

@@ -42,6 +42,10 @@ export interface JotaBridge {
   /** Adds or removes the `~/.local/share/applications` entry + icon.
    * Rejects if `canCreateDesktopEntry()` is `false`. */
   setDesktopEntryInstalled: (enabled: boolean) => Promise<void>;
+  /** Cmd/Ctrl+W (tabs, milestone 38): Electron's default menu binds it to
+   * "Close Window", so the main process swallows the keystroke and relays it
+   * here instead. Returns the unsubscribe function. */
+  onCloseTab: (callback: () => void) => () => void;
 }
 
 const jotaBridge: JotaBridge = {
@@ -55,6 +59,11 @@ const jotaBridge: JotaBridge = {
   canCreateDesktopEntry: () => ipcRenderer.invoke('jota:can-create-desktop-entry'),
   isDesktopEntryInstalled: () => ipcRenderer.invoke('jota:is-desktop-entry-installed'),
   setDesktopEntryInstalled: (enabled) => ipcRenderer.invoke('jota:set-desktop-entry-installed', enabled),
+  onCloseTab: (callback) => {
+    const listener = () => callback();
+    ipcRenderer.on('jota:close-tab', listener);
+    return () => ipcRenderer.removeListener('jota:close-tab', listener);
+  },
 };
 
 contextBridge.exposeInMainWorld('jota', jotaBridge);
