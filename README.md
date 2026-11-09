@@ -316,6 +316,12 @@ step, no Node/npm required on the machine running it. Double-click it (or
 `chmod +x` and run it from a terminal) like any other desktop app; it still
 prompts for a workspace folder on first run, same as `npm run dev`.
 
+For local builds, `npm run package:linux:latest` does the same and then points
+`release/Jota-latest.AppImage` at the AppImage it just built. The versioned
+file's name changes on every version bump, so anything with a fixed path to it
+(an MCP client config launching the packaged server, a desktop launcher, a
+symlink on your `$PATH`) can target the `Jota-latest` name instead.
+
 On Windows, `npm run package:win` produces an NSIS installer
 (`release/*.exe`) instead. CI ([.github/workflows/build.yml](.github/workflows/build.yml))
 builds both natively on their own runners and attaches them to a GitHub

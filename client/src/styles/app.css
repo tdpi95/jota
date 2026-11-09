@@ -2773,8 +2773,17 @@ textarea {
   line-height: inherit;
   overflow: auto;
 }
+/* No ligatures in the source editor: JetBrains Mono draws `##`/`###` (and
+   `->`, `!=`, ...) as one wide glyph painted by the run's last character,
+   with the earlier characters reduced to blank spacers. Chromium's
+   per-keystroke partial repaint doesn't always redraw that leftward ink, so
+   typing `###` showed the first `#` vanish until the next keystroke
+   repainted the line — and a raw-source editor should show each typed
+   character as itself anyway. */
 .md-editor .cm-content {
   caret-color: var(--ink);
+  font-variant-ligatures: none;
+  font-feature-settings: "liga" 0, "calt" 0;
 }
 /* CodeMirror's drawSelection() extension (used for a themeable selection
    instead of relying on browser chrome) draws its own selection layer and
