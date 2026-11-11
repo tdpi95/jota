@@ -12,12 +12,12 @@ import RawFileRepair, { isUnparsableFileError } from '../components/RawFileRepai
 import MarkdownEditor, { type MarkdownEditorHandle } from '../components/MarkdownEditor';
 import { useRevealPreviewLine, useSearchTarget } from '../lib/searchTarget';
 import PreviewFind, { type PreviewFindHandle } from '../components/PreviewFind';
-import { VIEW_MODE_ICONS } from '../components/NoteBodyEditor';
+import ViewModeToggle from '../components/ViewModeToggle';
 import TagInput from '../components/TagInput';
 import { addDays, formatDateLong, todayStr, yearOf } from '../lib/date';
 import { useFindShortcut } from '../lib/useFindShortcut';
 import { useOpenInNewTab, useTabEditorState } from '../lib/tabs';
-import { useViewModeShortcuts, VIEW_MODE_SHORTCUT_LABELS } from '../lib/useViewModeShortcuts';
+import { useViewModeShortcuts } from '../lib/useViewModeShortcuts';
 import type { IndexedTask, TaskStatus } from '../types';
 import { StatusIcon } from '../components/TaskStatusButton';
 
@@ -311,22 +311,11 @@ function JournalDayPageInner({ date }: { date: string }) {
 
           <div className="body-toolbar">
             {encryption.toolbar}
-            <div className="note-view-toggle" role="radiogroup" aria-label={t('journalDay.viewMode.sectionTitle') ?? undefined}>
-              {(['edit', 'preview'] as const).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  role="radio"
-                  aria-checked={viewMode === m}
-                  title={`${t(`journalDay.viewMode.${m}`)} (${VIEW_MODE_SHORTCUT_LABELS[m]})`}
-                  aria-label={t(`journalDay.viewMode.${m}`)}
-                  className={`ws-row-btn note-view-toggle-btn ${viewMode === m ? 'is-active' : ''}`}
-                  onClick={() => setViewMode(m)}
-                >
-                  {VIEW_MODE_ICONS[m]}
-                </button>
-              ))}
-            </div>
+            <ViewModeToggle
+              mode={viewMode}
+              onChange={setViewMode}
+              labels={{ edit: t('journalDay.viewMode.edit'), preview: t('journalDay.viewMode.preview') }}
+            />
           </div>
 
           {viewMode === 'edit' ? (

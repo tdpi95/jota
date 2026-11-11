@@ -4,7 +4,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import { Annotation, Compartment, EditorState, findClusterBreak, Text, RangeSetBuilder, StateEffect, StateField, Transaction } from '@codemirror/state';
 import { Decoration, drawSelection, dropCursor, EditorView, keymap, panels, placeholder as placeholderExt, showTooltip, ViewPlugin, WidgetType } from '@codemirror/view';
 import type { DecorationSet, Tooltip, ViewUpdate } from '@codemirror/view';
-import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
+import { defaultKeymap, history, historyKeymap, indentLess, indentMore } from '@codemirror/commands';
 import { bracketMatching, HighlightStyle, indentOnInput, syntaxHighlighting, syntaxTree } from '@codemirror/language';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { openSearchPanel, search, searchKeymap } from '@codemirror/search';
@@ -821,7 +821,10 @@ const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorProps>(fun
           // 32). Its own keymap (Enter/Tab accept, arrows, Escape) only
           // applies while the popup is open.
           autocompletion({ override: [wikilinkCompletionSource(queryClient)], icons: false }),
-          keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap]),
+          // Tab indents (Shift-Tab outdents) instead of moving focus out of the
+          // editor. `autocompletion`'s keymap has higher precedence, so Tab
+          // still accepts a `[[` suggestion while that popup is open.
+          keymap.of([{ key: 'Tab', run: indentMore, shift: indentLess }, ...defaultKeymap, ...historyKeymap, ...searchKeymap]),
           // No `codeLanguages` — that pulls in a lazy chunk per possible
           // fence info-string language (pug, nginx, verilog, ...) just to
           // syntax-color code *inside* fences, well past what "highlight
