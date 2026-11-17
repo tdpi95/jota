@@ -171,6 +171,11 @@
   --md-url: var(--ink-muted);
   --md-quote: var(--ink-muted);
   --md-code: oklch(52% 0.14 350);
+  --code-keyword: oklch(50% 0.17 300);
+  --code-string: oklch(48% 0.12 150);
+  --code-number: oklch(55% 0.15 50);
+  --code-fn: oklch(50% 0.14 250);
+  --code-type: oklch(52% 0.11 190);
   --md-code-bg: oklch(24% 0.02 75 / 6%);
 
   /* Cmd/Ctrl+F match highlight (MarkdownEditor.tsx's search() extension) —
@@ -250,6 +255,11 @@
   --md-url: var(--ink-muted);
   --md-quote: var(--ink-muted);
   --md-code: oklch(72% 0.14 350);
+  --code-keyword: oklch(74% 0.14 300);
+  --code-string: oklch(75% 0.12 150);
+  --code-number: oklch(76% 0.13 50);
+  --code-fn: oklch(74% 0.12 250);
+  --code-type: oklch(75% 0.1 190);
   --md-code-bg: oklch(94% 0.008 75 / 8%);
 
   --find-match-bg: oklch(55% 0.14 95 / 35%);
@@ -2334,6 +2344,25 @@ textarea {
   background: transparent;
   font-size: 13px;
   line-height: 1.6;
+}
+.tok-keyword {
+  color: var(--code-keyword);
+}
+.tok-string {
+  color: var(--code-string);
+}
+.tok-number {
+  color: var(--code-number);
+}
+.tok-fn {
+  color: var(--code-fn);
+}
+.tok-type {
+  color: var(--code-type);
+}
+.tok-comment {
+  color: var(--md-mark);
+  font-style: italic;
 }
 .note-preview ul,
 .note-preview ol {

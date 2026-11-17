@@ -1,5 +1,6 @@
 import MarkdownIt from 'markdown-it';
 
+import { highlightFence } from './codeHighlight';
 import { ENCRYPTED_TOKEN_PREFIX, fullyEncryptedPayload } from './encryptionCrypto';
 import { wikilinkHref, type ResolvedLink } from './wikilinks';
 
@@ -20,7 +21,11 @@ import { wikilinkHref, type ResolvedLink } from './wikilinks';
 // sanitizer. `linkify: true` auto-links bare URLs, matching the GFM dialect
 // MarkdownEditor already highlights against (tables/strikethrough are on by
 // default in markdown-it's standard preset).
-const md = new MarkdownIt({ html: false, linkify: true, breaks: false });
+//
+// Fenced code is colored by `highlightFence` (the editor's own Lezer
+// grammars, so preview and editor agree). Its output is built from escaped
+// text and fixed `<span class>`s, so it doesn't weaken the no-raw-HTML rule.
+const md = new MarkdownIt({ html: false, linkify: true, breaks: false, highlight: (code, info) => highlightFence(code, info) });
 
 // An attachment reference (milestone 27, PLAN.md "File attachments") is
 // written as a real file-relative link (e.g. "../attachments/notes/foo.png")

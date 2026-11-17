@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { UpdateTaskInput } from '../api/client';
 import { handleRenderedAttachmentClick } from '../lib/attachments';
 import { formatTimestamp } from '../lib/date';
+import { useCodeGrammarLoads } from '../lib/codeHighlight';
 import { renderMarkdownToHtml } from '../lib/renderMarkdown';
 import { useWikilinkPreview } from '../lib/useWikilinks';
 import type { Task, TaskStatus } from '../types';
@@ -45,6 +46,8 @@ export default function TaskDetailView({
 }) {
   const { t } = useTranslation();
   const wikilinks = useWikilinkPreview(task.description ?? '');
+  // Re-render when a code grammar finishes loading, so fences pick it up.
+  useCodeGrammarLoads();
   const hasChecklist = task.checklist.length > 0;
   const checklistDoneCount = task.checklist.filter((item) => item.done).length;
 

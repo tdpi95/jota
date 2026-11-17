@@ -18,6 +18,8 @@ import { findEncryptedTokens } from '../lib/encryptionCrypto';
 import { IS_MAC } from '../lib/shortcuts';
 import { useTabsOptional } from '../lib/tabs';
 import type { EditorPosition, TabEditorState } from '../types';
+import { CODE_TOKEN_GROUPS } from '../lib/codeHighlight';
+import { codeLanguages } from '../lib/codeLanguages';
 import { VscodeSearchPanel } from '../lib/vscodeSearchPanel';
 import { WIKILINK_RE, wikilinkHref } from '../lib/wikilinks';
 import { wikilinkCompletionSource } from '../lib/wikilinkCompletion';
@@ -59,6 +61,17 @@ const markdownHighlightStyle = HighlightStyle.define([
   { tag: t.comment, color: 'var(--md-mark)', fontStyle: 'italic' },
   { tag: t.string, color: 'var(--md-quote)', fontStyle: 'italic' },
 ]);
+
+/**
+ * Colors for the tokens of code inside fenced blocks (see `codeLanguages`).
+ * Registered after `markdownHighlightStyle` so these win over the `monospace`
+ * color a fence's text inherits from it. Plain identifiers/punctuation have
+ * no rule and keep that `--md-code` color; comments reuse the markdown
+ * style's muted italic.
+ */
+const codeHighlightStyle = HighlightStyle.define(
+  Object.entries(CODE_TOKEN_GROUPS).map(([group, tags]) => ({ tag: tags, color: `var(--code-${group})` })),
+);
 
 /**
  * Gives fenced (```) and indented code blocks a background spanning the
@@ -953,8 +966,9 @@ const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorProps>(fun
           // syntax-color code *inside* fences, well past what "highlight
           // the markdown, VS Code-style" asked for. Fenced code still gets
           // the flat --md-code monospace look via tags.monospace below.
-          markdown({ base: markdownLanguage }),
+          markdown({ base: markdownLanguage, codeLanguages }),
           syntaxHighlighting(markdownHighlightStyle),
+          syntaxHighlighting(codeHighlightStyle),
           codeBlockBackground,
           inlineCodeBackground,
           encryptedTokensField(encryptionRef),

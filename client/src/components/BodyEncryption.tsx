@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { handleRenderedAttachmentClick } from '../lib/attachments';
 import { decryptToken, encryptText, ensureUnlocked, lock, useEncryptionSession } from '../lib/encryption';
 import { findEncryptedTokens, fullyEncryptedPayload } from '../lib/encryptionCrypto';
+import { useCodeGrammarLoads } from '../lib/codeHighlight';
 import { renderMarkdownToHtml } from '../lib/renderMarkdown';
 import { useWikilinkPreview } from '../lib/useWikilinks';
 import type { EditorEncryption } from './MarkdownEditor';
@@ -189,6 +190,8 @@ export function useBodyEncryption({ body, onChange }: { body: string; onChange: 
     [session.unlocked, decrypted, labels, t],
   );
 
+  // Re-render when a code grammar finishes loading, so fences pick it up.
+  useCodeGrammarLoads();
   const previewHtml = renderMarkdownToHtml(body, { decrypted, labels: { locked: t('encryption.lockedPreview'), error: labels.error } }, wikilinks.preview);
 
   const button = (key: string, icon: ReactNode, label: string, title: string, onClick: () => void, extra?: { pressed?: boolean; disabled?: boolean }) => (
