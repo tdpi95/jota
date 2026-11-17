@@ -4282,6 +4282,29 @@ a.wikilink:hover {
 .cm-enc-popup button:hover {
   background: var(--accent-soft);
 }
+/* Bold / italic / strikethrough buttons, in a row below "Encrypt". */
+.cm-enc-popup-format {
+  display: flex;
+  gap: 4px;
+  margin-top: 4px;
+}
+/* The popup inherits the editor's monospace font; these glyphs (</> in
+   particular) read better in the UI font. */
+.cm-enc-popup-format button {
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  flex: 1;
+  padding: 4px 0;
+  min-width: 28px;
+}
+.cm-enc-popup-format .cm-format-bold {
+  font-weight: 700;
+}
+.cm-enc-popup-format .cm-format-italic {
+  font-style: italic;
+}
+.cm-enc-popup-format .cm-format-strike {
+  text-decoration: line-through;
+}
 .enc-unlock-form {
   display: flex;
   flex-direction: column;

@@ -1,7 +1,7 @@
 import { autocompletion } from '@codemirror/autocomplete';
 import { useQueryClient } from '@tanstack/react-query';
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
-import { Annotation, Compartment, EditorState, findClusterBreak, Text, RangeSetBuilder, StateEffect, StateField, Transaction } from '@codemirror/state';
+import { Annotation, Compartment, EditorSelection, EditorState, findClusterBreak, Text, RangeSetBuilder, StateEffect, StateField, Transaction } from '@codemirror/state';
 import { Decoration, drawSelection, dropCursor, EditorView, keymap, panels, placeholder as placeholderExt, showTooltip, ViewPlugin, WidgetType } from '@codemirror/view';
 import type { DecorationSet, Tooltip, ViewUpdate } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentLess, indentMore } from '@codemirror/commands';
@@ -160,7 +160,7 @@ export interface EditorEncryption {
   /** Plaintext per token payload once decrypted, or 'error' when the
    * session passphrase can't open it; missing = locked. */
   decrypted: Map<string, string | 'error'>;
-  labels: { locked: string; error: string; encrypt: string; remove: string };
+  labels: { locked: string; error: string; encrypt: string; remove: string; bold: string; italic: string; strike: string; code: string };
   /** Before "Encrypt" turns a selection into a region — resolves false if
    * the user cancelled the passphrase prompt. */
   ensureUnlockedForEncrypt: () => Promise<boolean>;
@@ -470,35 +470,143 @@ const regionContextMenu = EditorView.domEventHandlers({
   },
 });
 
+type FormatKind = 'bold' | 'italic' | 'strike' | 'code';
+const FORMAT_MARKERS: Record<FormatKind, string> = { bold: '**', italic: '*', strike: '~~', code: '`' };
+const FORMAT_ICONS: Record<FormatKind, string> = { bold: 'B', italic: 'I', strike: 'S', code: '</>' };
+const FORMAT_SHORTCUT_LABELS: Record<FormatKind, string> = IS_MAC
+  ? { bold: '⌘B', italic: '⌘I', strike: '⌘⇧X', code: '⌘E' }
+  : { bold: 'Ctrl+B', italic: 'Ctrl+I', strike: 'Ctrl+Shift+X', code: 'Ctrl+E' };
+
+/** Whether any part of the range is inside a fenced or indented code block,
+ * where bold / italic / strikethrough have no meaning. */
+function touchesCodeBlock(state: EditorState, from: number, to: number): boolean {
+  const tree = syntaxTree(state);
+  for (const [pos, side] of [[from, 1], [to, -1]] as const) {
+    for (let node: { name: string; parent: unknown } | null = tree.resolveInner(pos, side); node; node = node.parent as typeof node) {
+      if (CODE_BLOCK_NODE_NAMES.has(node.name)) return true;
+    }
+  }
+  let found = false;
+  tree.iterate({ from, to, enter: (node) => { if (CODE_BLOCK_NODE_NAMES.has(node.name)) found = true; return !found; } });
+  return found;
+}
+
+/** Toggles inline markdown formatting (`**bold**`, `*italic*`, `~~strike~~`, `` `code` ``)
+ * on every selection range: wraps the selected text, or unwraps it when it's
+ * already wrapped (markers just outside the selection, or at its edges). An
+ * empty selection inserts a marker pair with the cursor between. Whitespace
+ * at the selection's edges stays outside the markers (`**a **` isn't bold),
+ * and the selection stays on the text so formats stack: bold then italic
+ * gives `***x***`, and each toggles off independently. */
+function toggleFormat(kind: FormatKind): (view: EditorView) => boolean {
+  const marker = FORMAT_MARKERS[kind];
+  const c = marker[0];
+  const n = marker.length;
+  return (view) => {
+    if (view.state.readOnly) return false;
+    // Swallow the key (rather than fall through to e.g. Mod-i's "select
+    // parent syntax") but do nothing inside a code block.
+    if (view.state.selection.ranges.some((r) => touchesCodeBlock(view.state, r.from, r.to))) return true;
+    const { doc } = view.state;
+    const at = (i: number) => doc.sliceString(i, i + 1);
+    view.dispatch(
+      view.state.changeByRange((range) => {
+        let { from, to } = range;
+        // Whitespace at the edges stays outside the markers.
+        while (from < to && /\s/.test(at(from))) from++;
+        while (to > from && /\s/.test(at(to - 1))) to--;
+        // The run of marker characters on each side of the text, counting
+        // ones inside the selection's edges and ones just outside it.
+        let a = from;
+        while (a > 0 && at(a - 1) === c) a--;
+        let a2 = from;
+        while (a2 < to && at(a2) === c) a2++;
+        let b2 = to;
+        while (b2 > a2 && at(b2 - 1) === c) b2--;
+        let b = to;
+        while (b < doc.length && at(b) === c) b++;
+        const left = a2 - a;
+        const right = b - b2;
+        // Italic's `*` is also half of bold's `**`: an odd run has an italic
+        // layer, an even one doesn't. `**` and `~~` need two or more.
+        const wrapped = kind === 'italic' ? left % 2 === 1 && right % 2 === 1 : left >= n && right >= n;
+        if (wrapped) {
+          return {
+            changes: [
+              { from: a2 - n, to: a2 },
+              { from: b2, to: b2 + n },
+            ],
+            range: EditorSelection.range(a2 - n, b2 - n),
+          };
+        }
+        return {
+          changes: [
+            { from: a2, insert: marker },
+            { from: b2, insert: marker },
+          ],
+          range: EditorSelection.range(a2 + n, b2 + n),
+        };
+      }),
+      { scrollIntoView: true, userEvent: 'input.format' },
+    );
+    return true;
+  };
+}
+
 /** The small popup above a non-empty selection: "Encrypt" it, or "Remove
  * encryption" from the region(s) it touches — or, after a right-click on
- * open encrypted text, "Remove encryption" at that spot. Shown only once
- * the selection is made — after the mouse button or key is released. */
+ * open encrypted text, "Remove encryption" at that spot — with bold / italic
+ * / strikethrough / code buttons below "Encrypt". Shown only once the selection is
+ * made — after the mouse button or key is released. */
 function selectionPopupField(encryption: EncryptionRef, actions: { current: { encrypt: (from: number, to: number) => void; remove: (from: number, to: number) => void } }) {
-  const popup = (pos: number, action: 'encrypt' | 'remove', from: number, to: number): Tooltip => ({
+  const popup = (pos: number, action: 'encrypt' | 'remove', from: number, to: number, withFormat: boolean): Tooltip => ({
     pos,
     above: true,
-    create: () => {
+    create: (view) => {
       const dom = document.createElement('div');
       dom.className = 'cm-enc-popup';
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.textContent = `${action === 'remove' ? '🔓' : '🔒'} ${encryption.current?.labels[action] ?? action}`;
-      button.addEventListener('mousedown', (e) => e.preventDefault());
-      button.addEventListener('click', () => actions.current[action](from, to));
-      dom.appendChild(button);
+      const addButton = (text: string, onClick: () => void, className?: string, title?: string) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = text;
+        if (className) button.className = className;
+        if (title) button.title = title;
+        button.addEventListener('mousedown', (e) => e.preventDefault());
+        button.addEventListener('click', onClick);
+        dom.appendChild(button);
+      };
+      addButton(`${action === 'remove' ? '🔓' : '🔒'} ${encryption.current?.labels[action] ?? action}`, () => actions.current[action](from, to));
+      if (withFormat) {
+        const row = document.createElement('div');
+        row.className = 'cm-enc-popup-format';
+        dom.appendChild(row);
+        for (const kind of ['bold', 'italic', 'strike', 'code'] as const) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.textContent = FORMAT_ICONS[kind];
+          button.className = `cm-format-${kind}`;
+          button.title = `${encryption.current?.labels[kind] ?? kind} (${FORMAT_SHORTCUT_LABELS[kind]})`;
+          button.setAttribute('aria-label', encryption.current?.labels[kind] ?? kind);
+          button.addEventListener('mousedown', (e) => e.preventDefault());
+          button.addEventListener('click', () => {
+            toggleFormat(kind)(view);
+            view.focus();
+          });
+          row.appendChild(button);
+        }
+      }
       return { dom };
     },
   });
   const compute = (state: EditorState, context: number | null): readonly Tooltip[] => {
     if (state.readOnly || !encryption.current) return [];
-    if (context !== null) return [popup(context, 'remove', context, context)];
+    if (context !== null) return [popup(context, 'remove', context, context, false)];
     const { from, to } = state.selection.main;
     if (from === to) return [];
     const touchesRegion = findRegions(state.doc.toString()).some((r) => r.open < to && r.close + 1 > from);
     const action = touchesRegion ? 'remove' : 'encrypt';
     if (action === 'encrypt' && !state.sliceDoc(from, to).trim()) return [];
-    return [popup(from, action, from, to)];
+    return [popup(from, action, from, to, action === 'encrypt' && !touchesCodeBlock(state, from, to))];
   };
   type Value = { held: boolean; context: number | null; tooltips: readonly Tooltip[] };
   return StateField.define<Value>({
@@ -824,7 +932,18 @@ const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorProps>(fun
           // Tab indents (Shift-Tab outdents) instead of moving focus out of the
           // editor. `autocompletion`'s keymap has higher precedence, so Tab
           // still accepts a `[[` suggestion while that popup is open.
-          keymap.of([{ key: 'Tab', run: indentMore, shift: indentLess }, ...defaultKeymap, ...historyKeymap, ...searchKeymap]),
+          // Bold / italic / strikethrough (before `defaultKeymap`, which binds
+          // Mod-i to "select parent syntax").
+          keymap.of([
+            { key: 'Mod-b', run: toggleFormat('bold'), preventDefault: true },
+            { key: 'Mod-i', run: toggleFormat('italic'), preventDefault: true },
+            { key: 'Mod-Shift-x', run: toggleFormat('strike'), preventDefault: true },
+            { key: 'Mod-e', run: toggleFormat('code'), preventDefault: true },
+            { key: 'Tab', run: indentMore, shift: indentLess },
+            ...defaultKeymap,
+            ...historyKeymap,
+            ...searchKeymap,
+          ]),
           // No `codeLanguages` — that pulls in a lazy chunk per possible
           // fence info-string language (pug, nginx, verilog, ...) just to
           // syntax-color code *inside* fences, well past what "highlight

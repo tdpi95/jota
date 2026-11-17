@@ -71,7 +71,7 @@ export default function NoteBodyEditor({
     setViewMode(next);
     setNoteViewModeMutation.mutate(next);
   }
-  useViewModeShortcuts(changeViewMode);
+  useViewModeShortcuts(viewMode, changeViewMode);
   const encryption = useBodyEncryption({ body, onChange });
   useRevealPreviewLine(previewRef, searchTarget, encryption.previewHtml);
 

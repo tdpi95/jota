@@ -106,7 +106,7 @@ function JournalDayPageInner({ date }: { date: string }) {
   // Opened from a search result: jump to (and highlight) the matched line.
   const searchTarget = useSearchTarget();
   const previewRef = useRef<HTMLDivElement>(null);
-  useViewModeShortcuts(setViewMode);
+  useViewModeShortcuts(viewMode, setViewMode);
   // 'unsaved' (waiting out the debounce) is distinct from 'saving' (the PUT
   // is actually in flight) — the debounce timer resets on every keystroke,
   // so while actively composing with pauses shorter than the configured

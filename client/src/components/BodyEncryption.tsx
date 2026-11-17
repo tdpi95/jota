@@ -164,6 +164,10 @@ export function useBodyEncryption({ body, onChange }: { body: string; onChange: 
       error: t('encryption.cannotDecrypt'),
       encrypt: t('encryption.popupEncrypt'),
       remove: t('encryption.popupRemove'),
+      bold: t('encryption.popupBold'),
+      italic: t('encryption.popupItalic'),
+      strike: t('encryption.popupStrike'),
+      code: t('encryption.popupCode'),
     }),
     [t],
   );

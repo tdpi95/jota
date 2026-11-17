@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-import { VIEW_MODE_SHORTCUT_LABELS } from '../lib/useViewModeShortcuts';
+import { VIEW_MODE_SHORTCUT_LABEL } from '../lib/useViewModeShortcuts';
 
 export type ViewMode = 'edit' | 'preview';
 
@@ -42,7 +42,7 @@ export default function ViewModeToggle({
     <div className="note-view-toggle">
       <button
         type="button"
-        title={`${labels[next]} (${VIEW_MODE_SHORTCUT_LABELS[next]})`}
+        title={`${labels[next]} (${VIEW_MODE_SHORTCUT_LABEL})`}
         aria-label={labels[next]}
         className="ws-row-btn note-view-toggle-btn"
         onClick={() => onChange(next)}
