@@ -598,9 +598,12 @@ function selectionPopupField(encryption: EncryptionRef, actions: { current: { en
       return { dom };
     },
   });
-  const compute = (state: EditorState, context: number | null): readonly Tooltip[] => {
+  const compute = (state: EditorState, context: number | null, quiet: boolean): readonly Tooltip[] => {
     if (state.readOnly || !encryption.current) return [];
     if (context !== null) return [popup(context, 'remove', context, context, false)];
+    // A selection the find panel made (next/previous match, replace) is a
+    // search highlight, not the user selecting text to act on.
+    if (quiet) return [];
     const { from, to } = state.selection.main;
     if (from === to) return [];
     const touchesRegion = findRegions(state.doc.toString()).some((r) => r.open < to && r.close + 1 > from);
@@ -608,11 +611,12 @@ function selectionPopupField(encryption: EncryptionRef, actions: { current: { en
     if (action === 'encrypt' && !state.sliceDoc(from, to).trim()) return [];
     return [popup(from, action, from, to, action === 'encrypt' && !touchesCodeBlock(state, from, to))];
   };
-  type Value = { held: boolean; context: number | null; tooltips: readonly Tooltip[] };
+  type Value = { held: boolean; context: number | null; quiet: boolean; tooltips: readonly Tooltip[] };
   return StateField.define<Value>({
-    create: (state) => ({ held: false, context: null, tooltips: compute(state, null) }),
+    create: (state) => ({ held: false, context: null, quiet: false, tooltips: compute(state, null, false) }),
     update: (value, tr) => {
-      let { held, context } = value;
+      let { held, context, quiet } = value;
+      if (tr.selection) quiet = tr.isUserEvent('select.search') || tr.isUserEvent('input.replace');
       let contextSet = false;
       for (const e of tr.effects) {
         if (e.is(setSelectionHeld)) {
@@ -627,8 +631,8 @@ function selectionPopupField(encryption: EncryptionRef, actions: { current: { en
         }
       }
       if (context !== null && !contextSet && (tr.docChanged || (tr.selection && !tr.state.selection.main.empty))) context = null;
-      if (held) return value.tooltips.length === 0 && value.held && value.context === context ? value : { held, context, tooltips: [] };
-      if (held !== value.held || context !== value.context || tr.docChanged || tr.selection) return { held, context, tooltips: compute(tr.state, context) };
+      if (held) return value.tooltips.length === 0 && value.held && value.context === context && value.quiet === quiet ? value : { held, context, quiet, tooltips: [] };
+      if (held !== value.held || context !== value.context || quiet !== value.quiet || tr.docChanged || tr.selection) return { held, context, quiet, tooltips: compute(tr.state, context, quiet) };
       return value;
     },
     provide: (f) => showTooltip.computeN([f], (state) => state.field(f).tooltips),
