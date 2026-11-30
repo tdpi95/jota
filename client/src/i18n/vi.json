@@ -46,7 +46,7 @@
       "renameNameLabel": "Tên",
       "renameFolderLabel": "Tên thư mục",
       "renameFolderHint": "Thư mục được đổi tên tại chỗ. Vị trí mới: {{path}}",
-      "renameMcpNote": "Máy chủ MCP của agent đang chạy sẽ vẫn dùng đường dẫn cũ cho đến khi ứng dụng của nó khởi động lại. Nếu bạn đã ghim không gian làm việc này bằng JOTA_WORKSPACE, hãy cập nhật cả đường dẫn đó.",
+      "renameMcpNote": "Máy chủ MCP của agent đang chạy sẽ tự dùng đường dẫn mới. Nếu bạn đã ghim không gian làm việc này bằng JOTA_WORKSPACE, hãy cập nhật cả đường dẫn đó, nếu không lần khởi động sau ứng dụng của agent sẽ chạy nó với đường dẫn cũ.",
       "renameFailed": "Không thể đổi tên không gian làm việc.",
       "newWorkspace": "+ Không gian làm việc mới…"
     },

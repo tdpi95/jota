@@ -46,7 +46,7 @@
       "renameNameLabel": "Name",
       "renameFolderLabel": "Folder name",
       "renameFolderHint": "The folder is renamed in place. New location: {{path}}",
-      "renameMcpNote": "An agent's MCP server that's already running keeps the old path until its app restarts it. If you pinned this workspace with JOTA_WORKSPACE, update that path too.",
+      "renameMcpNote": "An agent's MCP server that's already running follows the new path. If you pinned this workspace with JOTA_WORKSPACE, update that path too, or the agent's app will start it against the old one next time.",
       "renameFailed": "Failed to rename workspace.",
       "newWorkspace": "+ New workspace…"
     },

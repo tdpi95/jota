@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+import { didYouMean } from '../lib/didYouMean.js';
 import { HttpError } from '../lib/httpError.js';
 import { reconcileWorkspace } from '../lib/index/reindex.js';
 import { withSyncLock } from '../lib/sync/lock.js';
@@ -73,6 +74,47 @@ export function getActiveWorkspaceOrThrow(homeDir: string = os.homedir()): Works
   const workspace = getActiveWorkspace(homeDir);
   if (!workspace) throw new WorkspaceServiceError('no active workspace', 400);
   return workspace;
+}
+
+/**
+ * Looks up a registered workspace from a reference an agent passed to an
+ * MCP tool's `workspace` argument (PLAN.md "Agent access via MCP", milestone
+ * 39): its id, else its display name (case-insensitive), else its folder
+ * path. Never touches the registry's active pointer — targeting a workspace
+ * from MCP doesn't switch what the app has open. Errors are worded for the
+ * agent to self-correct: an unknown reference lists close names, a name two
+ * workspaces share asks for the id, and a registered folder that no longer
+ * exists is refused rather than silently re-scaffolded empty.
+ */
+export function resolveWorkspaceRef(ref: string, homeDir: string = os.homedir()): WorkspaceEntry {
+  const wanted = ref.trim();
+  const workspaces = listWorkspaces(homeDir);
+
+  let entry = workspaces.find((w) => w.id === wanted);
+  if (!entry) {
+    const byName = workspaces.filter((w) => w.name.toLowerCase() === wanted.toLowerCase());
+    if (byName.length > 1) {
+      const ids = byName.map((w) => `${w.id} (${w.path})`).join(', ');
+      throw new WorkspaceServiceError(`more than one workspace is named "${wanted}" — pass its id instead: ${ids}`, 409);
+    }
+    entry = byName[0];
+  }
+  if (!entry && path.isAbsolute(wanted)) {
+    const resolved = path.resolve(wanted);
+    entry = workspaces.find((w) => path.resolve(w.path) === resolved);
+  }
+  if (!entry) {
+    const suggestions = didYouMean(wanted.toLowerCase(), workspaces.map((w) => w.name.toLowerCase()))
+      .map((lower) => workspaces.find((w) => w.name.toLowerCase() === lower)!.name);
+    const hint = suggestions.length
+      ? `did you mean: ${suggestions.map((s) => `"${s}"`).join(', ')}?`
+      : `known workspaces: ${workspaces.map((w) => `"${w.name}"`).join(', ') || '(none)'} — see list_workspaces`;
+    throw new WorkspaceServiceError(`no workspace "${wanted}", ${hint}`, 404);
+  }
+  if (!fs.existsSync(entry.path)) {
+    throw new WorkspaceServiceError(`workspace "${entry.name}"'s folder no longer exists: ${entry.path}`, 404);
+  }
+  return entry;
 }
 
 /**

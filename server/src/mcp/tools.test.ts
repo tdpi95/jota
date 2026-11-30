@@ -10,7 +10,8 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 
 import { getHistory, revertCommit } from '../lib/vaultGit.js';
-import { ensureGitRepo } from '../lib/workspaces.js';
+import { ensureGitRepo, readRegistry } from '../lib/workspaces.js';
+import { addWorkspace, renameWorkspace } from '../services/workspaces.js';
 import { registerTools } from './tools.js';
 
 // Exercises the MCP server through a real MCP client (an in-process SDK
@@ -26,9 +27,18 @@ function scratchWorkspace(): string {
   return dir;
 }
 
-async function connectedClient(workspacePath: string): Promise<Client> {
+/** `homeDir` defaults to a fresh scratch $HOME so nothing here ever reads the
+ * real ~/.jota/config.json. `id` marks the default as a registered workspace. */
+async function connectedClient(
+  workspacePath: string,
+  opts: { id?: string; homeDir?: string } = {},
+): Promise<Client> {
   const server = new McpServer({ name: 'jota-test', version: '0.0.0' });
-  registerTools(server, workspacePath);
+  registerTools(
+    server,
+    { path: workspacePath, id: opts.id ?? null },
+    { homeDir: opts.homeDir ?? fs.mkdtempSync(path.join(os.tmpdir(), 'jota-mcp-home-')) },
+  );
 
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: 'test-client', version: '0.0.0' });
@@ -68,6 +78,7 @@ test('the tool list matches PLAN.md\'s MCP tool set', async () => {
       'get_task_summary',
       'link_task_to_journal',
       'list_notes',
+      'list_workspaces',
       'list_open_tasks',
       'list_projects',
       'search_everything',
@@ -403,4 +414,115 @@ test('note tools create/update/list/search/get/delete a real file, indexed and c
 
   const afterDelete = (await client.callTool({ name: 'get_note', arguments: { slug: 'q4-kickoff-notes' } })) as CallToolResult;
   assert.match(expectError(afterDelete), /no note with slug "q4-kickoff-notes"/);
+});
+
+// Milestone 39 — one MCP server reaching every registered workspace through
+// an optional per-call `workspace` argument.
+
+function scratchDir(prefix: string): string {
+  return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+}
+
+/** Two registered workspaces in a scratch $HOME; "Alpha" is the server's
+ * default, and "Beta" — added last — is what the app has open. */
+async function twoWorkspaceClient() {
+  const homeDir = scratchDir('jota-mcp-home-');
+  const alpha = addWorkspace({ path: path.join(scratchDir('jota-mcp-ws-'), 'alpha'), name: 'Alpha' }, homeDir);
+  const beta = addWorkspace({ path: path.join(scratchDir('jota-mcp-ws-'), 'beta'), name: 'Beta' }, homeDir);
+  const client = await connectedClient(alpha.path, { id: alpha.id, homeDir });
+  return { homeDir, alpha, beta, client };
+}
+
+test('every tool but list_workspaces takes an optional workspace argument', async () => {
+  const client = await connectedClient(scratchWorkspace());
+  const { tools } = await client.listTools();
+  for (const tool of tools) {
+    if (tool.name === 'list_workspaces') continue;
+    const props = (tool.inputSchema.properties ?? {}) as Record<string, unknown>;
+    assert.ok(props.workspace, `${tool.name} has no workspace argument`);
+    assert.ok(!(tool.inputSchema.required ?? []).includes('workspace'), `${tool.name} requires workspace`);
+  }
+});
+
+test('list_workspaces lists every registered workspace and marks the default, not the one the app has open', async () => {
+  const { alpha, beta, client } = await twoWorkspaceClient();
+  const listed = expectOk<Array<{ id: string; name: string; path: string; isDefault: boolean }>>(
+    (await client.callTool({ name: 'list_workspaces', arguments: {} })) as CallToolResult,
+  );
+  assert.deepEqual(
+    listed.map((w) => [w.id, w.name, w.path, w.isDefault]),
+    [
+      [alpha.id, 'Alpha', alpha.path, true],
+      [beta.id, 'Beta', beta.path, false],
+    ],
+  );
+});
+
+test('list_workspaces also shows an unregistered default folder (JOTA_WORKSPACE pointed outside the registry)', async () => {
+  const ws = scratchWorkspace();
+  const client = await connectedClient(ws);
+  const listed = expectOk<Array<{ id: string | null; path: string; isDefault: boolean }>>(
+    (await client.callTool({ name: 'list_workspaces', arguments: {} })) as CallToolResult,
+  );
+  assert.deepEqual(listed, [{ id: null, name: path.basename(ws), path: ws, isDefault: true }]);
+});
+
+test('a workspace named by name or id gets the write and the commit; the default and the app\'s active pointer are untouched', async () => {
+  const { homeDir, alpha, beta, client } = await twoWorkspaceClient();
+
+  expectOk((await client.callTool({ name: 'create_project', arguments: { name: 'Garden', workspace: 'beta' } })) as CallToolResult);
+  expectOk(
+    (await client.callTool({
+      name: 'create_task',
+      arguments: { projectSlug: 'garden', text: 'Plant tomatoes', workspace: beta.id },
+    })) as CallToolResult,
+  );
+  expectOk((await client.callTool({ name: 'create_project', arguments: { name: 'Taxes' } })) as CallToolResult);
+
+  assert.ok(fs.existsSync(path.join(beta.path, 'projects', 'garden.md')));
+  assert.ok(!fs.existsSync(path.join(alpha.path, 'projects', 'garden.md')));
+  assert.ok(fs.existsSync(path.join(alpha.path, 'projects', 'taxes.md')));
+  assert.ok(!fs.existsSync(path.join(beta.path, 'projects', 'taxes.md')));
+  assert.match(getHistory(beta.path)[0].message, /^\[mcp:create_task\] /);
+  assert.match(getHistory(alpha.path)[0].message, /^\[mcp:create_project\] create_project taxes/);
+
+  const betaProjects = expectOk<Array<{ slug: string }>>(
+    (await client.callTool({ name: 'list_projects', arguments: { workspace: 'Beta' } })) as CallToolResult,
+  );
+  assert.deepEqual(betaProjects.map((p) => p.slug), ['garden']);
+
+  assert.equal(readRegistry(homeDir).activeWorkspaceId, beta.id);
+});
+
+test('an unknown, ambiguous, or missing workspace is a structured error the agent can correct from', async () => {
+  const { homeDir, beta, client } = await twoWorkspaceClient();
+
+  const unknown = expectError(
+    (await client.callTool({ name: 'list_projects', arguments: { workspace: 'Bet' } })) as CallToolResult,
+  );
+  assert.match(unknown, /no workspace "Bet", did you mean: "Beta"/);
+
+  const twin = addWorkspace({ path: path.join(scratchDir('jota-mcp-ws-'), 'beta2'), name: 'beta' }, homeDir);
+  const ambiguous = expectError(
+    (await client.callTool({ name: 'list_projects', arguments: { workspace: 'Beta' } })) as CallToolResult,
+  );
+  assert.match(ambiguous, /more than one workspace is named "Beta" — pass its id instead/);
+  assert.ok(ambiguous.includes(beta.id) && ambiguous.includes(twin.id));
+
+  fs.rmSync(twin.path, { recursive: true, force: true });
+  const missing = expectError(
+    (await client.callTool({ name: 'list_projects', arguments: { workspace: twin.id } })) as CallToolResult,
+  );
+  assert.match(missing, /folder no longer exists/);
+  assert.ok(!fs.existsSync(twin.path), 'a missing folder must not be re-created empty');
+});
+
+test('the default workspace follows a rename made in the app', async () => {
+  const { homeDir, alpha, client } = await twoWorkspaceClient();
+  const renamed = await renameWorkspace(alpha.id, { folderName: 'alpha-renamed' }, homeDir);
+  assert.notEqual(renamed.path, alpha.path);
+
+  expectOk((await client.callTool({ name: 'create_project', arguments: { name: 'After Rename' } })) as CallToolResult);
+  assert.ok(fs.existsSync(path.join(renamed.path, 'projects', 'after-rename.md')));
+  assert.ok(!fs.existsSync(alpha.path));
 });
