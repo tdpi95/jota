@@ -9,6 +9,7 @@ import path from 'node:path';
 
 import { HttpError } from '../lib/httpError.js';
 import { reconcileWorkspace } from '../lib/index/reindex.js';
+import { withSyncLock } from '../lib/sync/lock.js';
 import { ensureGitHistory } from '../lib/vaultGit.js';
 import { readRegistry, scaffoldWorkspaceDirs, writeRegistry, type DailyQuotePick, type TabsState, type WeatherLocation, type WorkspaceEntry, type WorkspaceSyncConfig } from '../lib/workspaces.js';
 
@@ -148,6 +149,102 @@ export function removeWorkspace(id: string, homeDir: string = os.homedir()): voi
   if (registry.activeWorkspaceId === id) registry.activeWorkspaceId = null;
   if (registry.tabsByWorkspace) delete registry.tabsByWorkspace[id];
   writeRegistry(registry, homeDir);
+}
+
+export interface RenameWorkspaceInput {
+  /** New display name; omitted/blank keeps the current one. */
+  name?: string;
+  /** New basename for the workspace folder, renamed in place (same parent
+   * directory). Omitted/blank, or equal to the current basename, leaves the
+   * folder where it is. */
+  folderName?: string;
+}
+
+// Characters that can't appear in a folder name on at least one supported
+// OS (Windows is the strictest), plus control characters. A name that is
+// valid on Linux but not on Windows is still rejected, so a workspace synced
+// between the two never ends up with an unrepresentable folder name.
+const INVALID_FOLDER_CHARS = /[<>:"/\\|?*\u0000-\u001f]/;
+const WINDOWS_RESERVED_NAMES = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
+
+function validateFolderName(folderName: string): void {
+  if (folderName === '.' || folderName === '..') throw new WorkspaceServiceError('folder name is not valid', 400);
+  if (INVALID_FOLDER_CHARS.test(folderName)) {
+    throw new WorkspaceServiceError('folder name can\'t contain any of < > : " / \\ | ? * or control characters', 400);
+  }
+  if (/[. ]$/.test(folderName)) throw new WorkspaceServiceError('folder name can\'t end with a dot or a space', 400);
+  if (WINDOWS_RESERVED_NAMES.test(folderName)) throw new WorkspaceServiceError(`"${folderName}" is a reserved name`, 400);
+}
+
+/** Same folder on disk, regardless of how the paths are spelled — true for
+ * a case-only rename (`Notes` → `notes`) on a case-insensitive filesystem,
+ * where the target "already exists" because it *is* the source. */
+function isSameDirectory(a: string, b: string): boolean {
+  try {
+    const sa = fs.statSync(a);
+    const sb = fs.statSync(b);
+    return sa.dev === sb.dev && sa.ino === sb.ino;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Renames a workspace's display name and/or its folder on disk. The folder
+ * is renamed in place (same parent directory) and its registry entry's
+ * `path` follows it; the id stays the same, so everything keyed by id (active
+ * pointer, tabs, reminder/auto-sync settings) carries over untouched. Nothing
+ * inside the folder stores its own absolute path — `.jota/` and `.git/` move
+ * with it — so no content rewrite is needed.
+ *
+ * Runs under the old path's sync lock so it can't land mid WebDAV push/pull.
+ * An MCP server already running against the old path (resolved once at its
+ * startup) keeps pointing there until its host restarts it.
+ */
+export async function renameWorkspace(id: string, input: RenameWorkspaceInput, homeDir: string = os.homedir()): Promise<WorkspaceEntry> {
+  const initial = findEntryOrThrow(id, readRegistry(homeDir));
+  const oldPath = initial.path;
+
+  return withSyncLock(oldPath, async () => {
+    // Re-read inside the lock: the registry may have changed while queued.
+    const registry = readRegistry(homeDir);
+    const entry = findEntryOrThrow(id, registry);
+    if (entry.path !== oldPath) throw new WorkspaceServiceError('workspace was changed by another request — try again', 409);
+
+    const newName = input.name?.trim();
+    const newFolderName = input.folderName?.trim();
+
+    if (newFolderName && newFolderName !== path.basename(oldPath)) {
+      validateFolderName(newFolderName);
+      if (!fs.existsSync(oldPath)) throw new WorkspaceServiceError(`workspace folder ${oldPath} no longer exists`, 409);
+
+      const newPath = path.join(path.dirname(oldPath), newFolderName);
+      if (registry.workspaces.some((w) => w.id !== id && w.path === newPath)) {
+        throw new WorkspaceServiceError(`${newPath} is already registered as another workspace`, 409);
+      }
+      if (fs.existsSync(newPath) && !isSameDirectory(oldPath, newPath)) {
+        throw new WorkspaceServiceError(`${newPath} already exists`, 409);
+      }
+
+      try {
+        fs.renameSync(oldPath, newPath);
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException).code;
+        if (code === 'EBUSY' || code === 'EPERM' || code === 'EACCES') {
+          throw new WorkspaceServiceError(
+            'couldn\'t rename the folder — it may be open in another program (a file manager, terminal, or an agent\'s MCP server); close it and try again',
+            409,
+          );
+        }
+        throw err;
+      }
+      entry.path = newPath;
+    }
+
+    if (newName) entry.name = newName;
+    writeRegistry(registry, homeDir);
+    return entry;
+  });
 }
 
 function reminderSettingsOf(entry: WorkspaceEntry): ReminderSettings {

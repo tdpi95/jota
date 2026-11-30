@@ -30,6 +30,7 @@ import {
   markReminderFired,
   openWorkspace,
   removeWorkspace,
+  renameWorkspace,
   setAccentPalettePreference,
   setAutosaveIntervalPreference,
   setCalendarGranularityPreference,
@@ -426,4 +427,58 @@ test('daily-quote preference defaults to null and persists a pick', () => {
 
   setDailyQuotePreference(null, homeDir);
   assert.equal(getDailyQuotePreference(homeDir), null);
+});
+
+test('rename changes the display name only, leaving the folder alone', async () => {
+  const homeDir = scratchDir('jota-home-');
+  const vault = scratchDir('jota-vault-');
+  const entry = addWorkspace({ path: vault, name: 'Old' }, homeDir);
+
+  const renamed = await renameWorkspace(entry.id, { name: '  New name  ' }, homeDir);
+
+  assert.equal(renamed.name, 'New name');
+  assert.equal(renamed.path, path.resolve(vault));
+  assert.ok(fs.existsSync(vault));
+  assert.equal(listWorkspaces(homeDir)[0].name, 'New name');
+});
+
+test('rename moves the folder in place and keeps id, active pointer, and content', async () => {
+  const homeDir = scratchDir('jota-home-');
+  const parent = scratchDir('jota-parent-');
+  const vault = path.join(parent, 'before');
+  const entry = addWorkspace({ path: vault, name: 'Before' }, homeDir);
+  fs.writeFileSync(path.join(vault, 'projects', 'p.md'), '# hi\n');
+  setReminderSettings({ enabled: true, time: '07:30' }, homeDir);
+
+  const renamed = await renameWorkspace(entry.id, { name: 'After', folderName: 'after' }, homeDir);
+
+  const newPath = path.join(parent, 'after');
+  assert.equal(renamed.id, entry.id);
+  assert.equal(renamed.path, newPath);
+  assert.ok(!fs.existsSync(vault));
+  assert.equal(fs.readFileSync(path.join(newPath, 'projects', 'p.md'), 'utf8'), '# hi\n');
+  assert.ok(fs.existsSync(path.join(newPath, '.git')));
+  assert.equal(getActiveWorkspace(homeDir)?.path, newPath);
+  assert.equal(getReminderSettings(homeDir).time, '07:30');
+  // Reopening the renamed workspace works against the new path.
+  assert.equal(openWorkspace(entry.id, homeDir).path, newPath);
+});
+
+test('rename rejects an invalid, existing, or already-registered folder name', async () => {
+  const homeDir = scratchDir('jota-home-');
+  const parent = scratchDir('jota-parent-');
+  const a = addWorkspace({ path: path.join(parent, 'a') }, homeDir);
+  addWorkspace({ path: path.join(parent, 'b') }, homeDir);
+  fs.mkdirSync(path.join(parent, 'taken'));
+
+  for (const folderName of ['x/y', '..', 'bad:name', 'trailing.', 'CON']) {
+    await assert.rejects(renameWorkspace(a.id, { folderName }, homeDir), { statusCode: 400 }, folderName);
+  }
+  await assert.rejects(renameWorkspace(a.id, { folderName: 'b' }, homeDir), { statusCode: 409 });
+  await assert.rejects(renameWorkspace(a.id, { folderName: 'taken' }, homeDir), { statusCode: 409 });
+  await assert.rejects(renameWorkspace('nope', { name: 'x' }, homeDir), { statusCode: 404 });
+
+  // Nothing moved after the failures.
+  assert.ok(fs.existsSync(path.join(parent, 'a')));
+  assert.equal(listWorkspaces(homeDir).find((w) => w.id === a.id)?.path, path.join(parent, 'a'));
 });

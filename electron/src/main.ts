@@ -374,7 +374,7 @@ if (process.argv.includes(APPIMAGE_MCP_SERVER_FLAG)) {
 
     ipcMain.handle('jota:pick-folder', async () => {
       if (!mainWindow) return null;
-      const result = await dialog.showOpenDialog(mainWindow, { properties: ['openDirectory'] });
+      const result = await dialog.showOpenDialog(mainWindow, { properties: ['openDirectory', 'createDirectory'] });
       if (result.canceled || result.filePaths.length === 0) return null;
       return result.filePaths[0];
     });

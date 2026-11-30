@@ -84,6 +84,13 @@ export function openWorkspace(id: string): Promise<{ workspace: Workspace }> {
   return request(`/workspaces/${encodeURIComponent(id)}/open`, { method: 'POST' });
 }
 
+/** Renames a workspace's display name and/or its folder on disk (in place,
+ * same parent directory). The id is unchanged; `path` in the result is the
+ * new location. */
+export function renameWorkspace(id: string, input: { name?: string; folderName?: string }): Promise<{ workspace: Workspace }> {
+  return request(`/workspaces/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(input) });
+}
+
 /** Un-registers a workspace only — never touches its folder (PLAN.md). */
 export function removeWorkspace(id: string): Promise<void> {
   return request(`/workspaces/${encodeURIComponent(id)}`, { method: 'DELETE' });

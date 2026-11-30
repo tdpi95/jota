@@ -82,6 +82,25 @@ router.post('/:id/open', (req, res, next) => {
   }
 });
 
+// Rename the display name and/or the folder on disk (in place, same parent).
+router.patch('/:id', async (req, res, next) => {
+  try {
+    const { name, folderName } = req.body ?? {};
+    if ((name !== undefined && typeof name !== 'string') || (folderName !== undefined && typeof folderName !== 'string')) {
+      res.status(400).json({ error: 'name and folderName must be strings' });
+      return;
+    }
+    if (!name?.trim() && !folderName?.trim()) {
+      res.status(400).json({ error: 'name or folderName is required' });
+      return;
+    }
+    const workspace = await workspaceService.renameWorkspace(req.params.id, { name, folderName });
+    res.json({ workspace });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.delete('/:id', (req, res, next) => {
   try {
     workspaceService.removeWorkspace(req.params.id);

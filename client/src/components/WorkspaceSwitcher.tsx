@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import * as api from '../api/client';
-import { getJotaBridge } from '../lib/jotaBridge';
+import NewWorkspaceModal from './NewWorkspaceModal';
 
 /**
  * Sidebar workspace control (PLAN.md "Frontend" — `AppShell`'s
@@ -26,22 +26,13 @@ export default function WorkspaceSwitcher() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
-  const [manualPath, setManualPath] = useState('');
+  const [creating, setCreating] = useState(false);
 
   const activeQuery = useQuery({ queryKey: ['workspace', 'active'], queryFn: api.getActiveWorkspace });
   const listQuery = useQuery({ queryKey: ['workspaces'], queryFn: api.listWorkspaces, enabled: open });
 
   const active = activeQuery.data?.workspace ?? null;
   const workspaces = listQuery.data?.workspaces ?? [];
-
-  const addMutation = useMutation({
-    mutationFn: (input: { path: string; name?: string }) => api.addWorkspace(input),
-    onSuccess: () => {
-      queryClient.invalidateQueries();
-      setManualPath('');
-      setOpen(false);
-    },
-  });
 
   const openMutation = useMutation({
     mutationFn: (id: string) => api.openWorkspace(id),
@@ -50,24 +41,6 @@ export default function WorkspaceSwitcher() {
       setOpen(false);
     },
   });
-
-  async function handleOpenFolder() {
-    const bridge = getJotaBridge();
-    if (!bridge) {
-      // No native picker available outside Electron — fall back to the
-      // inline path input rendered below instead of silently doing nothing.
-      return;
-    }
-    const path = await bridge.pickFolder();
-    if (path) addMutation.mutate({ path });
-  }
-
-  function handleManualAdd() {
-    const path = manualPath.trim();
-    if (path) addMutation.mutate({ path });
-  }
-
-  const hasBridge = getJotaBridge() !== null;
 
   return (
     <div className="ws-switcher">
@@ -95,33 +68,21 @@ export default function WorkspaceSwitcher() {
               )}
             </button>
           ))}
-          {hasBridge ? (
-            <div className="ws-open-new">
-              <button className="ws-add-btn" style={{ width: '100%' }} onClick={handleOpenFolder} disabled={addMutation.isPending}>
-                {t('workspaceSwitcher.openFolder')}
-              </button>
-            </div>
-          ) : (
-            <div className="ws-open-new">
-              <input
-                className="ws-path-input"
-                placeholder={t('workspaceSwitcher.manualPathPlaceholder')}
-                value={manualPath}
-                onChange={(e) => setManualPath(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleManualAdd()}
-              />
-              <button className="ws-add-btn" onClick={handleManualAdd} disabled={addMutation.isPending || manualPath.trim() === ''}>
-                {t('workspaceSwitcher.manualOpen')}
-              </button>
-            </div>
-          )}
-          {addMutation.isError && (
-            <div className="field-error" style={{ margin: '6px 4px 0' }}>
-              {addMutation.error instanceof api.ApiError ? addMutation.error.message : t('workspaceSwitcher.failedToOpen')}
-            </div>
-          )}
+          <div className="ws-open-new">
+            <button
+              className="ws-add-btn"
+              style={{ width: '100%' }}
+              onClick={() => {
+                setOpen(false);
+                setCreating(true);
+              }}
+            >
+              {t('workspaceSwitcher.newWorkspace')}
+            </button>
+          </div>
         </div>
       )}
+      {creating && <NewWorkspaceModal onClose={() => setCreating(false)} />}
     </div>
   );
 }

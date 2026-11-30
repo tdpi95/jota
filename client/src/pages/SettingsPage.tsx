@@ -9,8 +9,10 @@ import { getJotaBridge, type ReminderSettings } from '../lib/jotaBridge';
 import { searchLocations, TEMPERATURE_UNITS, type LocationSearchResult, type TemperatureUnit, type WeatherLocation } from '../lib/weather';
 import { ACCENT_PALETTE_SWATCH, ACCENT_PALETTES, applyAccentPalette, applyTheme, THEMES, type AccentPalette, type ThemeMode } from '../lib/theme';
 import AutoSyncField from '../components/AutoSyncField';
+import NewWorkspaceModal from '../components/NewWorkspaceModal';
+import RenameWorkspaceModal from '../components/RenameWorkspaceModal';
 import WebdavConflictModal from '../components/WebdavConflictModal';
-import type { PullResult, WorkspaceSyncConfig } from '../types';
+import type { PullResult, Workspace, WorkspaceSyncConfig } from '../types';
 
 const SYNC_PROVIDERS = ['none', 'git-remote', 'webdav'] as const;
 type SyncProviderTab = (typeof SYNC_PROVIDERS)[number];
@@ -168,15 +170,9 @@ export default function SettingsPage() {
 
   // --- Workspaces ---
 
-  const [manualPath, setManualPath] = useState('');
+  const [renaming, setRenaming] = useState<Workspace | null>(null);
+  const [creating, setCreating] = useState(false);
 
-  const addMutation = useMutation({
-    mutationFn: (input: { path: string }) => api.addWorkspace(input),
-    onSuccess: () => {
-      queryClient.invalidateQueries();
-      setManualPath('');
-    },
-  });
   const openMutation = useMutation({
     mutationFn: (id: string) => api.openWorkspace(id),
     onSuccess: () => queryClient.invalidateQueries(),
@@ -186,16 +182,10 @@ export default function SettingsPage() {
     onSuccess: () => queryClient.invalidateQueries(),
   });
 
-  async function handleOpenFolder() {
-    if (!bridge) return;
-    const path = await bridge.pickFolder();
-    if (path) addMutation.mutate({ path });
-  }
-
   // Reveals a registered workspace's folder in the OS file manager — a
   // convenience for finding/hand-editing the markdown files directly, per
   // this app's own "portable outside the app" principle. Electron-only,
-  // same as `handleOpenFolder` above; hidden entirely (not shown disabled)
+  // same as the folder picker; hidden entirely (not shown disabled)
   // when there's no bridge to back it.
   const [folderOpenError, setFolderOpenError] = useState<string | null>(null);
   async function handleRevealWorkspaceFolder(path: string) {
@@ -558,6 +548,12 @@ export default function SettingsPage() {
                 >
                   {isActive ? t('common.active') : t('common.open')}
                 </button>
+                <button className="icon-btn" title={t('settings.workspaces.renameTooltip')} onClick={() => setRenaming(ws)}>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M12 20h9" />
+                    <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                  </svg>
+                </button>
                 {bridge && (
                   <button className="icon-btn" title={t('settings.workspaces.openInFileManagerTooltip')} onClick={() => handleRevealWorkspaceFolder(ws.path)}>
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
@@ -581,28 +577,12 @@ export default function SettingsPage() {
           {workspaces.length === 0 && !workspacesQuery.isLoading && <p className="empty-note">{t('settings.workspaces.empty')}</p>}
         </div>
         {folderOpenError && <div className="field-error" style={{ marginTop: 10 }}>{folderOpenError}</div>}
+        {renaming && <RenameWorkspaceModal workspace={renaming} onClose={() => setRenaming(null)} />}
 
-        {bridge ? (
-          <button className="btn-secondary" style={{ marginTop: 10 }} onClick={handleOpenFolder} disabled={addMutation.isPending}>
-            {t('settings.workspaces.openFolder')}
-          </button>
-        ) : (
-          <div className="ws-open-new" style={{ marginTop: 10, maxWidth: 420 }}>
-            <input
-              className="ws-path-input"
-              placeholder={t('settings.workspaces.manualPathPlaceholder')}
-              value={manualPath}
-              onChange={(e) => setManualPath(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && manualPath.trim() && addMutation.mutate({ path: manualPath.trim() })}
-            />
-            <button className="ws-add-btn" disabled={addMutation.isPending || manualPath.trim() === ''} onClick={() => addMutation.mutate({ path: manualPath.trim() })}>
-              {t('settings.workspaces.manualOpen')}
-            </button>
-          </div>
-        )}
-        {addMutation.isError && (
-          <div className="field-error">{addMutation.error instanceof api.ApiError ? addMutation.error.message : t('settings.workspaces.failedToOpen')}</div>
-        )}
+        <button className="btn-secondary" style={{ marginTop: 10 }} onClick={() => setCreating(true)}>
+          {t('settings.workspaces.newWorkspace')}
+        </button>
+        {creating && <NewWorkspaceModal onClose={() => setCreating(false)} />}
       </div>
 
       {active && (

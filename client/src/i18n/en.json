@@ -37,14 +37,18 @@
     "workspaces": {
       "sectionTitle": "Workspaces",
       "empty": "No workspaces yet.",
-      "openFolder": "+ Open folder…",
-      "manualPathPlaceholder": "/path/to/folder",
-      "manualOpen": "+ Open",
       "removeTooltip": "Remove from list (keeps the folder)",
       "confirmRemove": "Remove \"{{name}}\" from the workspace list? The folder itself is untouched.",
-      "failedToOpen": "Failed to open workspace.",
       "openInFileManagerTooltip": "Open workspace folder",
-      "openInFileManagerFailed": "Couldn't open the folder — it may have been moved or deleted."
+      "openInFileManagerFailed": "Couldn't open the folder — it may have been moved or deleted.",
+      "renameTooltip": "Rename workspace",
+      "renameTitle": "Rename workspace",
+      "renameNameLabel": "Name",
+      "renameFolderLabel": "Folder name",
+      "renameFolderHint": "The folder is renamed in place. New location: {{path}}",
+      "renameMcpNote": "An agent's MCP server that's already running keeps the old path until its app restarts it. If you pinned this workspace with JOTA_WORKSPACE, update that path too.",
+      "renameFailed": "Failed to rename workspace.",
+      "newWorkspace": "+ New workspace…"
     },
     "sync": {
       "sectionTitle": "Remote sync — {{name}}",
@@ -364,10 +368,7 @@
     "noWorkspaceOpen": "No workspace open",
     "loading": "Loading workspaces…",
     "empty": "No workspaces yet.",
-    "openFolder": "+ Open folder…",
-    "manualPathPlaceholder": "/path/to/folder",
-    "manualOpen": "+ Open",
-    "failedToOpen": "Failed to open workspace."
+    "newWorkspace": "+ New workspace…"
   },
   "weather": {
     "setLocationHint": "Set your location in Settings to see the weather here.",
@@ -634,5 +635,17 @@
   },
   "reminder": {
     "badgeTitle": "Reminder: {{time}}"
+  },
+  "newWorkspace": {
+    "title": "New workspace",
+    "nameLabel": "Name",
+    "namePlaceholder": "e.g. Work, Personal",
+    "folderLabel": "Folder",
+    "folderPlaceholder": "/path/to/folder",
+    "browse": "Browse…",
+    "folderHint": "An empty or new folder starts a fresh workspace; a folder with existing notes is opened as-is.",
+    "alreadyRegistered": "This folder is already the workspace \"{{name}}\" — it will just be opened.",
+    "create": "Create",
+    "failed": "Failed to create workspace."
   }
 }

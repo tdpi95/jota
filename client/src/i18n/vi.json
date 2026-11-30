@@ -37,14 +37,18 @@
     "workspaces": {
       "sectionTitle": "Không gian làm việc",
       "empty": "Chưa có không gian làm việc nào.",
-      "openFolder": "+ Mở thư mục…",
-      "manualPathPlaceholder": "/đường/dẫn/thư-mục",
-      "manualOpen": "+ Mở",
       "removeTooltip": "Gỡ khỏi danh sách (giữ nguyên thư mục)",
       "confirmRemove": "Gỡ \"{{name}}\" khỏi danh sách không gian làm việc? Thư mục vẫn được giữ nguyên.",
-      "failedToOpen": "Không thể mở không gian làm việc.",
       "openInFileManagerTooltip": "Mở thư mục không gian làm việc",
-      "openInFileManagerFailed": "Không thể mở thư mục — có thể đã bị di chuyển hoặc xóa."
+      "openInFileManagerFailed": "Không thể mở thư mục — có thể đã bị di chuyển hoặc xóa.",
+      "renameTooltip": "Đổi tên không gian làm việc",
+      "renameTitle": "Đổi tên không gian làm việc",
+      "renameNameLabel": "Tên",
+      "renameFolderLabel": "Tên thư mục",
+      "renameFolderHint": "Thư mục được đổi tên tại chỗ. Vị trí mới: {{path}}",
+      "renameMcpNote": "Máy chủ MCP của agent đang chạy sẽ vẫn dùng đường dẫn cũ cho đến khi ứng dụng của nó khởi động lại. Nếu bạn đã ghim không gian làm việc này bằng JOTA_WORKSPACE, hãy cập nhật cả đường dẫn đó.",
+      "renameFailed": "Không thể đổi tên không gian làm việc.",
+      "newWorkspace": "+ Không gian làm việc mới…"
     },
     "sync": {
       "sectionTitle": "Đồng bộ từ xa — {{name}}",
@@ -364,10 +368,7 @@
     "noWorkspaceOpen": "Chưa mở không gian làm việc nào",
     "loading": "Đang tải không gian làm việc…",
     "empty": "Chưa có không gian làm việc nào.",
-    "openFolder": "+ Mở thư mục…",
-    "manualPathPlaceholder": "/đường/dẫn/thư-mục",
-    "manualOpen": "+ Mở",
-    "failedToOpen": "Không thể mở không gian làm việc."
+    "newWorkspace": "+ Không gian làm việc mới…"
   },
   "weather": {
     "setLocationHint": "Đặt vị trí trong Cài đặt để xem thời tiết tại đây.",
@@ -634,5 +635,17 @@
   },
   "reminder": {
     "badgeTitle": "Nhắc nhở: {{time}}"
+  },
+  "newWorkspace": {
+    "title": "Không gian làm việc mới",
+    "nameLabel": "Tên",
+    "namePlaceholder": "vd. Công việc, Cá nhân",
+    "folderLabel": "Thư mục",
+    "folderPlaceholder": "/đường/dẫn/thư-mục",
+    "browse": "Chọn…",
+    "folderHint": "Thư mục trống hoặc chưa có sẽ tạo không gian làm việc mới; thư mục đã có ghi chú sẽ được mở nguyên trạng.",
+    "alreadyRegistered": "Thư mục này đã là không gian làm việc \"{{name}}\" — sẽ chỉ được mở.",
+    "create": "Tạo",
+    "failed": "Không thể tạo không gian làm việc."
   }
 }
