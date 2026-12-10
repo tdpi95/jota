@@ -6,7 +6,8 @@
 
 1. Run jota on a machine you control (home server, VPS, NAS) and use it from any browser — laptop, phone, work machine — with no Electron install needed.
 2. Let remote AI assistants (ChatGPT, Claude.ai / Claude mobile, and anything else that speaks **remote MCP**) read and write the vault, with the same git-backed undo net the local MCP server has today.
-3. Keep everything that makes jota jota: markdown is the only source of truth, the SQLite index is a rebuildable cache, every write is a git commit tagged by origin, business logic lives in `services/*.ts`.
+3. Make jota the shared, long-term **memory** of those assistants: they recall who you are, what you're working on and what was decided, and save new facts back, all as markdown you can read, edit and undo (Phase M).
+4. Keep everything that makes jota jota: markdown is the only source of truth, the SQLite index is a rebuildable cache, every write is a git commit tagged by origin, business logic lives in `services/*.ts`.
 
 Non-goals (v1): multiple user accounts, sharing a workspace with other people, a hosted SaaS, replacing the Electron app.
 
@@ -81,7 +82,7 @@ Verify: `docker compose up` on a scratch machine/VM; log in from a second device
 
 - Mount `/mcp` on the same Express app using the SDK's `StreamableHTTPServerTransport`. Reuse `registerTools` unchanged. Run it stateless (a fresh `McpServer` per request, or per session id) so restarts don't strand clients.
 - Default workspace for a remote client: a per-token setting ("this token targets workspace X", or "default = the first one"), replacing `JOTA_WORKSPACE`. The optional `workspace` argument from milestone 39 keeps working.
-- **Personal access tokens** (Settings → "Agent access" → "Create token"): random 32-byte bearer tokens, stored hashed, shown once, with name, scope (`read` or `read+write`), last used, revoke. These cover clients that accept a static header: Claude Code (`claude mcp add --transport http jota https://…/mcp --header "Authorization: Bearer …"`), Codex CLI, Cursor, etc.
+- **Personal access tokens** (Settings → "Agent access" → "Create token"): random 32-byte bearer tokens, stored hashed, shown once, with name, scope (`read`, `propose` or `write`; see Phase M's proposals), last used, revoke. These cover clients that accept a static header: Claude Code (`claude mcp add --transport http jota https://…/mcp --header "Authorization: Bearer …"`), Codex CLI, Cursor, etc.
 - Git origin gets the client name: `[mcp:<client>:<tool>]` (e.g. `[mcp:chatgpt:update_task]`), so History shows which agent made a change and per-agent undo stays easy.
 - Add MCP tool annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`). ChatGPT and Claude use them to decide when to ask the user before a call; `delete_task` / `delete_note` get `destructiveHint: true`.
 - A read-only token/client only sees read tools registered (not just refused at call time), so the assistant never plans around tools it can't use.
@@ -92,7 +93,7 @@ Hosted assistants don't take a pasted bearer token in their connector UI; they r
 
 - `/.well-known/oauth-protected-resource` (RFC 9728) on the MCP resource, and `401` with `WWW-Authenticate: Bearer resource_metadata=…` on unauthenticated `/mcp` calls.
 - `/.well-known/oauth-authorization-server` (RFC 8414), `/oauth/authorize`, `/oauth/token`, `/oauth/register` (Dynamic Client Registration, RFC 7591), plus **Client ID Metadata Documents** (newer MCP spec; ChatGPT's docs list CIMD, DCR, and pre-registered clients). PKCE (S256) required. Audience/resource-bound access tokens. Short-lived access tokens + rotating refresh tokens. Redirect URIs must be HTTPS or loopback.
-- `/oauth/authorize` reuses the Phase 1 login, then shows a consent page: client name, redirect host, requested scope (read / read+write), target workspace(s). Approving records a grant.
+- `/oauth/authorize` reuses the Phase 1 login, then shows a consent page: client name, redirect host, requested scope (read / propose / write), target workspace(s). Approving records a grant.
 - Settings → "Connected agents": every grant and token, its scope, last used, and revoke.
 - Implementation: start from the SDK's server-side auth helpers (`mcpAuthRouter`, `requireBearerAuth`, an `OAuthServerProvider` backed by a small JSON or SQLite store in `JOTA_HOME`, **not** the per-workspace index, since grants aren't vault content). Verify the helpers' current API before building; if they don't fit, it's a modest hand-written module.
 
@@ -129,9 +130,118 @@ Verify: a task reminder set from the phone fires a push on the phone at the righ
 - Attachments open in a new tab / download (already the no-bridge fallback); check PDFs and large images on mobile.
 - Keyboard shortcuts that collide with browser shortcuts (Cmd/Ctrl+T, Cmd/Ctrl+W, Cmd/Ctrl+1..5 switch browser tabs) need browser-mode alternatives.
 
+### Phase M — jota as the AI assistants' memory (milestone number assigned when adopted)
+
+Goal: any connected assistant (ChatGPT, Claude, Claude Code, Codex) starts a conversation already knowing who you are, what you're working on and what was decided before, and saves new durable facts back. One memory, shared by every assistant, stored as markdown you can read, edit and undo. No AI model change is needed: this is data plus MCP tools, and works with any MCP-capable assistant.
+
+**This phase doesn't depend on self-hosting.** Over the existing stdio MCP server it already works for Claude Code / Claude Desktop / Codex on this machine. Phases 1–2 are what let ChatGPT and the phone apps reach it. It can be built before, after or between the other phases.
+
+**Most of the vault is already memory.** Projects, tasks (with status, priority, due dates), journal entries and notes are exactly the "what is this person doing" context an assistant lacks. What's missing is (1) a home for durable facts that aren't tasks, journal entries or documents, (2) tools shaped for recall instead of CRUD, and (3) something that makes the assistant actually use them.
+
+#### 1. Storage: a `memory/` content type
+
+One small markdown file per fact at `<workspace>/memory/<slug>.md`, a fifth content type alongside projects, tasks, journal and notes:
+
+```markdown
+---
+type: preference          # profile | preference | fact | decision | reference
+description: "Prefers short answers with a recommendation, not a survey of options"
+created: 2026-12-10T09:15:00Z
+updated: 2026-12-10T09:15:00Z
+source: chatgpt           # who wrote it: the OAuth client / token name, or "user"
+tags: [communication]
+supersedes: null          # slug of an older memory this one replaces, if any
+validUntil: null          # optional YYYY-MM-DD after which recall stops returning it
+status: active            # active | pending (a proposal awaiting your approval)
+---
+
+Optional longer body: context, why, examples. Plain markdown, may contain
+[[wikilinks]] to projects, notes, tasks and journal days like any other body.
+```
+
+- **Why its own folder rather than notes with a `kind: memory` field:** notes are your documents; agent-written facts would clutter the Notes list and pinned/search views, and "load every memory" couldn't be scoped cheaply. The note *code* is the template though: same slug rules (auto-suffix on create, explicit rename), same frontmatter parser leniency, same lazy-index-on-reconcile, same `RawFileRepair` for broken files, same git commit per write. Expect most of `services/memory.ts` to mirror `services/notes.ts`.
+- **`description` is required and one line.** It's what the recall briefing lists, so an assistant can see every memory at a glance without reading every body. A write without one is a 400 with a "give a one-line description" message the model can act on.
+- **`source`** is set by the server from the caller (OAuth client name, token name, `mcp` for stdio, `user` for the UI), never trusted from tool input.
+- **`supersedes`:** updating a fact in place is the default (`update_memory`); `supersedes` is for when the old fact should stay visible as history (e.g. a reversed decision). A superseded memory drops out of recall but keeps its file.
+- **`validUntil`** (borrowed from Zep/Graphiti's time-aware facts): for facts with a natural end ("on parental leave until March", "using the staging DB while prod migrates"). After that date the memory drops out of `recall` without anyone deleting it, and the Memory page shows it as expired. Supplied by the assistant or by you; a plain local date, like `@due`.
+- **`status: pending`** marks a proposal from an assistant whose grant has `propose` scope (see "Proposals" below). It's a real file, so a pending memory is still plain, hand-editable markdown; it just isn't returned by `recall` until approved.
+- **Index:** a `memories` table + `memories_fts` (FTS5), same pattern as `notes`/`notes_fts`, and `'memory'` added to `SearchContentType` so `search_everything` and `/api/search` include it. Bodies are indexed with encrypted tokens stripped, like notes and journal.
+- **UI:** a "Memory" page listing memories grouped by `type`, filterable by `source` and tag, with inline edit and delete (deleting is a normal git-revertible commit). A badge on each item shows which assistant wrote it. This is the "what does the AI think it knows about me" review screen.
+
+**⚠ needs a yes:** this adds a content type, so per CLAUDE.md it needs explicit approval and a PLAN.md "Storage format" entry, with parser and serializer landing together plus a round-trip fixture.
+
+#### 2. Tools shaped for recall
+
+New MCP tools (all thin wrappers over a new `services/memory.ts` and the existing services, per the "one implementation" rule):
+
+- **`recall()`** with no query: one compact briefing for the start of a conversation, size-capped (e.g. ~2–4k tokens) so it's cheap to call every time:
+  - every non-superseded memory as `type · description` (bodies left out), `profile` and `preference` first;
+  - active projects (name, group, one-line description);
+  - today's doing and due/overdue tasks, plus the count of other open ones;
+  - the last ~3 journal days' first lines;
+  - pointers to the tools for getting more (`recall(query)`, `get_memory`, `get_project`, …).
+  Over the cap, it trims oldest/least-recently-updated items first and says how many it left out.
+- **`recall(query, types?, dateRange?)`**: search across memories *and* everything else (it's `search_everything` with `memory` ranked first and memory hits returning their full body).
+- **`remember({type, description, body?, tags?, supersedes?, validUntil?})`**: create. Borrowed from Mem0's add/update/replace step, but with the decision left to the assistant instead of a hidden extraction model: before writing, it searches for the closest existing memories (FTS on description and body) and, if any look related, returns them without writing, with the instruction "update one of these with `update_memory`, mark it superseded with `supersedes`, or call again with `force: true` if this is genuinely new". That keeps one fact in one file instead of a pile of near-copies, and keeps contradictions visible as `supersedes` chains rather than silently overwritten.
+- **`update_memory`**, **`forget`** (deletes the file; still in git history and revertible), **`get_memory`**, **`list_memories({type?, source?})`**.
+- Tool annotations: `recall`/`get_memory`/`list_memories` read-only; `forget` destructive.
+- REST mirrors for the Memory page: `GET/POST /api/memory`, `GET/PATCH/DELETE /api/memory/:slug`.
+
+#### 3. Getting assistants to actually use it
+
+MCP is pull-only: a model reads memory only if it decides to call a tool. No data model fixes that, so three layers:
+
+- **Server instructions:** the MCP `initialize` response's `instructions` field (the TS SDK's `McpServer` accepts it) tells the client: call `recall` at the start of a conversation before answering; `remember` durable facts, preferences and decisions the user states; prefer `update_memory` over a new memory; never store secrets. Whether each host actually shows these to its model needs checking per host (Claude Code does; ChatGPT and Claude.ai to verify).
+- **Tool descriptions** carry the same guidance, since every host passes those to the model.
+- **User-side instructions**, documented in `docs/self-hosting.md` with copy-paste text: a line in ChatGPT's custom instructions / a Claude Project's instructions such as "At the start of every conversation, call jota `recall`." Also: in ChatGPT and Claude.ai a connector may need enabling per conversation, and their built-in memory can be turned off to avoid two memories disagreeing.
+
+#### Privacy
+
+Making jota the memory means hosted assistants read a lot more of the vault, and whatever they read is sent to that provider.
+
+- **A private boundary MCP never crosses:** a `private` tag (tasks, notes, memories, journal entries) and/or a configurable list of excluded projects/note folders. Private items are left out of every MCP read, search and briefing, and an MCP write can't touch them. The web UI ignores the flag. Encrypted spans (milestone 31) already stay hidden; this covers content you don't want to encrypt but don't want to share either.
+- **Per-grant scope** (Phase 2), three levels instead of two:
+  - `read`: `recall` and every read tool, no writes.
+  - `propose` (borrowed from Vault MCP Connector's reviewable write proposals): `remember`/`update_memory`/`forget` write `status: pending` files (an update or forget becomes a pending memory that `supersedes` the original, or a pending deletion marker) instead of changing anything active. The Memory page gets an inbox with Approve / Edit / Reject; approving is one commit, rejecting deletes the pending file. In v1 this covers memory only; task/note/journal/project writes still need `write`. Extending proposals to every content type would need a pending-change store and is a separate decision.
+  - `write`: everything, as today over stdio.
+  The consent screen defaults to `propose` for hosted assistants, so nothing they write takes effect without a look from you, while they can still remember things.
+- `remember` refuses obvious secrets (API-key/password/token patterns) with a message to the model.
+
+#### Later, only if keyword search turns out not to be enough
+
+FTS5 finds "Postgres" but not "database choice". At personal scale an assistant running two or three keyword queries usually closes the gap. If it doesn't: store embeddings in the SQLite index (still a derived, rebuildable cache, so no rule changes) and make `recall(query)` hybrid lexical + vector. That's the one place a second model would enter, and it's a separate decision. Prior art suggests it will be needed eventually: nearly every memory product searches by meaning, including Basic Memory, and one self-hosted Obsidian server does it with pgvector + Ollama. A local embedding model (Ollama, or an in-process one) keeps vault text off third-party APIs, which matters more here than accuracy at the margin.
+
+Verify: `npm test -w server` (memory parser round-trip fixture, service CRUD + duplicate check + superseded and expired (`validUntil`) filtering, pending proposals excluded from `recall` until approved, briefing size cap, private-item exclusion across every MCP read tool and `search_everything`); then live: start a fresh Claude Code session against a scratch workspace, state a preference, confirm a `memory/*.md` file appears with `source` set and a `[mcp:…:remember]` commit; start a new session and confirm the first thing it does is `recall` and it uses the preference; edit the memory in the UI and confirm the next `recall` reflects it; mark a project private and confirm no MCP tool returns it; connect with a `propose`-scope token, have the assistant remember something, and confirm it waits in the Memory inbox and only reaches `recall` after Approve. After Phase 2, repeat with ChatGPT and Claude.ai connectors and confirm all three assistants see the same memory.
+
 ### Phase 6 (optional) — Desktop app as a client of the server (milestone 46)
 
 The Electron app gains "Connect to a jota server…": the window points at the remote URL instead of the embedded server, and the tray/notification code consumes the server's reminder service over HTTP. One vault, every device, the desktop app just a nicer window. Alternatively keep the desktop vault separate and sync it to the server's workspace with the existing git-remote or WebDAV provider. See decision 1.
+
+## Prior art (surveyed 2026-12)
+
+What already exists for "AI assistant memory", by approach, and what this proposal takes from each. Comparison articles in this space are mostly written by vendors, and star counts/licences came from third-party listings, so treat specifics as approximate and check project pages before relying on them.
+
+| Approach | Examples | How it works | Strength | Weakness for this use |
+|---|---|---|---|---|
+| Built into the assistant | ChatGPT memory, Claude memory | Provider extracts facts from chats, stores them, injects them into every new conversation | Reliable: no tool call needed | One silo per assistant; moving it is a manual export/paste (Claude's import is labelled experimental) |
+| Memory engines for developers | Mem0 / OpenMemory MCP, Zep / Graphiti, Letta, Supermemory, Cognee | An LLM auto-extracts facts into a vector store or temporal knowledge graph; retrieval by meaning | Automatic capture, good recall by meaning, conflict handling (Mem0), time-aware facts (Zep) | Built for apps serving many users; storage isn't human-editable; no undo history |
+| Markdown + MCP | **Basic Memory**; Obsidian MCP servers (several remote/self-hosted with OAuth or API key; one pgvector + Ollama; Vault MCP Connector) | Markdown files as the source of truth, an index alongside, wikilinks, MCP tools for read/write/search | Human-readable and editable, portable, works across assistants | Facts or notes only, no tasks/journal; most are early community projects |
+| API-level file memory | Anthropic's API memory tool (per Anthropic's docs; not re-checked in this survey) | The model reads/writes files in a `/memories` directory whose storage the developer implements | Same files-as-memory idea | For developers building apps, not for an end user's assistants |
+
+**Closest match: Basic Memory** (open source, AGPL): markdown files the user and AI both edit, a SQLite index, wikilinks, search by meaning, opens in Obsidian, works with Claude/ChatGPT/Codex/Cursor, with a hosted option. That's very close to Phase M's storage model. If the only goal were "assistants remember facts", Basic Memory already does it.
+
+**What jota adds that none of the surveyed products combine:** memory *plus* the live state of your work (projects, tasks with status/priority/due dates, journal), *plus* git history with every write tagged by which assistant made it and one-click undo. An assistant that knows both what you told it and what you're actually doing today is the case for building this rather than adopting Basic Memory.
+
+**Borrowed into this proposal:**
+
+- **Reviewable write proposals** (Vault MCP Connector) → the `propose` scope and the Memory inbox (Phase M, Privacy).
+- **Time-aware facts** (Zep/Graphiti) → `validUntil` (Phase M, Storage).
+- **Add/update/replace instead of append** (Mem0) → `remember` returns the closest existing memories and steers the assistant toward `update_memory` or `supersedes` (Phase M, Tools).
+- **Search by meaning, done locally** (Basic Memory; pgvector + Ollama Obsidian server) → the "Later" step in Phase M is likely real; prefer a local embedding model.
+- **Both API keys and OAuth** (remote Obsidian servers, because some ChatGPT clients can't open a browser for OAuth) → Phase 2 keeps personal access tokens alongside OAuth.
+- **Push beats pull** (built-in assistant memory is reliable because it's injected automatically; every MCP-based memory has to be asked for) → Phase M's server instructions, tool descriptions and user-side "call `recall` first" text.
+
+Sources: [Basic Memory README](https://raw.githubusercontent.com/basicmachines-co/basic-memory/main/README.md), [Basic Memory on PyPI](https://pypi.org/project/basic-memory/), [Atlan: agent memory frameworks 2026](https://atlan.com/know/best-ai-agent-memory-frameworks-2026/), [Atlan: Mem0 alternatives](https://atlan.com/know/mem0-alternatives/), [Mem0 vs Letta vs Zep (DEV)](https://dev.to/plur9/mem0-vs-letta-vs-zep-which-should-you-use-for-agent-memory-1n8m), [Cognee: open-source AI memory tools](https://www.cognee.ai/blog/guides/best-open-source-ai-memory-tools-for-llm-agents-and-developers), [Claude: importing and exporting memory](https://support.claude.com/en/articles/12123587-importing-and-exporting-your-memory-from-chatgpt-and-other-ai-providers), [Remote MCP Server for Obsidian](https://forum.obsidian.md/t/remote-mcp-server-for-obsidian/117941), [Vault MCP Connector](https://community.obsidian.md/plugins/vault-mcp-connector), [Obsidian MCP with pgvector + Ollama](https://glama.ai/mcp/servers/f58d6sckf4).
 
 ## Security checklist (applies across phases)
 
@@ -143,6 +253,7 @@ The Electron app gains "Connect to a jota server…": the window points at the r
 - Git history is the audit log of every write, now with the client name in the origin tag.
 - Backups: `/data` volume snapshots, plus the existing git-remote/WebDAV providers pushing off-box. The planned `.jota/backups/*.zip` job (milestone 18 leftover) becomes more valuable here.
 - Rate limits on login, `/oauth/token`, `/oauth/register` (DCR is open by design; cap registrations and expire unused clients).
+- Private items (Phase M) are filtered in the service layer used by MCP, not in each tool, so a new tool can't forget the check; a test runs every read tool against a private fixture.
 
 ## Decisions needed before PLAN.md changes
 
@@ -150,17 +261,21 @@ The Electron app gains "Connect to a jota server…": the window points at the r
 2. **Exposure.** Public HTTPS (needed for ChatGPT / Claude.ai connectors) vs. private network only (Tailscale; web UI + local MCP clients only). Recommendation: public HTTPS with built-in auth, so hosted assistants work. That's the stated goal.
 3. **Active workspace per device vs. one global.** Recommendation: per device (Phase 5). Global is acceptable in early phases if you mostly use one workspace.
 4. **Server-side time zone for reminders** (reverses the "server never decides local time" rule). Recommendation: yes, single configured zone.
-5. **Hosted assistants' write access.** Read-only by default with write opt-in per grant, or read+write by default. Recommendation: the consent screen defaults to read-only, with a checkbox to allow writes.
+5. **Hosted assistants' write access.** Three scopes: `read`, `propose` (memory writes wait in an inbox for your approval) and `write`. Recommendation: the consent screen defaults to `propose`; `write` is an explicit choice per grant.
 6. **Pull milestone 22 (concurrent-write safety) ahead of remote write access.** Recommendation: yes.
+7. **Memory storage (Phase M):** a new `memory/` content type, or notes with a `kind: memory` field. Recommendation: the new content type, so assistant-written facts don't clutter your notes and the recall briefing can load them cheaply. Adds a content type, so it needs a yes per CLAUDE.md.
+8. **Private boundary (Phase M):** a `private` tag, excluded projects/folders, or both. Recommendation: both, with the tag as the everyday tool.
+9. **Memory before or after self-hosting.** Recommendation: before. It works today over stdio with Claude Code / Claude Desktop, so you can find out whether the recall habit actually sticks before investing in the server, and the tool design carries over to `/mcp` unchanged.
 
 ## Suggested order
 
-0 → 1 → 3 (milestone 22) → 2 (42 then 43) → 4 → 5 → (6).
+0 → M → 1 → 3 (milestone 22) → 2 (42 then 43) → 4 → 5 → (6).
 
-Phase 0 is independently worth doing now. After Phase 1 you have a usable private web app. After Phase 2 ChatGPT and Claude can use it. Phases 4–5 make it pleasant on a phone.
+Phase 0 is independently worth doing now. Phase M gives Claude Code / Claude Desktop a working memory on this machine right away. After Phase 1 you have a usable private web app. After Phase 2 ChatGPT and Claude.ai can use it, memory included. Phases 4–5 make it pleasant on a phone.
 
 ## Open questions to verify during implementation
 
 - The MCP TypeScript SDK's server-side auth helpers: exact current API and whether they cover CIMD.
 - ChatGPT's current requirements for custom MCP connectors (plan tier, developer-mode toggle, write-action support), which reportedly differ by plan and have changed recently.
+- Which hosts pass the MCP server's `instructions` to the model (Claude Code does; ChatGPT, Claude.ai and the mobile apps to check), since Phase M's "call `recall` first" depends on it or on user-side instructions.
 - Whether "ChatGPT Dot" (from the original request) is a distinct product with its own integration path, or a ChatGPT surface that uses the same connectors. I couldn't find a product by that name. This plan assumes it uses ChatGPT's remote MCP connectors.
