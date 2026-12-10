@@ -7,7 +7,8 @@
 1. Run jota on a machine you control (home server, VPS, NAS) and use it from any browser — laptop, phone, work machine — with no Electron install needed.
 2. Let remote AI assistants (ChatGPT, Claude.ai / Claude mobile, and anything else that speaks **remote MCP**) read and write the vault, with the same git-backed undo net the local MCP server has today.
 3. Make jota the shared, long-term **memory** of those assistants: they recall who you are, what you're working on and what was decided, and save new facts back, all as markdown you can read, edit and undo (Phase M).
-4. Keep everything that makes jota jota: markdown is the only source of truth, the SQLite index is a rebuildable cache, every write is a git commit tagged by origin, business logic lives in `services/*.ts`.
+4. Make the Dashboard the daily screen for work and life, with assistants planning the day, sorting captured items and reporting what they changed (Phase D).
+5. Keep everything that makes jota jota: markdown is the only source of truth, the SQLite index is a rebuildable cache, every write is a git commit tagged by origin, business logic lives in `services/*.ts`.
 
 Non-goals (v1): multiple user accounts, sharing a workspace with other people, a hosted SaaS, replacing the Electron app.
 
@@ -213,6 +214,67 @@ FTS5 finds "Postgres" but not "database choice". At personal scale an assistant 
 
 Verify: `npm test -w server` (memory parser round-trip fixture, service CRUD + duplicate check + superseded and expired (`validUntil`) filtering, pending proposals excluded from `recall` until approved, briefing size cap, private-item exclusion across every MCP read tool and `search_everything`); then live: start a fresh Claude Code session against a scratch workspace, state a preference, confirm a `memory/*.md` file appears with `source` set and a `[mcp:…:remember]` commit; start a new session and confirm the first thing it does is `recall` and it uses the preference; edit the memory in the UI and confirm the next `recall` reflects it; mark a project private and confirm no MCP tool returns it; connect with a `propose`-scope token, have the assistant remember something, and confirm it waits in the Memory inbox and only reaches `recall` after Approve. After Phase 2, repeat with ChatGPT and Claude.ai connectors and confirm all three assistants see the same memory.
 
+### Phase D — Daily dashboard with AI assistants (milestone numbers assigned when adopted)
+
+Goal: jota becomes the screen you open every morning for work *and* life, with assistants doing the planning, sorting and summarizing around it. The settled rule still holds: **jota never runs an AI itself** (no in-app chat, no model config). Assistants connect over MCP and do the thinking, on request or on their own schedule (Claude scheduled tasks, Claude Code `/schedule`, ChatGPT scheduled tasks). jota supplies the tools that make them good at your day and the places on the Dashboard where their work shows up. Every card below also works with no assistant at all, just with less in it.
+
+None of these five depends on self-hosting. All work over today's stdio MCP; Phases 1–2 add phones and hosted assistants. Order within the phase: D1 → D2 → D3 → D4 → D5, but each is independent.
+
+#### D1. Morning brief card + brief tools
+
+- **Where the plan lives:** a `## Plan` section in today's journal entry. Plain markdown in the body, so it's hand-editable, portable and versioned like everything else; no new frontmatter field and no new file type. Tasks are referenced with the existing `[[t_xxxxxxxx]]` wikilinks (milestone 32), which already render as live task chips with status, so "today's focus" is just the first few links in the plan.
+- **Tools:**
+  - `get_today({date?})`: everything needed to plan a day in one call: overdue/due-today/doing tasks (with priority), today's calendar events (D5), inbox count (D3), recurring items due (D4), yesterday's journal first lines and plan, and today's plan if one exists. Phase M's `recall()` stays the memory briefing; `get_today` is the day briefing, and the server instructions tell the assistant to call both at the start of a planning conversation.
+  - `set_daily_plan({date, markdown})`: replaces the content under `## Plan` in that day's entry (creating the entry or the heading if missing, leaving the rest of the body untouched). Lazy-creation rules for journal files apply. Refused if the section contains `jota-enc:` tokens it would drop, same rule as other MCP writes.
+- **Dashboard card** at the top: today's plan rendered (live task chips, clickable), with an "Edit" link into the journal. Without a plan yet, it shows the deterministic part of `get_today` (overdue, due today, doing, events) and a short "ask your assistant to plan your day" hint with copyable prompt text for a scheduled task or custom instructions.
+- **Docs:** copy-paste routine prompts for "morning brief" and "end-of-day wrap-up" (the latter drafts a journal entry from the day's finished tasks and agent activity, for you to edit).
+
+Verify: unit tests for the `## Plan` section replace (absent heading, heading in the middle, other headings after it, encrypted token refusal); live: a Claude Code session calls `get_today` then `set_daily_plan`, the card shows the plan with live chips, completing a task from the card updates its chip, and the journal file reads naturally in a plain editor.
+
+#### D2. Agent activity feed with undo
+
+- **Data already exists:** every write is a git commit whose message starts with `[origin]` (`[api]`, `[mcp:<tool>]`, after Phase 2 `[mcp:<client>:<tool>]`, `[reminder]`). Nothing shows it across the whole workspace today, only per-file History.
+- `GET /api/vault/activity?since=&origin=&limit=` over `vaultGit.getHistory` (extended with `since`/origin filtering), returning parsed `{commit, time, origin, client, tool, action, target, files}`. No new storage; hidden if git isn't available.
+- **Dashboard card:** "Today: ChatGPT made 3 changes, Claude 2", expandable to the list, each row linking to the changed item, showing its diff (existing `GET /api/vault/diff/:commit`) and an **Undo** button (existing `POST /api/vault/revert/:commit`, whose conflict handling already returns a 409 with "undo the later change(s) first"). A full Activity page with filters by assistant and date.
+- Proposals waiting in Phase M's Memory inbox appear here too, as "N waiting for review".
+
+Verify: tests for message parsing (every origin format in use, including old ones) and filtering; live: make changes via the UI and two MCP clients, confirm the feed groups them correctly and Undo reverts one and refreshes the affected page.
+
+#### D3. Inbox capture + AI sorting
+
+- **Storage: a reserved project, not a new content type.** Inbox items are ordinary tasks in `projects/inbox.md` (created on first use, slug `inbox` reserved). Same grammar, same files, nothing new to parse, and an unsorted capture is still a readable checkbox line. Capture is fast because only the text is required.
+- **Capture sources:**
+  - The quick-add (Cmd/Ctrl+T) and a new mobile-friendly capture screen default to Inbox when no project is chosen.
+  - **Zalo bot**: a bot token in Settings; the server long-polls Zalo's `getUpdates` (works without a public URL, so before Phase 1 too), and each message from the paired chat becomes an inbox task. Photos become attachments. Only the paired chat id is accepted. A webhook mode can replace polling once Phase 1 gives a public URL.
+  - Assistants: "remind me to…" becomes `create_task` into `inbox` when the assistant can't tell the project.
+  - Later, if wanted: email-in, a browser share target (PWA, Phase 5).
+- **Sorting:** a new `move_task({taskId, toProject})` service (moving a task block between project files in one commit; today a task can't change project at all) plus the existing `update_task` for due/priority/tags, and `create_note` / `remember` for items that aren't tasks (then the inbox task is deleted in the same commit). An assistant asked to "sort my inbox" uses these. With Phase M's `propose` scope, its sorting waits for approval; with `write`, it applies directly and shows up in the D2 feed with Undo.
+- **Dashboard card:** inbox count with the items, plus one-click manual sort (project picker) for when you'd rather do it yourself.
+
+Verify: tests for `move_task` (task with description/checklist/doing timer moves intact, ids preserved, index and journal links still resolve, one commit); live: send a Zalo message, see it appear in the inbox card within a poll interval, ask Claude Code to sort the inbox, confirm moves and the activity feed.
+
+**⚠ needs a yes:** the reserved `inbox` slug is a new convention, and the Zalo bot is a new integration (bot token stored like WebDAV credentials, in plain text in the registry).
+
+#### D4. Recurring tasks and habits
+
+- **⚠ needs a yes: a task-grammar change.** A new `@every(...)` token, placed after `@remind(...)` in the fixed write order, parser and serializer updated together with a round-trip fixture.
+- **Rule syntax** (small, readable, hand-typable): `@every(day)`, `@every(weekday)`, `@every(week)`, `@every(2 weeks)`, `@every(mon,thu)`, `@every(month)`, `@every(month on 15)`, `@every(year)`; a `!` suffix means "counted from completion instead of from the due date" (`@every(3 days!)`, for "water plants 3 days after I last did"). Unknown rules read as no recurrence, lenient like `@priority`.
+- **What completing one does:** in the same write and commit as the status change, the service inserts the next occurrence directly above the completed one: same text, tags, priority, checklist (unticked), description, a new id, `@created` now, `@due` the next date, and the same `@every`. The completed line keeps its `@done` and `@spent`, so history and time tracking per occurrence stay intact, and each occurrence is an ordinary task for every existing view. Same behavior whether done from the UI, Kanban drag, or MCP (one service implementation).
+- **Habits:** a recurring task tagged `#habit` (no extra token). Streaks and a small done/missed strip are computed from the done occurrences in that project with the same text and rule. That match is a heuristic; if renames break streaks in practice, a `@series(...)` token is the fallback, as a separate decision.
+- **Dashboard:** a Habits card for today's due `#habit` items with streaks; recurring tasks otherwise appear in the normal buckets.
+- `create_task`/`update_task` take `every` (`null` clears), validated by one `normalizeEvery`.
+
+Verify: round-trip fixture with every rule form; next-date tests across month ends, leap years, weekday rules and `!` rules; completion creates exactly one next occurrence, also via MCP; undoing the completion commit removes the occurrence it created.
+
+#### D5. Calendar feed (read-only)
+
+- **Source:** one or more secret ICS URLs (Google Calendar's "secret address in iCal format", Outlook's published calendar, Fastmail, Nextcloud) per workspace, stored in the registry like weather/WebDAV settings. Read-only; jota never writes to your calendar.
+- The server fetches each feed every 15 minutes, caches it at `.jota/cache/calendar/` (derived, deletable), and expands recurring events with an iCalendar library (to pick when building; must handle RRULE/EXDATE and time zones). Events are not vault content and never become markdown files.
+- **Shown on:** the Dashboard's brief card (today's events in a timeline next to the plan), the Calendar page (events alongside due dates and journal marks), and `get_today` / a new `get_schedule({dateRange})` MCP tool, so assistants plan around real meetings.
+- Times are shown in the browser's zone; "today" for the server-side tools uses the zone from decision 4.
+
+Verify: tests against fixture `.ics` files (recurring event with an exception, all-day event, event in another zone, DST change); live: a real Google Calendar secret URL shows today's meetings on the Dashboard and in `get_today`.
+
 ### Phase 6 (optional) — Desktop app as a client of the server (milestone 46)
 
 The Electron app gains "Connect to a jota server…": the window points at the remote URL instead of the embedded server, and the tray/notification code consumes the server's reminder service over HTTP. One vault, every device, the desktop app just a nicer window. Alternatively keep the desktop vault separate and sync it to the server's workspace with the existing git-remote or WebDAV provider. See decision 1.
@@ -266,16 +328,21 @@ Sources: [Basic Memory README](https://raw.githubusercontent.com/basicmachines-c
 7. **Memory storage (Phase M):** a new `memory/` content type, or notes with a `kind: memory` field. Recommendation: the new content type, so assistant-written facts don't clutter your notes and the recall briefing can load them cheaply. Adds a content type, so it needs a yes per CLAUDE.md.
 8. **Private boundary (Phase M):** a `private` tag, excluded projects/folders, or both. Recommendation: both, with the tag as the everyday tool.
 9. **Memory before or after self-hosting.** Recommendation: before. It works today over stdio with Claude Code / Claude Desktop, so you can find out whether the recall habit actually sticks before investing in the server, and the tool design carries over to `/mcp` unchanged.
+10. **Phase D storage and grammar:** the `## Plan` journal section (D1), the reserved `inbox` project and a Zalo bot integration (D3), and the `@every(...)` task token with "next occurrence on completion" semantics and `#habit` streaks (D4). Recommendation: yes to all three; D4 is the only on-disk grammar change.
+11. **Phase D placement.** Recommendation: D1 and D2 right after Phase M (they make the memory and agent access visible and trustworthy), D3–D5 after that, all before self-hosting, since each works over local stdio MCP.
 
 ## Suggested order
 
-0 → M → 1 → 3 (milestone 22) → 2 (42 then 43) → 4 → 5 → (6).
+0 → M → D (D1 → D2 → D3 → D4 → D5) → 1 → 3 (milestone 22) → 2 (42 then 43) → 4 → 5 → (6).
 
-Phase 0 is independently worth doing now. Phase M gives Claude Code / Claude Desktop a working memory on this machine right away. After Phase 1 you have a usable private web app. After Phase 2 ChatGPT and Claude.ai can use it, memory included. Phases 4–5 make it pleasant on a phone.
+Phase 0 is independently worth doing now. Phase M gives Claude Code / Claude Desktop a working memory on this machine right away, and Phase D turns the Dashboard into the daily loop around it. After Phase 1 you have a usable private web app. After Phase 2 ChatGPT and Claude.ai can use it, memory included. Phases 4–5 make it pleasant on a phone.
 
 ## Open questions to verify during implementation
 
 - The MCP TypeScript SDK's server-side auth helpers: exact current API and whether they cover CIMD.
 - ChatGPT's current requirements for custom MCP connectors (plan tier, developer-mode toggle, write-action support), which reportedly differ by plan and have changed recently.
 - Which hosts pass the MCP server's `instructions` to the model (Claude Code does; ChatGPT, Claude.ai and the mobile apps to check), since Phase M's "call `recall` first" depends on it or on user-side instructions.
+- Whether ChatGPT's and Claude's scheduled tasks can call MCP connectors unattended (D1's morning brief and end-of-day routines rely on that; Claude Code `/schedule` can).
+- The Zalo Bot Platform's current limits for long polling and file downloads (D3).
+- Which iCalendar library to use for RRULE/EXDATE and time-zone expansion (D5).
 - Whether "ChatGPT Dot" (from the original request) is a distinct product with its own integration path, or a ChatGPT surface that uses the same connectors. I couldn't find a product by that name. This plan assumes it uses ChatGPT's remote MCP connectors.
