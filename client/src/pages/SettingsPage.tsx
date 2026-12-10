@@ -11,6 +11,7 @@ import { ACCENT_PALETTE_SWATCH, ACCENT_PALETTES, applyAccentPalette, applyTheme,
 import AutoSyncField from '../components/AutoSyncField';
 import NewWorkspaceModal from '../components/NewWorkspaceModal';
 import RenameWorkspaceModal from '../components/RenameWorkspaceModal';
+import TimeInput from '../components/TimeInput';
 import WebdavConflictModal from '../components/WebdavConflictModal';
 import type { PullResult, Workspace, WorkspaceSyncConfig } from '../types';
 
@@ -910,11 +911,10 @@ export default function SettingsPage() {
             </div>
             <div className="sync-field">
               <label>{t('settings.reminder.timeLabel')}</label>
-              <input
-                type="time"
+              <TimeInput
                 value={reminder?.time ?? DEFAULT_REMINDER.time ?? ''}
                 disabled={!reminder?.enabled}
-                onChange={(e) => commitReminder({ enabled: true, time: e.target.value })}
+                onChange={(time) => commitReminder({ enabled: true, time })}
               />
             </div>
             {reminderError && <div className="field-error">{reminderError}</div>}

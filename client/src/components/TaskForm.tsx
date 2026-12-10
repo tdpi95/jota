@@ -7,6 +7,7 @@ import { TASK_PRIORITIES } from '../types';
 import type { ChecklistItem, Task, TaskPriority } from '../types';
 import AttachmentField, { useAttachmentField } from './AttachmentField';
 import ChecklistEditor from './ChecklistEditor';
+import DateInput from './DateInput';
 import MarkdownEditor from './MarkdownEditor';
 import TagInput from './TagInput';
 
@@ -137,7 +138,7 @@ export default function TaskForm({
       </div>
       <div className="form-field">
         <label>{t('taskForm.dueDateLabel')}</label>
-        <input type="date" value={values.due ?? ''} onChange={(e) => setValues({ ...values, due: e.target.value || null })} />
+        <DateInput value={values.due} onChange={(due) => setValues((v) => ({ ...v, due }))} pickerLabel={t('taskForm.pickDate')} />
       </div>
       <div className="form-field">
         <label>{t('taskForm.priorityLabel')}</label>
@@ -157,11 +158,7 @@ export default function TaskForm({
       <div className="form-field">
         <label>{t('taskForm.reminderLabel')}</label>
         <div className="reminder-field">
-          <input
-            type="datetime-local"
-            value={values.remind ?? ''}
-            onChange={(e) => setValues({ ...values, remind: e.target.value || null })}
-          />
+          <DateInput withTime value={values.remind} onChange={(remind) => setValues((v) => ({ ...v, remind }))} pickerLabel={t('taskForm.pickDateTime')} />
           {values.remind && (
             <button type="button" className="btn-secondary" onClick={() => setValues({ ...values, remind: null })}>
               {t('taskForm.clearReminder')}

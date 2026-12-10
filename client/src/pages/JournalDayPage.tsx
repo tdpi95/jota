@@ -282,6 +282,11 @@ function JournalDayPageInner({ date }: { date: string }) {
         <button className="journal-nav-btn" onClick={() => navigate(`/journal/${yearOf(addDays(date, 1))}/${addDays(date, 1)}`)} title={t('journalDay.nextDay')}>
           ›
         </button>
+        {date !== todayStr() && (
+          <button className="journal-today-btn" onClick={() => navigate(`/journal/${yearOf(todayStr())}/${todayStr()}`)} title={t('journalDay.jumpToToday')}>
+            {t('journalDay.today')}
+          </button>
+        )}
       </div>
       <div className="page-sub">{date === todayStr() ? t('journalDay.today') : ''}</div>
 
