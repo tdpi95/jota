@@ -13,7 +13,7 @@
 
 import type { MouseEvent } from 'react';
 
-import { getJotaBridge } from './jotaBridge';
+import { canOpenInOs, openAttachment } from './desktop';
 
 /** The three content types that embed attachments as markdown links inside
  * their own freeform body/description text. Project profile images use the
@@ -116,16 +116,17 @@ function workspaceRelativePath(url: string): string | null {
  * which never reaches `setWindowOpenHandler`'s main-process fallback at all
  * — intercepting the click here, before the browser gets to make that
  * navigate-or-download decision, sidesteps it entirely. Outside Electron (no
- * bridge, e.g. a plain browser tab), this does nothing and the anchor's
+ * bridge and not local mode, e.g. a self-hosted server in a browser tab),
+ * this does nothing and the anchor's
  * normal `target="_blank"` click proceeds exactly as before.
  */
 export function openAttachmentIfPossible(event: { preventDefault(): void }, url: string): void {
-  const bridge = getJotaBridge();
-  if (!bridge) return;
+  // Electron's bridge, or the local server in local mode (milestone 41).
+  if (!canOpenInOs()) return;
   const relPath = workspaceRelativePath(url);
   if (!relPath) return;
   event.preventDefault();
-  void bridge.openAttachment(relPath);
+  void openAttachment(relPath);
 }
 
 /**

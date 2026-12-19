@@ -89,7 +89,8 @@ describe('local request guard over HTTP', () => {
   test('a same-origin request with the server\'s own Host succeeds', async () => {
     const res = await rawRequest(port, { path: '/api/health', headers: { host: `127.0.0.1:${port}` } });
     assert.equal(res.status, 200);
-    assert.deepEqual(JSON.parse(res.body), { ok: true });
+    assert.equal(JSON.parse(res.body).ok, true);
+    assert.equal(JSON.parse(res.body).app, 'jota');
     const viaLocalhost = await rawRequest(port, {
       path: '/api/health',
       headers: { host: `localhost:${port}`, origin: `http://localhost:${port}` },

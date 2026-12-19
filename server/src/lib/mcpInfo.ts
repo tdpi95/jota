@@ -79,6 +79,10 @@ export interface McpLaunchInfo {
  * `process.env` but is likewise injectable for the same reason.
  */
 export function getMcpLaunchInfo(callerModuleUrl: string, env: NodeJS.ProcessEnv = process.env): McpLaunchInfo {
+  // Local mode's portable download (milestone 41): `bin/jota` exports its
+  // own path, and `jota mcp` runs the stdio server.
+  if (env.JOTA_LAUNCHER) return { command: env.JOTA_LAUNCHER, args: ['mcp'] };
+
   const appImagePath = env.APPIMAGE;
   if (appImagePath) {
     return { command: appImagePath, args: [APPIMAGE_MCP_SERVER_FLAG, ...APPIMAGE_HEADLESS_CHROMIUM_ARGS] };

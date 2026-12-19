@@ -12,7 +12,6 @@
 // kept in memory; the Electron main process polls them to show a native
 // notification when a run finds a conflict it hasn't reported before.
 
-import os from 'node:os';
 
 import { HttpError } from '../lib/httpError.js';
 import { getHeadCommit } from '../lib/vaultGit.js';
@@ -88,14 +87,14 @@ function intervalOf(workspace: WorkspaceEntry): number | null {
 }
 
 /** `GET /api/vault/auto-sync`. */
-export function getAutoSyncStatus(homeDir: string = os.homedir()): AutoSyncStatus {
+export function getAutoSyncStatus(homeDir?: string): AutoSyncStatus {
   const workspace = getActiveWorkspaceOrThrow(homeDir);
   const state = states.get(workspace.id);
   return { intervalMinutes: intervalOf(workspace), running: state?.running ?? false, lastRun: state?.lastRun ?? null };
 }
 
 /** `PUT /api/vault/auto-sync` — `null` turns auto sync off. */
-export function setAutoSyncInterval(intervalMinutes: number | null, homeDir: string = os.homedir()): AutoSyncStatus {
+export function setAutoSyncInterval(intervalMinutes: number | null, homeDir?: string): AutoSyncStatus {
   if (intervalMinutes !== null && !(AUTO_SYNC_INTERVALS as readonly number[]).includes(intervalMinutes)) {
     throw new AutoSyncServiceError(`intervalMinutes must be one of ${AUTO_SYNC_INTERVALS.join(', ')}, or null`, 400);
   }
@@ -114,7 +113,7 @@ export function getLocalChangeAt(workspaceId: string): string | null {
   return states.get(workspaceId)?.localChangeAt ?? null;
 }
 
-async function syncOnce(workspace: WorkspaceEntry, homeDir: string): Promise<{ conflicts: string[]; changedLocal: boolean }> {
+async function syncOnce(workspace: WorkspaceEntry, homeDir?: string): Promise<{ conflicts: string[]; changedLocal: boolean }> {
   if (workspace.sync?.provider === 'git-remote') {
     const headBefore = getHeadCommit(workspace.path);
     const pulled = gitSyncService.pull(homeDir, { unattended: true });
@@ -139,7 +138,7 @@ async function syncOnce(workspace: WorkspaceEntry, homeDir: string): Promise<{ c
  * due, and records the result. Returns null if there's nothing to sync (no
  * active workspace, no provider) or a run is already in progress.
  */
-export async function runAutoSync(homeDir: string = os.homedir(), nowMs: number = Date.now()): Promise<AutoSyncRun | null> {
+export async function runAutoSync(homeDir?: string, nowMs: number = Date.now()): Promise<AutoSyncRun | null> {
   const workspace = getActiveWorkspace(homeDir);
   if (!workspace || !workspace.sync || workspace.sync.provider === 'none') return null;
   const state = stateOf(workspace.id);
@@ -172,7 +171,7 @@ export async function runAutoSync(homeDir: string = os.homedir(), nowMs: number 
  * or not, so a failing remote isn't retried every tick) and the last
  * successful sync of any kind (a manual Push/Pull also resets the clock).
  */
-export async function tick(homeDir: string = os.homedir(), nowMs: number = Date.now()): Promise<AutoSyncRun | null> {
+export async function tick(homeDir?: string, nowMs: number = Date.now()): Promise<AutoSyncRun | null> {
   const workspace = getActiveWorkspace(homeDir);
   if (!workspace || !workspace.sync || workspace.sync.provider === 'none') return null;
   const minutes = intervalOf(workspace);
@@ -186,7 +185,7 @@ export async function tick(homeDir: string = os.homedir(), nowMs: number = Date.
 }
 
 /** Starts the once-a-minute check; returns a function that stops it. */
-export function startAutoSyncScheduler(homeDir: string = os.homedir()): () => void {
+export function startAutoSyncScheduler(homeDir?: string): () => void {
   const timer = setInterval(() => {
     tick(homeDir).catch((err) => console.error('[auto-sync] tick failed:', (err as Error).message));
   }, TICK_MS);

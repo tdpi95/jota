@@ -195,7 +195,11 @@
     },
     "launchAtLogin": {
       "sectionTitle": "Ứng dụng desktop",
-      "label": "Khởi động cùng hệ thống"
+      "label": "Khởi động cùng hệ thống",
+      "localLabel": "Chạy khi đăng nhập",
+      "localHint": "Khởi động jota chạy nền khi bạn đăng nhập, để nó vẫn chạy (kể cả tự động đồng bộ) sau khi đóng cửa sổ. Có hiệu lực từ lần đăng nhập tiếp theo.",
+      "unavailable": "Không dùng được ở đây: {{reason}}.",
+      "saveFailed": "Không đổi được tuỳ chọn Chạy khi đăng nhập."
     },
     "desktopEntry": {
       "label": "Thêm vào menu ứng dụng",
@@ -221,7 +225,8 @@
       "claudeCodeLabel": "Dùng Claude Code thay thế?",
       "copy": "Sao chép",
       "copied": "Đã sao chép!"
-    }
+    },
+    "reminderElectronOnlyNotice": "Lời nhắc hằng ngày hiện chỉ hoạt động trong ứng dụng desktop Electron. Trong bản cập nhật sau, lời nhắc sẽ được gửi qua bot Telegram hoặc Zalo."
   },
   "appShell": {
     "nav": {
@@ -650,5 +655,18 @@
     "alreadyRegistered": "Thư mục này đã là không gian làm việc \"{{name}}\" — sẽ chỉ được mở.",
     "create": "Tạo",
     "failed": "Không thể tạo không gian làm việc."
+  },
+  "folderBrowser": {
+    "label": "Trình duyệt thư mục",
+    "up": "Lên một cấp",
+    "home": "Thư mục chính",
+    "drives": "Ổ đĩa",
+    "empty": "Không có thư mục con.",
+    "loadFailed": "Không đọc được thư mục này.",
+    "newFolder": "Thư mục mới tại đây",
+    "newFolderPlaceholder": "Tên thư mục",
+    "create": "Tạo",
+    "createFailed": "Không tạo được thư mục.",
+    "useThisFolder": "Dùng thư mục này"
   }
 }

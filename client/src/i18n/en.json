@@ -195,7 +195,11 @@
     },
     "launchAtLogin": {
       "sectionTitle": "Desktop app",
-      "label": "Launch at login"
+      "label": "Launch at login",
+      "localLabel": "Run at login",
+      "localHint": "Starts jota in the background when you log in, so it keeps running (auto sync included) after its window closes. Takes effect at your next login.",
+      "unavailable": "Not available here: {{reason}}.",
+      "saveFailed": "Couldn't change Run at login."
     },
     "desktopEntry": {
       "label": "Add to applications menu",
@@ -221,7 +225,8 @@
       "claudeCodeLabel": "Using Claude Code instead?",
       "copy": "Copy",
       "copied": "Copied!"
-    }
+    },
+    "reminderElectronOnlyNotice": "The daily reminder only works in the Electron desktop app for now. It moves to a Telegram or Zalo bot in a later update."
   },
   "appShell": {
     "nav": {
@@ -650,5 +655,18 @@
     "alreadyRegistered": "This folder is already the workspace \"{{name}}\" — it will just be opened.",
     "create": "Create",
     "failed": "Failed to create workspace."
+  },
+  "folderBrowser": {
+    "label": "Folder browser",
+    "up": "Up one folder",
+    "home": "Home folder",
+    "drives": "Drives",
+    "empty": "No subfolders here.",
+    "loadFailed": "Couldn't read this folder.",
+    "newFolder": "New folder here",
+    "newFolderPlaceholder": "Folder name",
+    "create": "Create",
+    "createFailed": "Couldn't create the folder.",
+    "useThisFolder": "Use this folder"
   }
 }

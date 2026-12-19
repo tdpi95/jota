@@ -3,14 +3,16 @@
 // that exists *outside* any workspace, since the app needs to know the
 // workspace list before opening one.
 //
-// `homeDir` is threaded through every function (defaulting to os.homedir())
-// purely so tests can point the registry at a scratch directory instead of
-// the real one — production callers never pass it.
+// `homeDir` is threaded through every function purely so tests can point
+// the registry at a scratch home instead of the real one — production
+// callers never pass it, and the registry then lives in `getJotaHome()`
+// (`JOTA_HOME`, else `~/.jota`; milestone 41).
 
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
+
+import { getJotaHome } from './jotaHome.js';
 
 /** A workspace's remote-sync configuration (PLAN.md "Remote & cloud sync").
  * Absent/undefined on an entry is equivalent to `{ provider: 'none' }` — old
@@ -212,18 +214,18 @@ export interface WeatherLocation {
 
 const EMPTY_REGISTRY: WorkspaceRegistry = { workspaces: [], activeWorkspaceId: null };
 
-export function getRegistryPath(homeDir: string = os.homedir()): string {
-  return path.join(homeDir, '.jota', 'config.json');
+export function getRegistryPath(homeDir?: string): string {
+  return path.join(getJotaHome(homeDir), 'config.json');
 }
 
-export function readRegistry(homeDir: string = os.homedir()): WorkspaceRegistry {
+export function readRegistry(homeDir?: string): WorkspaceRegistry {
   const file = getRegistryPath(homeDir);
   if (!fs.existsSync(file)) return { ...EMPTY_REGISTRY, workspaces: [] };
   const raw = fs.readFileSync(file, 'utf8');
   return JSON.parse(raw) as WorkspaceRegistry;
 }
 
-export function writeRegistry(registry: WorkspaceRegistry, homeDir: string = os.homedir()): void {
+export function writeRegistry(registry: WorkspaceRegistry, homeDir?: string): void {
   const file = getRegistryPath(homeDir);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, JSON.stringify(registry, null, 2) + '\n', 'utf8');

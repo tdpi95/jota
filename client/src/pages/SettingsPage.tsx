@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import * as api from '../api/client';
 import type { SupportedLanguage } from '../i18n';
 import { formatTimestamp } from '../lib/date';
+import { canOpenInOs, hasLocalFeatures, openWorkspaceFolder } from '../lib/desktop';
 import { getJotaBridge, type ReminderSettings } from '../lib/jotaBridge';
 import { searchLocations, TEMPERATURE_UNITS, type LocationSearchResult, type TemperatureUnit, type WeatherLocation } from '../lib/weather';
 import { ACCENT_PALETTE_SWATCH, ACCENT_PALETTES, applyAccentPalette, applyTheme, THEMES, type AccentPalette, type ThemeMode } from '../lib/theme';
@@ -185,14 +186,13 @@ export default function SettingsPage() {
 
   // Reveals a registered workspace's folder in the OS file manager — a
   // convenience for finding/hand-editing the markdown files directly, per
-  // this app's own "portable outside the app" principle. Electron-only,
-  // same as the folder picker; hidden entirely (not shown disabled)
-  // when there's no bridge to back it.
+  // this app's own "portable outside the app" principle. Electron's bridge
+  // or, in local mode, the server itself (milestone 41); hidden entirely
+  // (not shown disabled) when neither can do it (a self-hosted server).
   const [folderOpenError, setFolderOpenError] = useState<string | null>(null);
   async function handleRevealWorkspaceFolder(path: string) {
-    if (!bridge) return;
     setFolderOpenError(null);
-    const ok = await bridge.openWorkspaceFolder(path);
+    const ok = await openWorkspaceFolder(path);
     if (!ok) setFolderOpenError(t('settings.workspaces.openInFileManagerFailed'));
   }
 
@@ -389,8 +389,25 @@ export default function SettingsPage() {
     bridge.setReminderSettings(next).catch(() => setReminderError(t('settings.reminder.saveFailed')));
   }
 
+  // Local mode (milestone 41): "Run at login" installs/removes the login
+  // service (`jota install`'s service half) through the server instead.
+  const localFeatures = hasLocalFeatures();
+  const loginServiceQuery = useQuery({ queryKey: ['loginService'], queryFn: api.getLoginService, enabled: localFeatures });
+  const [loginServiceError, setLoginServiceError] = useState<string | null>(null);
+  const setLoginServiceMutation = useMutation({
+    mutationFn: (enabled: boolean) => api.setLoginService(enabled),
+    onSuccess: (data) => {
+      queryClient.setQueryData(['loginService'], data);
+      setLoginServiceError(null);
+    },
+    onError: (err) => setLoginServiceError(err instanceof api.ApiError ? err.message : t('settings.launchAtLogin.saveFailed')),
+  });
+
   function commitLaunchAtLogin(enabled: boolean) {
-    if (!bridge) return;
+    if (!bridge) {
+      if (localFeatures) setLoginServiceMutation.mutate(enabled);
+      return;
+    }
     setLaunchAtLoginValue(enabled);
     bridge.setLaunchAtLogin(enabled).catch(() => setLaunchAtLoginValue((prev) => !prev));
   }
@@ -555,7 +572,7 @@ export default function SettingsPage() {
                     <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
                   </svg>
                 </button>
-                {bridge && (
+                {canOpenInOs() && (
                   <button className="icon-btn" title={t('settings.workspaces.openInFileManagerTooltip')} onClick={() => handleRevealWorkspaceFolder(ws.path)}>
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" />
@@ -1037,21 +1054,30 @@ export default function SettingsPage() {
         </div>
       </div>
 
-      {bridge && (
+      {(bridge || localFeatures) && (
         <div className="settings-section">
           <div className="section-title">{t('settings.launchAtLogin.sectionTitle')}</div>
           <div className="form-field" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <input
               type="checkbox"
               id="launch-at-login"
-              checked={launchAtLogin ?? false}
+              checked={(bridge ? launchAtLogin : loginServiceQuery.data?.installed) ?? false}
+              disabled={!bridge && (!loginServiceQuery.data?.available || setLoginServiceMutation.isPending)}
               onChange={(e) => commitLaunchAtLogin(e.target.checked)}
               style={{ width: 'auto' }}
             />
             <label htmlFor="launch-at-login" style={{ textTransform: 'none', fontSize: 12.5, letterSpacing: 0 }}>
-              {t('settings.launchAtLogin.label')}
+              {t(bridge ? 'settings.launchAtLogin.label' : 'settings.launchAtLogin.localLabel')}
             </label>
           </div>
+          {!bridge && loginServiceQuery.data && (
+            <p className="empty-note" style={{ marginTop: 8 }}>
+              {loginServiceQuery.data.available
+                ? t('settings.launchAtLogin.localHint')
+                : t('settings.launchAtLogin.unavailable', { reason: loginServiceQuery.data.reason ?? '' })}
+            </p>
+          )}
+          {loginServiceError && <div className="field-error">{loginServiceError}</div>}
 
           {canAddDesktopEntry && (
             <div className="form-field" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12 }}>
@@ -1072,7 +1098,7 @@ export default function SettingsPage() {
         </div>
       )}
 
-      {!bridge && <p className="placeholder-page">{t('settings.desktopOnlyNotice')}</p>}
+      {!bridge && <p className="placeholder-page">{t(localFeatures ? 'settings.reminderElectronOnlyNotice' : 'settings.desktopOnlyNotice')}</p>}
 
       <div className="settings-section">
         <div className="section-title">{t('settings.about.sectionTitle')}</div>

@@ -4,7 +4,6 @@
 // timestamp) with the push/pull/status engine in lib/sync/webdav.ts. Mirrors
 // services/sync.ts's shape for the git-remote provider.
 
-import os from 'node:os';
 
 import { HttpError } from '../lib/httpError.js';
 import { reconcileWorkspace } from '../lib/index/reindex.js';
@@ -31,7 +30,7 @@ export class WebdavSyncServiceError extends HttpError {
 
 /** Persists a new `lastSyncedAt` for the active workspace's sync config
  * after a successful push/pull, same convention as services/sync.ts. */
-function touchLastSyncedAt(workspaceId: string, homeDir: string): void {
+function touchLastSyncedAt(workspaceId: string, homeDir?: string): void {
   const registry = readRegistry(homeDir);
   const entry = registry.workspaces.find((w) => w.id === workspaceId);
   if (entry?.sync?.provider === 'webdav') {
@@ -40,7 +39,7 @@ function touchLastSyncedAt(workspaceId: string, homeDir: string): void {
   }
 }
 
-export function getConfig(homeDir: string = os.homedir()): WorkspaceSyncConfig {
+export function getConfig(homeDir?: string): WorkspaceSyncConfig {
   const workspace = getActiveWorkspaceOrThrow(homeDir);
   return workspace.sync ?? { provider: 'none' };
 }
@@ -53,7 +52,7 @@ export function getConfig(homeDir: string = os.homedir()): WorkspaceSyncConfig {
  * model already accepted for git-remote's `remoteUrl`. */
 export function setConfig(
   input: { url: string; username: string; password: string },
-  homeDir: string = os.homedir()
+  homeDir?: string
 ): WorkspaceSyncConfig {
   const url = input.url?.trim();
   const username = input.username?.trim();
@@ -103,7 +102,7 @@ export async function testConnection(input: { url: string; username: string; pas
   return webdav.testConnection({ url, username, password: input.password });
 }
 
-function requireWebdavConfig(homeDir: string): {
+function requireWebdavConfig(homeDir?: string): {
   id: string;
   path: string;
   config: { url: string; username: string; password: string };
@@ -118,7 +117,7 @@ function requireWebdavConfig(homeDir: string): {
 }
 
 /** `POST /api/vault/webdav/push`. */
-export async function push(homeDir: string = os.homedir()): Promise<WebDavSyncResult> {
+export async function push(homeDir?: string): Promise<WebDavSyncResult> {
   const workspace = requireWebdavConfig(homeDir);
   let result: WebDavSyncResult;
   try {
@@ -132,7 +131,7 @@ export async function push(homeDir: string = os.homedir()): Promise<WebDavSyncRe
 
 /** `POST /api/vault/webdav/pull`. Re-reconciles the index for whatever
  * changed, same pattern services/sync.ts's `pull` already established. */
-export async function pull(homeDir: string = os.homedir()): Promise<WebDavSyncResult> {
+export async function pull(homeDir?: string): Promise<WebDavSyncResult> {
   const workspace = requireWebdavConfig(homeDir);
   let result: WebDavSyncResult;
   try {
@@ -146,7 +145,7 @@ export async function pull(homeDir: string = os.homedir()): Promise<WebDavSyncRe
 }
 
 /** `GET /api/vault/webdav/status`. Read-only — never touches `lastSyncedAt`. */
-export async function getStatus(homeDir: string = os.homedir()): Promise<WebDavStatus> {
+export async function getStatus(homeDir?: string): Promise<WebDavStatus> {
   const workspace = requireWebdavConfig(homeDir);
   try {
     return await webdav.status(workspace.path, workspace.config, workspace.lastSyncedAt);
@@ -165,7 +164,7 @@ function requireSyncPath(relPath: unknown): string {
 /** `GET /api/vault/webdav/conflict?path=...` — what changed on each side of
  * one conflicted file, plus a merge draft (lib/sync/webdav.ts's
  * `getConflict`). 404s if the file isn't in conflict (any more). */
-export async function getConflict(relPath: unknown, homeDir: string = os.homedir()): Promise<WebDavConflictDetail> {
+export async function getConflict(relPath: unknown, homeDir?: string): Promise<WebDavConflictDetail> {
   const filePath = requireSyncPath(relPath);
   const workspace = requireWebdavConfig(homeDir);
   let detail: WebDavConflictDetail | null;
@@ -190,7 +189,7 @@ const CHOICE_LABELS: Record<WebDavResolution['choice'], string> = {
  * stays undoable from the History panel — and the index is reconciled. */
 export async function resolveConflict(
   input: { path: unknown; resolution: WebDavResolution; expected: WebDavFileVersion },
-  homeDir: string = os.homedir()
+  homeDir?: string
 ): Promise<{ localChanged: boolean }> {
   const filePath = requireSyncPath(input.path);
   const workspace = requireWebdavConfig(homeDir);

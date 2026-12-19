@@ -3,7 +3,9 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import * as api from '../api/client';
+import { hasLocalFeatures } from '../lib/desktop';
 import { getJotaBridge } from '../lib/jotaBridge';
+import FolderBrowser from './FolderBrowser';
 import Modal from './Modal';
 
 /** Last path segment, either separator style (the server may be on Windows). */
@@ -15,8 +17,8 @@ function baseName(fullPath: string): string {
 /**
  * "New workspace" — a name plus a folder (`POST /api/workspaces`), shared by
  * Settings and the sidebar's `WorkspaceSwitcher`. The folder comes from the
- * native picker (`window.jota.pickFolder()`) when running in Electron, or is
- * typed; a folder that doesn't exist yet is created by the server. Until the
+ * native picker (`window.jota.pickFolder()`) when running in Electron, the
+ * in-app `FolderBrowser` in local mode (milestone 41), or is typed; a folder that doesn't exist yet is created by the server. Until the
  * user types a name of their own, the name follows the folder's basename —
  * the same default the server applies to a blank name.
  */
@@ -27,6 +29,8 @@ export default function NewWorkspaceModal({ onClose, onCreated }: { onClose: () 
   const [name, setName] = useState('');
   const [nameEdited, setNameEdited] = useState(false);
   const [folder, setFolder] = useState('');
+  const [browsing, setBrowsing] = useState(false);
+  const canBrowse = !!bridge || hasLocalFeatures();
 
   const workspacesQuery = useQuery({ queryKey: ['workspaces'], queryFn: api.listWorkspaces });
   const trimmedFolder = folder.trim();
@@ -42,7 +46,10 @@ export default function NewWorkspaceModal({ onClose, onCreated }: { onClose: () 
   }
 
   async function browse() {
-    if (!bridge) return;
+    if (!bridge) {
+      setBrowsing((b) => !b);
+      return;
+    }
     const picked = await bridge.pickFolder();
     if (picked) setFolderAndDefaultName(picked);
   }
@@ -91,12 +98,22 @@ export default function NewWorkspaceModal({ onClose, onCreated }: { onClose: () 
               spellCheck={false}
               onChange={(e) => setFolderAndDefaultName(e.target.value)}
             />
-            {bridge && (
-              <button type="button" className="btn-secondary" onClick={browse}>
+            {canBrowse && (
+              <button type="button" className="btn-secondary" onClick={browse} aria-expanded={bridge ? undefined : browsing}>
                 {t('newWorkspace.browse')}
               </button>
             )}
           </div>
+          {browsing && (
+            <FolderBrowser
+              initialPath={trimmedFolder}
+              onChoose={(path) => {
+                setFolderAndDefaultName(path);
+                setBrowsing(false);
+              }}
+              onCancel={() => setBrowsing(false)}
+            />
+          )}
           <div className="reminder-field-hint">
             {existing ? t('newWorkspace.alreadyRegistered', { name: existing.name }) : t('newWorkspace.folderHint')}
           </div>

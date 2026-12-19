@@ -5,6 +5,8 @@ import { BrowserRouter } from 'react-router-dom';
 
 import { ApiError, getAccentPalettePreference, getLanguagePreference, getThemePreference } from './api/client';
 import App from './App';
+import { loadSystemInfo } from './lib/desktop';
+import { getJotaBridge } from './lib/jotaBridge';
 import i18n from './i18n';
 import { applyAccentPalette, applyTheme } from './lib/theme';
 import './styles/app.css';
@@ -43,7 +45,19 @@ const queryClient = new QueryClient({
 // `fallbackLng` already covers this too, but resolving it explicitly avoids
 // a startup render in the wrong language while the fetch is still in
 // flight), 'light'/'default' for theme/palette.
+// PWA (milestone 41): a shell-only service worker, so the installed app
+// opens fast and shows "jota isn't running" instead of a browser error when
+// the server is down. Built app only (Vite's dev server would fight it), and
+// not inside Electron, whose window gets a new random-port origin each launch.
+if (import.meta.env.PROD && !getJotaBridge() && 'serviceWorker' in navigator) {
+  void navigator.serviceWorker.register('/sw.js').catch(() => {
+    /* not fatal: the app works the same without it */
+  });
+}
+
 Promise.all([
+  // Local vs. server mode (milestone 41), read synchronously by lib/desktop.ts.
+  loadSystemInfo(),
   getLanguagePreference()
     .then(({ language }) => i18n.changeLanguage(language))
     .catch(() => {

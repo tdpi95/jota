@@ -10,10 +10,13 @@ import { pathToFileURL } from 'node:url';
 
 import { HttpError } from './lib/httpError.js';
 import { reconcileWorkspace } from './lib/index/reindex.js';
+import { getJotaMode, getPort } from './lib/jotaHome.js';
+import { appVersion } from './lib/launcher.js';
 import { localRequestGuard } from './lib/localRequestGuard.js';
 import attachmentsRouter from './routes/attachments.js';
 import autoSyncRouter from './routes/autoSync.js';
 import calendarRouter from './routes/calendar.js';
+import fsRouter from './routes/fs.js';
 import indexRouter from './routes/index.js';
 import journalRouter from './routes/journal.js';
 import linksRouter from './routes/links.js';
@@ -47,7 +50,10 @@ export function createApp() {
   app.use(localRequestGuard);
   app.use(express.json());
 
-  app.get('/api/health', (_req, res) => res.json({ ok: true }));
+  // `app: 'jota'` lets the launcher tell a jota server from another program
+  // that happens to hold the port (milestone 41).
+  app.get('/api/health', (_req, res) => res.json({ ok: true, app: 'jota', version: appVersion(), mode: getJotaMode(), pid: process.pid }));
+  app.use('/api/fs', fsRouter);
   app.use('/api/attachments', attachmentsRouter);
   app.use('/api/workspaces', workspacesRouter);
   app.use('/api/index', indexRouter);
@@ -126,8 +132,7 @@ export function startServer(port = 0, host = '127.0.0.1'): Promise<{ server: Ser
 
 const isMainModule = process.argv[1] !== undefined && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
 if (isMainModule) {
-  const devPort = Number(process.env.PORT) || 4174;
-  startServer(devPort)
+  startServer(getPort())
     .then(({ port }) => console.log(`jota server listening on http://127.0.0.1:${port}`))
     .catch((err) => {
       console.error('failed to start server:', err);

@@ -3,7 +3,6 @@
 // Bridges the workspace registry's `sync` field (persisted remote URL +
 // last-synced timestamp) with the `SyncProvider` in lib/sync/gitRemote.ts.
 
-import os from 'node:os';
 
 import { HttpError } from '../lib/httpError.js';
 import { reconcileWorkspace } from '../lib/index/reindex.js';
@@ -26,7 +25,7 @@ function lastSyncedAtOf(sync: WorkspaceSyncConfig | undefined): string | null {
 /** Persists a new `lastSyncedAt` for the active workspace's sync config after
  * a successful push/pull. Best-effort against a concurrent registry write is
  * not a concern here — the registry is single-writer (this process). */
-function touchLastSyncedAt(workspaceId: string, homeDir: string): void {
+function touchLastSyncedAt(workspaceId: string, homeDir?: string): void {
   const registry = readRegistry(homeDir);
   const entry = registry.workspaces.find((w) => w.id === workspaceId);
   if (entry?.sync?.provider === 'git-remote') {
@@ -35,14 +34,14 @@ function touchLastSyncedAt(workspaceId: string, homeDir: string): void {
   }
 }
 
-export function getRemote(homeDir: string = os.homedir()): WorkspaceSyncConfig {
+export function getRemote(homeDir?: string): WorkspaceSyncConfig {
   const workspace = getActiveWorkspaceOrThrow(homeDir);
   return workspace.sync ?? { provider: 'none' };
 }
 
 /** `PUT /api/vault/git/remote` — sets (or updates) the workspace's `origin`
  * remote and records it in the registry. */
-export function setRemote(url: string, homeDir: string = os.homedir()): WorkspaceSyncConfig {
+export function setRemote(url: string, homeDir?: string): WorkspaceSyncConfig {
   if (!url || url.trim() === '') throw new SyncServiceError('url is required', 400);
   const workspace = getActiveWorkspaceOrThrow(homeDir);
 
@@ -57,7 +56,7 @@ export function setRemote(url: string, homeDir: string = os.homedir()): Workspac
   return sync;
 }
 
-function requireRemote(homeDir: string): { path: string; id: string } {
+function requireRemote(homeDir?: string): { path: string; id: string } {
   const workspace = getActiveWorkspaceOrThrow(homeDir);
   if (!gitRemote.getRemote(workspace.path)) {
     throw new SyncServiceError('no remote configured for this workspace — set one first', 400);
@@ -66,7 +65,7 @@ function requireRemote(homeDir: string): { path: string; id: string } {
 }
 
 /** `POST /api/vault/git/push`. */
-export function push(homeDir: string = os.homedir(), opts: gitRemote.GitRunOptions = {}): void {
+export function push(homeDir?: string, opts: gitRemote.GitRunOptions = {}): void {
   const workspace = requireRemote(homeDir);
   try {
     gitRemote.push(workspace.path, opts);
@@ -83,7 +82,7 @@ export function push(homeDir: string = os.homedir(), opts: gitRemote.GitRunOptio
  * whatever changed (PLAN.md "Recovery surface" applies the same pattern to
  * revert).
  */
-export function pull(homeDir: string = os.homedir(), opts: gitRemote.GitRunOptions = {}): PullResult {
+export function pull(homeDir?: string, opts: gitRemote.GitRunOptions = {}): PullResult {
   const workspace = requireRemote(homeDir);
   let result: PullResult;
   try {
@@ -99,7 +98,7 @@ export function pull(homeDir: string = os.homedir(), opts: gitRemote.GitRunOptio
 }
 
 /** `GET /api/vault/git/status`. */
-export function getStatus(homeDir: string = os.homedir()): SyncStatus {
+export function getStatus(homeDir?: string): SyncStatus {
   const workspace = getActiveWorkspaceOrThrow(homeDir);
   return gitRemote.status(workspace.path, lastSyncedAtOf(workspace.sync));
 }

@@ -1,10 +1,10 @@
 # Proposal: self-hosted jota (web UI from anywhere + remote AI assistants)
 
-> **Status: draft. Only Phase 0 is adopted** (in [PLAN.md](../../PLAN.md) as milestone 40); the rest is not in PLAN.md yet. Several points below reverse or extend settled decisions (marked **⚠ reverses a settled decision**) and need an explicit yes before they go in. Once agreed, the adopted parts move into PLAN.md as milestones 40+ and this file is deleted or kept as history.
+> **Status: draft. Phases 0 and 1 are adopted** (in [PLAN.md](../../PLAN.md) as milestones 40 and 41); the rest is not in PLAN.md yet. Several points below reverse or extend settled decisions (marked **⚠ reverses a settled decision**) and need an explicit yes before they go in. Once agreed, the adopted parts move into PLAN.md as milestones 40+ and this file is deleted or kept as history.
 >
 > **Decided 2026-12-18:** retire Electron (decision 1). Alerts go through a Telegram or Zalo bot (decision 12). Offline desktop use is covered by running the same server locally (Phase 1). Also decided the same day: local mode has no password by default (13), the server alone sends alerts when a laptop and a server share a vault (14), the desktop download ships a portable Node runtime (15), Zalo alerts carry a link instead of reply actions and Zalo polling is used only for pairing (Phase 2), Git isn't bundled on Windows, and Firefox can install the app. The rest is still open.
 >
-> **Adopted 2026-12-19:** Phase 0 is built as milestone 40 (PLAN.md "Local server hardening — milestone 40").
+> **Adopted 2026-12-19:** Phase 0 is built as milestone 40 (PLAN.md "Local server hardening — milestone 40"). Phase 1 is built as milestone 41 (PLAN.md "Local mode — milestone 41"), verified on Linux; macOS/Windows and a reboot test are still open.
 
 ## Goal
 
@@ -78,6 +78,8 @@ Worth doing even if nothing else here happens.
 Verify: a page on another origin can't read `/api/workspaces` (checked from the Browser pane); the Electron app still works until Phase 3 removes it; `npm test -w server`.
 
 ### Phase 1 — Local mode: the server as the desktop app (milestone 41)
+
+**Built 2026-12-19**, see PLAN.md "Local mode — milestone 41" and [the milestone notes](../progress-notes/milestone-41.md). Verified on Linux; macOS, Windows and a reboot test are still open.
 
 Goal: everything the Electron app gives a desktop user today, with no Electron and no network: install once, it runs at login, one click opens it in its own window, and everything except bot alerts, weather and remote sync works offline.
 

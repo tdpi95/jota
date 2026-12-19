@@ -614,6 +614,58 @@ export function getMcpInfo(): Promise<{ command: string; args: string[] }> {
   return request('/system/mcp-info');
 }
 
+// --- Local mode (milestone 41, PLAN.md "Local mode") ---
+
+export interface SystemInfo {
+  app: 'jota';
+  version: string;
+  mode: 'local' | 'server';
+  platform: string;
+  /** Folder browser, open-in-OS and the Run-at-login toggle exist. */
+  localFeatures: boolean;
+}
+
+export function getSystemInfo(): Promise<SystemInfo> {
+  return request('/system/info');
+}
+
+export interface DirListing {
+  path: string;
+  parent: string | null;
+  home: string;
+  roots: string[];
+  entries: { name: string; path: string }[];
+}
+
+/** Subfolders of `path` (default: the home folder) — the in-app folder browser. */
+export function listDirs(path?: string): Promise<DirListing> {
+  return request(`/fs/dirs${path ? `?path=${encodeURIComponent(path)}` : ''}`);
+}
+
+export function createDir(parent: string, name: string): Promise<{ path: string }> {
+  return request('/fs/dirs', { method: 'POST', body: JSON.stringify({ parent, name }) });
+}
+
+/** Opens a registered workspace folder or an `attachments/<folder>/<file>`
+ * path with the OS's default app. Local mode only. */
+export function openInOs(target: 'workspace' | 'attachment', path: string): Promise<{ opened: boolean }> {
+  return request('/system/open', { method: 'POST', body: JSON.stringify({ target, path }) });
+}
+
+export interface LoginServiceState {
+  available: boolean;
+  installed: boolean;
+  reason: string | null;
+}
+
+export function getLoginService(): Promise<LoginServiceState> {
+  return request('/system/login-service');
+}
+
+export function setLoginService(enabled: boolean): Promise<LoginServiceState> {
+  return request('/system/login-service', { method: 'PUT', body: JSON.stringify({ enabled }) });
+}
+
 // --- Search (cross-type full-text, PLAN.md "Search (cross-type full-text)", milestone 25) ---
 
 /** Full-text search across task/note/journal/project body content at once —

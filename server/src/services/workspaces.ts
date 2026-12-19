@@ -4,7 +4,6 @@
 
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 
 import { didYouMean } from '../lib/didYouMean.js';
@@ -57,11 +56,11 @@ export interface ReminderSettings {
   time: string | null;
 }
 
-export function listWorkspaces(homeDir: string = os.homedir()): WorkspaceEntry[] {
+export function listWorkspaces(homeDir?: string): WorkspaceEntry[] {
   return readRegistry(homeDir).workspaces;
 }
 
-export function getActiveWorkspace(homeDir: string = os.homedir()): WorkspaceEntry | null {
+export function getActiveWorkspace(homeDir?: string): WorkspaceEntry | null {
   const registry = readRegistry(homeDir);
   if (!registry.activeWorkspaceId) return null;
   return registry.workspaces.find((w) => w.id === registry.activeWorkspaceId) ?? null;
@@ -70,7 +69,7 @@ export function getActiveWorkspace(homeDir: string = os.homedir()): WorkspaceEnt
 /** Same as getActiveWorkspace, but throws a structured 400 instead of
  * returning null — used by routes (index/vault) that only make sense against
  * a currently-open workspace. */
-export function getActiveWorkspaceOrThrow(homeDir: string = os.homedir()): WorkspaceEntry {
+export function getActiveWorkspaceOrThrow(homeDir?: string): WorkspaceEntry {
   const workspace = getActiveWorkspace(homeDir);
   if (!workspace) throw new WorkspaceServiceError('no active workspace', 400);
   return workspace;
@@ -86,7 +85,7 @@ export function getActiveWorkspaceOrThrow(homeDir: string = os.homedir()): Works
  * workspaces share asks for the id, and a registered folder that no longer
  * exists is refused rather than silently re-scaffolded empty.
  */
-export function resolveWorkspaceRef(ref: string, homeDir: string = os.homedir()): WorkspaceEntry {
+export function resolveWorkspaceRef(ref: string, homeDir?: string): WorkspaceEntry {
   const wanted = ref.trim();
   const workspaces = listWorkspaces(homeDir);
 
@@ -124,7 +123,7 @@ export function resolveWorkspaceRef(ref: string, homeDir: string = os.homedir())
  * a duplicate. Scaffolds `.jota/`/`projects/`/`journal/` and `git init`s the
  * folder if needed; an existing folder with content is adopted as-is.
  */
-export function addWorkspace(input: AddWorkspaceInput, homeDir: string = os.homedir()): WorkspaceEntry {
+export function addWorkspace(input: AddWorkspaceInput, homeDir?: string): WorkspaceEntry {
   const resolvedPath = path.resolve(input.path);
   const registry = readRegistry(homeDir);
 
@@ -162,7 +161,7 @@ export function addWorkspace(input: AddWorkspaceInput, homeDir: string = os.home
  * the target's `.jota/` dirs first, so a workspace folder that was copied
  * or moved without them self-heals on open (PLAN.md "Workspaces").
  */
-export function openWorkspace(id: string, homeDir: string = os.homedir()): WorkspaceEntry {
+export function openWorkspace(id: string, homeDir?: string): WorkspaceEntry {
   const registry = readRegistry(homeDir);
   const entry = registry.workspaces.find((w) => w.id === id);
   if (!entry) throw new WorkspaceServiceError(`no workspace with id ${id}`, 404);
@@ -182,7 +181,7 @@ export function openWorkspace(id: string, homeDir: string = os.homedir()): Works
  * (PLAN.md: same as Obsidian's "Remove from list"). If it was the active
  * workspace, clears the active pointer rather than guessing a replacement.
  */
-export function removeWorkspace(id: string, homeDir: string = os.homedir()): void {
+export function removeWorkspace(id: string, homeDir?: string): void {
   const registry = readRegistry(homeDir);
   const index = registry.workspaces.findIndex((w) => w.id === id);
   if (index === -1) throw new WorkspaceServiceError(`no workspace with id ${id}`, 404);
@@ -243,7 +242,7 @@ function isSameDirectory(a: string, b: string): boolean {
  * An MCP server already running against the old path (resolved once at its
  * startup) keeps pointing there until its host restarts it.
  */
-export async function renameWorkspace(id: string, input: RenameWorkspaceInput, homeDir: string = os.homedir()): Promise<WorkspaceEntry> {
+export async function renameWorkspace(id: string, input: RenameWorkspaceInput, homeDir?: string): Promise<WorkspaceEntry> {
   const initial = findEntryOrThrow(id, readRegistry(homeDir));
   const oldPath = initial.path;
 
@@ -306,7 +305,7 @@ function findEntryOrThrow(id: string, registry: ReturnType<typeof readRegistry>)
  * git/WebDAV call of its own — there's nothing to "disconnect" on either
  * side, only the app's own record of which one it treats as active), so it
  * lives here rather than in either provider's own sync service. */
-export function clearSyncProvider(homeDir: string = os.homedir()): WorkspaceSyncConfig {
+export function clearSyncProvider(homeDir?: string): WorkspaceSyncConfig {
   const active = getActiveWorkspaceOrThrow(homeDir);
   const registry = readRegistry(homeDir);
   const entry = findEntryOrThrow(active.id, registry);
@@ -318,14 +317,14 @@ export function clearSyncProvider(homeDir: string = os.homedir()): WorkspaceSync
 /** `window.jota.getReminderSettings()` (via `electron/src/main.ts`'s IPC
  * handler, over HTTP) — the active workspace's daily-reminder time, PLAN.md
  * "Daily reminder". */
-export function getReminderSettings(homeDir: string = os.homedir()): ReminderSettings {
+export function getReminderSettings(homeDir?: string): ReminderSettings {
   return reminderSettingsOf(getActiveWorkspaceOrThrow(homeDir));
 }
 
 /** `window.jota.setReminderSettings(...)`. `enabled: false` persists as
  * `reminderTime: null`; `enabled: true` with no `time` falls back to the
  * same default a newly-added workspace gets. */
-export function setReminderSettings(settings: ReminderSettings, homeDir: string = os.homedir()): ReminderSettings {
+export function setReminderSettings(settings: ReminderSettings, homeDir?: string): ReminderSettings {
   const active = getActiveWorkspaceOrThrow(homeDir);
   const registry = readRegistry(homeDir);
   const entry = findEntryOrThrow(active.id, registry);
@@ -343,7 +342,7 @@ export function setReminderSettings(settings: ReminderSettings, homeDir: string 
  * logic for the reminder lives in the Electron scheduler; the server only
  * ever stores what it's told.
  */
-export function markReminderFired(date: string, homeDir: string = os.homedir()): string {
+export function markReminderFired(date: string, homeDir?: string): string {
   const active = getActiveWorkspaceOrThrow(homeDir);
   const registry = readRegistry(homeDir);
   const entry = findEntryOrThrow(active.id, registry);
@@ -361,11 +360,11 @@ export function markReminderFired(date: string, homeDir: string = os.homedir()):
  * for a new install" logic (PLAN.md "Daily reminder") has already run —
  * `null` means it hasn't.
  */
-export function getLaunchAtLoginPreference(homeDir: string = os.homedir()): boolean | null {
+export function getLaunchAtLoginPreference(homeDir?: string): boolean | null {
   return readRegistry(homeDir).launchAtLogin ?? null;
 }
 
-export function setLaunchAtLoginPreference(enabled: boolean, homeDir: string = os.homedir()): boolean {
+export function setLaunchAtLoginPreference(enabled: boolean, homeDir?: string): boolean {
   const registry = readRegistry(homeDir);
   registry.launchAtLogin = enabled;
   writeRegistry(registry, homeDir);
@@ -382,11 +381,11 @@ export function setLaunchAtLoginPreference(enabled: boolean, homeDir: string = o
  * `launchAtLogin`, there's no OS-level default-application step that needs
  * to distinguish "never decided" from "explicitly en".
  */
-export function getLanguagePreference(homeDir: string = os.homedir()): 'en' | 'vi' {
+export function getLanguagePreference(homeDir?: string): 'en' | 'vi' {
   return readRegistry(homeDir).language ?? 'en';
 }
 
-export function setLanguagePreference(language: 'en' | 'vi', homeDir: string = os.homedir()): 'en' | 'vi' {
+export function setLanguagePreference(language: 'en' | 'vi', homeDir?: string): 'en' | 'vi' {
   const registry = readRegistry(homeDir);
   registry.language = language;
   writeRegistry(registry, homeDir);
@@ -401,11 +400,11 @@ export function setLanguagePreference(language: 'en' | 'vi', homeDir: string = o
  * to read this outside the client itself. `undefined` normalizes to
  * `'light'`.
  */
-export function getThemePreference(homeDir: string = os.homedir()): 'light' | 'dark' {
+export function getThemePreference(homeDir?: string): 'light' | 'dark' {
   return readRegistry(homeDir).theme ?? 'light';
 }
 
-export function setThemePreference(theme: 'light' | 'dark', homeDir: string = os.homedir()): 'light' | 'dark' {
+export function setThemePreference(theme: 'light' | 'dark', homeDir?: string): 'light' | 'dark' {
   const registry = readRegistry(homeDir);
   registry.theme = theme;
   writeRegistry(registry, homeDir);
@@ -418,13 +417,13 @@ export function setThemePreference(theme: 'light' | 'dark', homeDir: string = os
  * with before this preference existed, so an existing install's appearance
  * doesn't change on upgrade until the user opts into a different palette.
  */
-export function getAccentPalettePreference(homeDir: string = os.homedir()): 'default' | 'green' | 'blue' | 'violet' {
+export function getAccentPalettePreference(homeDir?: string): 'default' | 'green' | 'blue' | 'violet' {
   return readRegistry(homeDir).accentPalette ?? 'default';
 }
 
 export function setAccentPalettePreference(
   accentPalette: 'default' | 'green' | 'blue' | 'violet',
-  homeDir: string = os.homedir(),
+  homeDir?: string,
 ): 'default' | 'green' | 'blue' | 'violet' {
   const registry = readRegistry(homeDir);
   registry.accentPalette = accentPalette;
@@ -438,11 +437,11 @@ export function setAccentPalettePreference(
  * value for the whole app, no Electron-side consumer. `undefined` normalizes
  * to `'due'`, the toggle's original default before this preference existed.
  */
-export function getCalendarModePreference(homeDir: string = os.homedir()): 'due' | 'journal' {
+export function getCalendarModePreference(homeDir?: string): 'due' | 'journal' {
   return readRegistry(homeDir).calendarMode ?? 'due';
 }
 
-export function setCalendarModePreference(calendarMode: 'due' | 'journal', homeDir: string = os.homedir()): 'due' | 'journal' {
+export function setCalendarModePreference(calendarMode: 'due' | 'journal', homeDir?: string): 'due' | 'journal' {
   const registry = readRegistry(homeDir);
   registry.calendarMode = calendarMode;
   writeRegistry(registry, homeDir);
@@ -455,13 +454,13 @@ export function setCalendarModePreference(calendarMode: 'due' | 'journal', homeD
  * `undefined` normalizes to `'month'`, the page's original default before
  * this preference existed.
  */
-export function getCalendarGranularityPreference(homeDir: string = os.homedir()): 'month' | 'year' {
+export function getCalendarGranularityPreference(homeDir?: string): 'month' | 'year' {
   return readRegistry(homeDir).calendarGranularity ?? 'month';
 }
 
 export function setCalendarGranularityPreference(
   calendarGranularity: 'month' | 'year',
-  homeDir: string = os.homedir(),
+  homeDir?: string,
 ): 'month' | 'year' {
   const registry = readRegistry(homeDir);
   registry.calendarGranularity = calendarGranularity;
@@ -483,11 +482,11 @@ export const AUTOSAVE_INTERVAL_MAX_SECONDS = 300;
  * `getCalendarModePreference` above. `undefined` normalizes to `30`, this
  * preference's shipped default (previously a hardcoded 4-second constant).
  */
-export function getAutosaveIntervalPreference(homeDir: string = os.homedir()): number {
+export function getAutosaveIntervalPreference(homeDir?: string): number {
   return readRegistry(homeDir).autosaveIntervalSeconds ?? 30;
 }
 
-export function setAutosaveIntervalPreference(autosaveIntervalSeconds: number, homeDir: string = os.homedir()): number {
+export function setAutosaveIntervalPreference(autosaveIntervalSeconds: number, homeDir?: string): number {
   const registry = readRegistry(homeDir);
   registry.autosaveIntervalSeconds = autosaveIntervalSeconds;
   writeRegistry(registry, homeDir);
@@ -500,11 +499,11 @@ export function setAutosaveIntervalPreference(autosaveIntervalSeconds: number, h
  * normalizes to `true`, the section's (formerly "Recent projects") original
  * default before this preference existed.
  */
-export function getDashboardPinnedOpenPreference(homeDir: string = os.homedir()): boolean {
+export function getDashboardPinnedOpenPreference(homeDir?: string): boolean {
   return readRegistry(homeDir).dashboardPinnedOpen ?? true;
 }
 
-export function setDashboardPinnedOpenPreference(open: boolean, homeDir: string = os.homedir()): boolean {
+export function setDashboardPinnedOpenPreference(open: boolean, homeDir?: string): boolean {
   const registry = readRegistry(homeDir);
   registry.dashboardPinnedOpen = open;
   writeRegistry(registry, homeDir);
@@ -516,11 +515,11 @@ export function setDashboardPinnedOpenPreference(open: boolean, homeDir: string 
  * same shape as the preferences above. `null` when never refreshed; the
  * client ignores a pick whose date/language isn't today's.
  */
-export function getDailyQuotePreference(homeDir: string = os.homedir()): DailyQuotePick | null {
+export function getDailyQuotePreference(homeDir?: string): DailyQuotePick | null {
   return readRegistry(homeDir).dailyQuote ?? null;
 }
 
-export function setDailyQuotePreference(pick: DailyQuotePick | null, homeDir: string = os.homedir()): DailyQuotePick | null {
+export function setDailyQuotePreference(pick: DailyQuotePick | null, homeDir?: string): DailyQuotePick | null {
   const registry = readRegistry(homeDir);
   registry.dailyQuote = pick;
   writeRegistry(registry, homeDir);
@@ -532,11 +531,11 @@ export function setDailyQuotePreference(pick: DailyQuotePick | null, homeDir: st
  * same shape as the preferences above. `undefined` normalizes to `false`
  * (the board's original file/drag order).
  */
-export function getProjectSortByPriorityPreference(homeDir: string = os.homedir()): boolean {
+export function getProjectSortByPriorityPreference(homeDir?: string): boolean {
   return readRegistry(homeDir).projectSortByPriority ?? false;
 }
 
-export function setProjectSortByPriorityPreference(enabled: boolean, homeDir: string = os.homedir()): boolean {
+export function setProjectSortByPriorityPreference(enabled: boolean, homeDir?: string): boolean {
   const registry = readRegistry(homeDir);
   registry.projectSortByPriority = enabled;
   writeRegistry(registry, homeDir);
@@ -548,11 +547,11 @@ export function setProjectSortByPriorityPreference(enabled: boolean, homeDir: st
  * shape and reasoning as `getDashboardPinnedOpenPreference` above.
  * `undefined` normalizes to `[]` (no filter applied).
  */
-export function getDashboardGroupFilterPreference(homeDir: string = os.homedir()): string[] {
+export function getDashboardGroupFilterPreference(homeDir?: string): string[] {
   return readRegistry(homeDir).dashboardGroupFilter ?? [];
 }
 
-export function setDashboardGroupFilterPreference(groups: string[], homeDir: string = os.homedir()): string[] {
+export function setDashboardGroupFilterPreference(groups: string[], homeDir?: string): string[] {
   const registry = readRegistry(homeDir);
   registry.dashboardGroupFilter = groups;
   writeRegistry(registry, homeDir);
@@ -565,11 +564,11 @@ export function setDashboardGroupFilterPreference(groups: string[], homeDir: str
  * `getDashboardGroupFilterPreference` above. `undefined` normalizes to `[]`
  * (nothing pinned).
  */
-export function getPinnedProjectsPreference(homeDir: string = os.homedir()): string[] {
+export function getPinnedProjectsPreference(homeDir?: string): string[] {
   return readRegistry(homeDir).pinnedProjectSlugs ?? [];
 }
 
-export function setPinnedProjectsPreference(slugs: string[], homeDir: string = os.homedir()): string[] {
+export function setPinnedProjectsPreference(slugs: string[], homeDir?: string): string[] {
   const registry = readRegistry(homeDir);
   registry.pinnedProjectSlugs = slugs;
   writeRegistry(registry, homeDir);
@@ -578,7 +577,7 @@ export function setPinnedProjectsPreference(slugs: string[], homeDir: string = o
 
 /** Dashboard's pinned-notes selection — same shape and reasoning as
  * `getPinnedProjectsPreference` above, for note slugs. */
-export function getPinnedNotesPreference(homeDir: string = os.homedir()): string[] {
+export function getPinnedNotesPreference(homeDir?: string): string[] {
   return readRegistry(homeDir).pinnedNoteSlugs ?? [];
 }
 
@@ -588,18 +587,18 @@ export function getPinnedNotesPreference(homeDir: string = os.homedir()): string
  * normalizes to `'edit'`, what every note already opened in before this
  * preference existed.
  */
-export function getNoteViewModePreference(homeDir: string = os.homedir()): 'edit' | 'preview' {
+export function getNoteViewModePreference(homeDir?: string): 'edit' | 'preview' {
   return readRegistry(homeDir).noteViewMode ?? 'edit';
 }
 
-export function setNoteViewModePreference(noteViewMode: 'edit' | 'preview', homeDir: string = os.homedir()): 'edit' | 'preview' {
+export function setNoteViewModePreference(noteViewMode: 'edit' | 'preview', homeDir?: string): 'edit' | 'preview' {
   const registry = readRegistry(homeDir);
   registry.noteViewMode = noteViewMode;
   writeRegistry(registry, homeDir);
   return noteViewMode;
 }
 
-export function setPinnedNotesPreference(slugs: string[], homeDir: string = os.homedir()): string[] {
+export function setPinnedNotesPreference(slugs: string[], homeDir?: string): string[] {
   const registry = readRegistry(homeDir);
   registry.pinnedNoteSlugs = slugs;
   writeRegistry(registry, homeDir);
@@ -611,11 +610,11 @@ export function setPinnedNotesPreference(slugs: string[], homeDir: string = os.h
  * `getNoteViewModePreference` above. `null` means no location set (the
  * Dashboard shows the plane mascot instead of a weather icon).
  */
-export function getWeatherLocationPreference(homeDir: string = os.homedir()): WeatherLocation | null {
+export function getWeatherLocationPreference(homeDir?: string): WeatherLocation | null {
   return readRegistry(homeDir).weatherLocation ?? null;
 }
 
-export function setWeatherLocationPreference(location: WeatherLocation | null, homeDir: string = os.homedir()): WeatherLocation | null {
+export function setWeatherLocationPreference(location: WeatherLocation | null, homeDir?: string): WeatherLocation | null {
   const registry = readRegistry(homeDir);
   registry.weatherLocation = location;
   writeRegistry(registry, homeDir);
@@ -625,13 +624,13 @@ export function setWeatherLocationPreference(location: WeatherLocation | null, h
 /** Weather widget's temperature unit — app-wide, same shape and reasoning
  * as `getNoteViewModePreference` above. `undefined` normalizes to
  * `'celsius'`, what the widget showed before this preference existed. */
-export function getTemperatureUnitPreference(homeDir: string = os.homedir()): 'celsius' | 'fahrenheit' {
+export function getTemperatureUnitPreference(homeDir?: string): 'celsius' | 'fahrenheit' {
   return readRegistry(homeDir).temperatureUnit ?? 'celsius';
 }
 
 export function setTemperatureUnitPreference(
   temperatureUnit: 'celsius' | 'fahrenheit',
-  homeDir: string = os.homedir(),
+  homeDir?: string,
 ): 'celsius' | 'fahrenheit' {
   const registry = readRegistry(homeDir);
   registry.temperatureUnit = temperatureUnit;
@@ -648,7 +647,7 @@ export type { WeatherLocation, WorkspaceEntry };
  * single Dashboard tab. `workspaceId` is returned so the client can tell when
  * the active workspace changed underneath it.
  */
-export function getTabsPreference(homeDir: string = os.homedir()): { workspaceId: string | null; tabs: TabsState | null } {
+export function getTabsPreference(homeDir?: string): { workspaceId: string | null; tabs: TabsState | null } {
   const registry = readRegistry(homeDir);
   const workspaceId = registry.activeWorkspaceId;
   return { workspaceId, tabs: (workspaceId && registry.tabsByWorkspace?.[workspaceId]) || null };
@@ -657,7 +656,7 @@ export function getTabsPreference(homeDir: string = os.homedir()): { workspaceId
 /** Saves `tabs` for `workspaceId` (the one the client loaded them for, not
  * necessarily still the active one — a late write after a switch must never
  * land on the new workspace). Ignored for a workspace no longer registered. */
-export function setTabsPreference(workspaceId: string, tabs: TabsState, homeDir: string = os.homedir()): TabsState {
+export function setTabsPreference(workspaceId: string, tabs: TabsState, homeDir?: string): TabsState {
   const registry = readRegistry(homeDir);
   if (!registry.workspaces.some((w) => w.id === workspaceId)) return tabs;
   registry.tabsByWorkspace = { ...registry.tabsByWorkspace, [workspaceId]: tabs };

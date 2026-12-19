@@ -331,6 +331,25 @@ an unpacked build to poke at (no bundling step), run
 `npm run build -w electron && npx electron-builder --dir` from
 [electron/](electron/) instead.
 
+### Build the local-mode download (no Electron)
+
+```bash
+npm run package:local
+```
+
+Builds the server and client, then writes `release/local/jota-<version>-<os>-<arch>/`
+plus an archive: a `bin/jota` launcher, a bundled Node runtime, the built
+server and client, and the server's production dependencies. Run
+`bin/jota install` once: jota then starts at login, keeps running after its
+window closes, and "Jota" appears in the app menu (Settings has the same
+"Run at login" toggle). `bin/jota` opens it, in a Chrome/Edge app window when
+one is installed; Chrome, Edge and Firefox can also install it as an app.
+`jota status`, `stop`, `logs -f`, `uninstall` and `mcp` (the MCP server) cover
+the rest. Port 4174 by default (`JOTA_PORT`), config in `~/.jota`
+(`JOTA_HOME`). The bundled Node is the one running the build; for another OS
+pass `--target <os>-<arch> --node <that OS's node binary>` to
+`scripts/build-local-dist.mjs`. Only the Linux build has been tried so far.
+
 ## Project structure
 
 ```

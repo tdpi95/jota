@@ -13,7 +13,8 @@
     "package": "npm run package:linux",
     "package:linux": "npm run build -w server && npm run build -w client && npm run package:linux -w electron",
     "package:linux:latest": "npm run package:linux && node scripts/link-latest-appimage.mjs",
-    "package:win": "npm run build -w server && npm run build -w client && npm run package:win -w electron"
+    "package:win": "npm run build -w server && npm run build -w client && npm run package:win -w electron",
+    "package:local": "npm run build -w server && npm run build -w client && node scripts/build-local-dist.mjs"
   },
   "devDependencies": {
     "concurrently": "^9.1.0",

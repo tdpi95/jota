@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Jota</title>
+    <style>
+      :root { color-scheme: light dark; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        font: 15px/1.5 system-ui, sans-serif;
+        background: #f6f5f3;
+        color: #2a2622;
+      }
+      @media (prefers-color-scheme: dark) {
+        body { background: #23211f; color: #eeebe7; }
+        code { background: #34312e; }
+      }
+      main { max-width: 420px; padding: 24px; text-align: center; }
+      img { width: 72px; height: 72px; }
+      h1 { font-size: 20px; margin: 12px 0 8px; }
+      code { background: #ebe8e4; padding: 2px 6px; border-radius: 5px; }
+      p { margin: 8px 0; }
+      .muted { opacity: 0.7; font-size: 13px; }
+      button {
+        margin-top: 12px;
+        padding: 8px 16px;
+        border-radius: 9px;
+        border: 1px solid currentColor;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="/icons/icon-192.png" alt="" />
+      <h1 id="title">jota isn't running</h1>
+      <p id="body">Start it from your app menu, or run <code>jota</code> in a terminal.</p>
+      <p class="muted" id="hint">This page reloads by itself once jota is up.</p>
+      <button type="button" id="retry" onclick="location.reload()">Retry</button>
+    </main>
+    <script>
+      if ((navigator.language || '').toLowerCase().startsWith('vi')) {
+        document.documentElement.lang = 'vi';
+        document.getElementById('title').textContent = 'jota chưa chạy';
+        document.getElementById('body').innerHTML = 'Mở jota từ menu ứng dụng, hoặc chạy <code>jota</code> trong terminal.';
+        document.getElementById('hint').textContent = 'Trang này sẽ tự tải lại khi jota đã chạy.';
+        document.getElementById('retry').textContent = 'Thử lại';
+      }
+      setInterval(function () {
+        fetch('/api/health', { cache: 'no-store' })
+          .then(function (r) { if (r.ok) location.reload(); })
+          .catch(function () {});
+      }, 3000);
+    </script>
+  </body>
+</html>

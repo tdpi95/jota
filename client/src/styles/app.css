@@ -4611,3 +4611,87 @@ a.wikilink:hover {
   background: var(--surface-hover);
   outline: none;
 }
+
+/* In-app folder browser (milestone 41, local mode) — inline under the
+   New-workspace folder field, in place of Electron's native picker. */
+.folder-browser {
+  margin-top: 10px;
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  padding: 10px;
+  background: var(--paper);
+}
+.folder-browser__bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.folder-browser__bar .icon-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.folder-browser__roots {
+  width: auto;
+  padding: 4px 6px;
+  font-size: 12px;
+}
+.folder-browser__path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: left;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+.folder-browser__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 220px;
+  overflow-y: auto;
+  border-top: 1px solid var(--hairline);
+  border-bottom: 1px solid var(--hairline);
+}
+.folder-browser__entry {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 6px;
+}
+.folder-browser__entry:hover,
+.folder-browser__entry:focus-visible {
+  background: var(--surface-hover);
+}
+.folder-browser__note {
+  padding: 8px;
+  font-size: 12.5px;
+  color: var(--ink-muted);
+}
+.folder-browser__new {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.folder-browser__new input {
+  flex: 1;
+  min-width: 0;
+}
+.folder-browser__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
