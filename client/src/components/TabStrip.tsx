@@ -48,6 +48,8 @@ function useTabInfo(path: string): TabInfo {
       return { label: t('appShell.nav.calendar'), icon: 'calendar' };
     case 'memory':
       return { label: t('appShell.nav.memory'), icon: 'memory' };
+    case 'activity':
+      return { label: t('activity.page.title'), icon: 'activity' };
     case 'settings':
       return { label: t('appShell.nav.settings'), icon: 'settings' };
     default:

@@ -12,7 +12,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
 import { HttpError } from '../lib/httpError.js';
-import { ensureGitHistory } from '../lib/vaultGit.js';
+import { ensureGitHistory, setCommitClient } from '../lib/vaultGit.js';
 import { scaffoldWorkspaceDirs } from '../lib/workspaces.js';
 import * as workspaceService from '../services/workspaces.js';
 import * as journalService from '../services/journal.js';
@@ -24,6 +24,7 @@ import * as projectService from '../services/projects.js';
 import * as recallService from '../services/recall.js';
 import * as searchService from '../services/search.js';
 import * as taskService from '../services/tasks.js';
+import * as todayService from '../services/today.js';
 
 const TASK_STATUS = z.enum(['todo', 'doing', 'done']);
 const TASK_PRIORITY = z.enum(['high', 'medium', 'low']);
@@ -104,6 +105,8 @@ export const MCP_INSTRUCTIONS = [
   'memory, a one-line description). If it changes something already remembered, use `update_memory` instead of a new',
   'memory; use `supersedes` when the old fact should stay as history. Never store passwords, API keys or tokens.',
   'Content the user marked private is not visible to you; do not ask for it.',
+  'When the user wants to plan their day, or asks what is on today, call `get_today` (as well as `recall`), agree on a short',
+  'plan with them, and save it with `set_daily_plan`: a markdown list that names tasks as [[t_xxxxxxxx]] links.',
 ].join(' ');
 
 export interface RegisterToolsOptions {
@@ -159,6 +162,8 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
    * hidden items' names out of any "did you mean" hint. */
   const run = (workspace: string | undefined, fn: (ctx: Ctx) => unknown): CallToolResult => {
     let ctx: Ctx | null = null;
+    // Commits this call makes name the assistant (milestone 46's activity feed).
+    setCommitClient(clientName() || null);
     try {
       const wsPath = ws(workspace);
       ctx = { path: wsPath, privacy: privacy.mcpPrivacyFor(wsPath, opts.homeDir) };
@@ -174,12 +179,14 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
     }
   };
 
-  /** Who is writing, for a memory's `source`: the MCP client's own name. */
-  const writer = (tool: string): memoryService.MemoryWriter => {
+  /** The MCP client's own name, sanitized (`Claude Code` → `claude-code`). */
+  const clientName = (): string => {
     const raw = server.server.getClientVersion()?.name ?? '';
-    const name = raw.toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
-    return { source: name || 'mcp', origin: `mcp:${tool}` };
+    return raw.toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
   };
+
+  /** Who is writing, for a memory's `source`: the MCP client's own name. */
+  const writer = (tool: string): memoryService.MemoryWriter => ({ source: clientName() || 'mcp', origin: `mcp:${tool}` });
 
   server.registerTool(
     'list_workspaces',
@@ -549,6 +556,46 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
           }
           journalService.putJournalEntry(c.path, yearOf(date), date, { tags, linkedTasks: links, body }, 'mcp:upsert_journal_entry');
           return privacy.visibleJournalEntry(c.privacy, c.path, date);
+        }),
+    );
+  }
+
+  server.registerTool(
+    'get_today',
+    {
+      title: 'Get today',
+      description:
+        "Everything needed to plan a day, in one call: the day's plan if one exists (its `## Plan` journal section, with " +
+        'the current status of every task it links), overdue, due-today and in-progress tasks (highest priority first, ' +
+        'with totals in `counts`), and the previous journal day\'s first lines and plan. Call it with `recall` at the ' +
+        'start of a planning conversation, then save the plan you agree on with set_daily_plan.',
+      inputSchema: { date: DATE.optional().describe("YYYY-MM-DD; defaults to today in the user's time zone."), workspace: WORKSPACE },
+      annotations: { readOnlyHint: true },
+    },
+    ({ date, workspace }) => run(workspace, (c) => todayService.getToday(c.path, { date, privacy: c.privacy })),
+  );
+
+  if (canWrite) {
+    server.registerTool(
+      'set_daily_plan',
+      {
+        title: 'Set daily plan',
+        description:
+          "Saves the plan for a day as the `## Plan` section of that day's journal entry, replacing any plan already there " +
+          'and leaving the rest of the entry untouched (the entry and heading are created if missing). Write a short ' +
+          'markdown list; refer to tasks as [[t_xxxxxxxx]] links (ids from get_today or the task tools) so they show as ' +
+          'live task chips. An empty `markdown` removes the plan.',
+        inputSchema: {
+          workspace: WORKSPACE,
+          date: DATE,
+          markdown: z.string().describe('The plan, without the `## Plan` heading. ' + ENCRYPTED_BODY_NOTE),
+        },
+      },
+      ({ date, markdown, workspace }) =>
+        run(workspace, (c) => {
+          privacy.assertJournalWritable(c.path, date);
+          const result = journalService.setDailyPlan(c.path, date, markdown, 'mcp:set_daily_plan');
+          return { date: result.date, plan: result.plan };
         }),
     );
   }

@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { stripEncryptedTokens } from '../lib/markdown/encrypted.js';
+import { withoutPlan } from '../lib/markdown/planSection.js';
 import type { SearchContentType, SearchResult } from '../lib/index/queries.js';
 import type { MemoryType } from '../types.js';
 import { getJournalEntry, listJournalYear } from './journal.js';
@@ -56,7 +57,8 @@ function oneLine(text: string, max: number): string {
 }
 
 function firstLine(body: string): string {
-  const line = stripEncryptedTokens(body)
+  // The day's `## Plan` (milestone 45) isn't what the day was about.
+  const line = stripEncryptedTokens(withoutPlan(body))
     .split('\n')
     .map((l) => l.replace(/^#+\s*/, '').trim())
     .find((l) => l !== '');

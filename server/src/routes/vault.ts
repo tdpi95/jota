@@ -6,6 +6,7 @@ import { Router } from 'express';
 
 import { reconcileWorkspace } from '../lib/index/reindex.js';
 import { getDiff, getHeadCommit, getHistory, revertCommit } from '../lib/vaultGit.js';
+import * as activityService from '../services/activity.js';
 import { getLocalChangeAt } from '../services/autoSync.js';
 import * as workspaceService from '../services/workspaces.js';
 
@@ -38,6 +39,27 @@ router.get('/history', (req, res, next) => {
       limit: typeof limit === 'string' && limit.trim() !== '' ? Number(limit) : undefined,
     });
     res.json({ history });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// The activity feed (milestone 46): the git log parsed into who changed what
+// — you, which assistant, jota's reminders, sync — with undo state. Logic in
+// services/activity.ts. `?since=<ISO time>&actor=you|assistant|jota|sync&client=<name>&limit=`.
+router.get('/activity', (req, res, next) => {
+  try {
+    const workspace = workspaceService.getActiveWorkspaceOrThrow();
+    const str = (v: unknown) => (typeof v === 'string' && v !== '' ? v : undefined);
+    const limit = str(req.query.limit);
+    res.json(
+      activityService.getActivity(workspace.path, {
+        since: str(req.query.since),
+        actor: str(req.query.actor) as activityService.ActivityActor | undefined,
+        client: str(req.query.client),
+        limit: limit !== undefined ? Number(limit) : undefined,
+      }),
+    );
   } catch (err) {
     next(err);
   }

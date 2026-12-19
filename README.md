@@ -140,7 +140,7 @@ nothing stops you from opening it in other tools too.
   on both sides since the last sync) rather than silently overwriting either
   side. WebDAV sync works even on a machine with no git installed at all —
   only local undo history and the git-remote option need it.
-- **MCP server** for agent access — 28 read/write tools over the same
+- **MCP server** for agent access — 30 read/write tools over the same
   service layer the app itself uses (projects, tasks, journal entries and
   links, notes, memory, and a cross-type `search_everything`), so any
   MCP-capable agent (Claude Code, Claude Desktop, etc.) can manage and
@@ -155,6 +155,12 @@ nothing stops you from opening it in other tools too.
   `private` (or hide whole projects in Settings) to keep it from every
   assistant; give an assistant read-only or "propose" access so its memory
   changes wait for your approval.
+- **Plan your day with an assistant**: ask it to plan your day and it reads
+  what's overdue, due and in progress with `get_today`, then saves the plan
+  as a `## Plan` section at the top of today's journal with
+  `set_daily_plan`. The Dashboard's "Today's plan" card shows it with live
+  task chips you can tick off. Prompts for a morning brief and an
+  end-of-day wrap-up are in [docs/assistant-routines.md](docs/assistant-routines.md).
 - **Alerts**: a daily nudge if you haven't journaled yet, task reminders,
   and sync-conflict alerts, sent to a Telegram or Zalo bot you pair in
   Settings (Telegram gets Snooze and Done buttons), or shown as a browser

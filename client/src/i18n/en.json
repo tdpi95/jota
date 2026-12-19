@@ -476,6 +476,22 @@
     }
   },
   "dashboard": {
+    "plan": {
+      "title": "Today's plan",
+      "edit": "Edit in journal",
+      "write": "Write a plan",
+      "overdue_one": "{{count}} overdue",
+      "overdue_other": "{{count}} overdue",
+      "dueToday_one": "{{count}} due today",
+      "dueToday_other": "{{count}} due today",
+      "doing_one": "{{count}} in progress",
+      "doing_other": "{{count}} in progress",
+      "nothingDue": "Nothing overdue or due today.",
+      "hint": "No plan yet. Ask your AI assistant to plan your day: it reads your tasks with get_today and saves the plan to today's journal.",
+      "showPrompt": "Show a prompt to use",
+      "hidePrompt": "Hide the prompt",
+      "prompt": "Plan my day in jota. Call recall and get_today first. Suggest at most 5 things to focus on today, overdue and due-today tasks first and high priority first, and ask me before changing anything. Then save the plan with set_daily_plan as a numbered list of [[task id]] links, each with a few words on why."
+    },
     "greeting": {
       "morning": ["Good morning.", "Morning! Ready for a fresh start?", "Rise and shine.", "Good morning. What's first today?"],
       "afternoon": ["Good afternoon.", "Hope your day is going well.", "Afternoon! Keep it rolling.", "Good afternoon. Halfway there."],
@@ -762,7 +778,83 @@
     "saveFailed": "Couldn't save the file.",
     "loadFailed": "Couldn't load the file's contents."
   },
+  "activity": {
+    "actor": {
+      "you": "You",
+      "assistant": "Assistant",
+      "jota": "jota",
+      "sync": "Sync"
+    },
+    "anAssistant": "An assistant",
+    "undid": "Undid",
+    "undone": "Undone",
+    "actions": {
+      "create_task": "Added task",
+      "update_task": "Updated task",
+      "delete_task": "Deleted task",
+      "create_project": "Created project",
+      "update_project": "Updated project",
+      "delete_project": "Deleted project",
+      "upsert_journal_entry": "Wrote in journal",
+      "append_journal_entry": "Added to journal",
+      "fix_journal_file": "Fixed journal file",
+      "link_task": "Linked a task in journal",
+      "unlink_task": "Unlinked a task in journal",
+      "refresh_linked_titles": "Refreshed task titles in journal",
+      "set_daily_plan": "Set the plan for",
+      "create_note": "Created note",
+      "update_note": "Updated note",
+      "delete_note": "Deleted note",
+      "rename_note": "Renamed note",
+      "fix_note_file": "Fixed note file",
+      "attach_file": "Attached a file",
+      "remember": "Remembered",
+      "update_memory": "Updated memory",
+      "forget": "Forgot",
+      "rename_memory": "Renamed memory",
+      "propose_memory": "Proposed a memory",
+      "propose_forget": "Proposed forgetting",
+      "approve_memory": "Approved memory",
+      "approve_forget": "Approved forgetting",
+      "reject_memory": "Rejected proposal",
+      "reminder_fired": "Sent a reminder for",
+      "initial": "Started the history",
+      "merge": "Merged changes from sync",
+      "commit": "Committed",
+      "webdav": "Resolved a sync conflict"
+    },
+    "card": {
+      "label": "Changes by assistants today",
+      "today": "Today: {{list}}.",
+      "clientChanges_one": "{{client}} made {{count}} change",
+      "clientChanges_other": "{{client}} made {{count}} changes",
+      "none": "No changes by assistants today.",
+      "pending_one": "{{count}} memory waiting for review",
+      "pending_other": "{{count}} memories waiting for review",
+      "show": "Show changes",
+      "hide": "Hide changes",
+      "all": "All activity"
+    },
+    "page": {
+      "title": "Activity",
+      "sub": "Every change to this workspace, by you, your assistants and jota. Undo any of them.",
+      "everyone": "Everyone",
+      "allAssistants": "All assistants",
+      "periodLabel": "Period",
+      "whoLabel": "Who",
+      "period": {
+        "today": "Today",
+        "week": "Last 7 days",
+        "month": "Last 30 days",
+        "all": "All time"
+      },
+      "empty": "No changes in this period.",
+      "noGit": "Activity needs git, which isn't installed on this machine."
+    }
+  },
   "links": {
+    "markDone": "Mark done",
+    "markNotDone": "Mark not done",
     "linkedFrom": "Linked from",
     "missing": "No note or task matches this link",
     "openInNewTab": "{{shortcut}} to open in a new tab",

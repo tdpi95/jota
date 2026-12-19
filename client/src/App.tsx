@@ -8,6 +8,7 @@ import JournalYearPage from './pages/JournalYearPage';
 import NewNotePage from './pages/NewNotePage';
 import NoteDetailPage from './pages/NoteDetailPage';
 import MemoryPage from './pages/MemoryPage';
+import ActivityPage from './pages/ActivityPage';
 import NotesListPage from './pages/NotesListPage';
 import ProjectDetailPage from './pages/ProjectDetailPage';
 import ProjectsListPage from './pages/ProjectsListPage';
@@ -44,6 +45,7 @@ export default function App() {
           <Route path="journal/:year/:date" element={<JournalDayPage />} />
           <Route path="calendar" element={<CalendarPage />} />
           <Route path="memory" element={<MemoryPage />} />
+          <Route path="activity" element={<ActivityPage />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="a/:alertId" element={<AlertLinkPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />

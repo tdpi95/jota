@@ -21,6 +21,7 @@ import indexRouter from './routes/index.js';
 import journalRouter from './routes/journal.js';
 import linksRouter from './routes/links.js';
 import memoryRouter from './routes/memory.js';
+import todayRouter from './routes/today.js';
 import notesRouter from './routes/notes.js';
 import preferencesRouter from './routes/preferences.js';
 import projectsRouter from './routes/projects.js';
@@ -75,6 +76,7 @@ export function createApp() {
   app.use('/api/journal', journalRouter);
   app.use('/api/notes', notesRouter);
   app.use('/api/memory', memoryRouter);
+  app.use('/api/today', todayRouter);
   app.use('/api/links', linksRouter);
   app.use('/api/calendar', calendarRouter);
   app.use('/api/reports', reportsRouter);

@@ -430,3 +430,48 @@ export interface TabsState {
   tabs: Tab[];
   activeId: string;
 }
+
+/** `GET /api/today` (milestone 45): the day briefing behind the Dashboard's
+ * plan card, the same data the MCP `get_today` tool returns. */
+export interface TodayTask {
+  id: string;
+  projectSlug: string;
+  projectName: string;
+  text: string;
+  status: TaskStatus;
+  due: string | null;
+  priority: TaskPriority | null;
+}
+
+export interface Today {
+  date: string;
+  plan: { markdown: string; tasks: TodayTask[]; missing: string[] } | null;
+  tasks: { overdue: TodayTask[]; dueToday: TodayTask[]; doing: TodayTask[] };
+  counts: { overdue: number; dueToday: number; doing: number; open: number };
+  previousDay: { date: string; firstLines: string[]; plan: string | null } | null;
+}
+
+/** `GET /api/vault/activity` (milestone 46): the git log as a feed. */
+export type ActivityActor = 'you' | 'assistant' | 'jota' | 'sync';
+
+export interface ActivityItem {
+  commit: string;
+  time: string;
+  actor: ActivityActor;
+  origin: string;
+  client: string | null;
+  tool: string | null;
+  action: string;
+  summary: string;
+  target: { kind: 'task' | 'project' | 'note' | 'journal' | 'memory' | 'attachment'; id: string; projectSlug?: string } | null;
+  files: string[];
+  reverts: string | null;
+  undoneBy: string | null;
+}
+
+export interface ActivityResult {
+  available: boolean;
+  items: ActivityItem[];
+  counts: { you: number; jota: number; sync: number; assistants: { client: string | null; count: number }[] };
+  pendingMemories: number;
+}

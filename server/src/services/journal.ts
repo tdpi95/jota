@@ -13,6 +13,7 @@ import { openIndexDb } from '../lib/index/db.js';
 import { ENCRYPTED_TOKEN_GUARD_MESSAGE, isMcpOrigin, missingEncryptedTokens } from '../lib/markdown/encrypted.js';
 import { FrontmatterParseError } from '../lib/markdown/frontmatter.js';
 import { parseJournalFile, serializeJournalFile, type ParsedJournalFile } from '../lib/markdown/journal.js';
+import { extractPlan, replacePlan } from '../lib/markdown/planSection.js';
 import { commitChange } from '../lib/vaultGit.js';
 import { queryJournalLinksForTask } from '../lib/index/queries.js';
 import { listProjects } from './projects.js';
@@ -189,6 +190,25 @@ export function appendToJournalBody(workspacePath: string, year: string, date: s
   const body = trimmed === '' ? `${block}\n` : `${trimmed}\n\n${block}\n`;
   writeJournalFile(workspacePath, date, { frontmatter: existing.frontmatter, body }, origin, `append_journal_entry ${date}`);
   return { date, frontmatter: existing.frontmatter, body };
+}
+
+/** The day's plan (milestone 45): replaces what's under `## Plan` in the
+ * body, creating the entry or the heading if missing and leaving the rest of
+ * the body untouched (lib/markdown/planSection.ts). Empty `markdown` removes
+ * the section. No write (and no commit) when nothing would change, so a
+ * cleared plan on a day with no file never creates one. An MCP write that
+ * would drop an encrypted token is refused, as for every journal write. */
+export function setDailyPlan(workspacePath: string, date: string, markdown: string, origin = 'api'): JournalEntry & { plan: string | null } {
+  validateDate(yearOf(date), date);
+  if (typeof markdown !== 'string') throw new JournalServiceError('markdown must be a string', 400);
+  const existing = getJournalEntry(workspacePath, yearOf(date), date);
+  const body = replacePlan(existing.body, markdown);
+  if (body === existing.body) return { ...existing, plan: extractPlan(body) };
+  if (isMcpOrigin(origin) && missingEncryptedTokens(existing.body, body).length > 0) {
+    throw new JournalServiceError(ENCRYPTED_TOKEN_GUARD_MESSAGE, 409);
+  }
+  writeJournalFile(workspacePath, date, { frontmatter: existing.frontmatter, body }, origin, `set_daily_plan ${date}`);
+  return { date, frontmatter: existing.frontmatter, body, plan: extractPlan(body) };
 }
 
 /** `POST /api/journal/:year/:date/links/:taskId` — idempotent add, and

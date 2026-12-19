@@ -105,6 +105,9 @@ export interface EncryptedPreviewState {
 export interface WikilinkPreviewState {
   resolved: Map<string, ResolvedLink>;
   labels: { missing: string; openInTab?: string };
+  /** Task chips get a checkbox button in front (`data-toggle-task`) instead
+   * of the status dot — the Dashboard's plan card (milestone 45). */
+  checkboxes?: { markDone: string; markNotDone: string };
 }
 
 type RenderEnv = { encrypted?: EncryptedPreviewState; wikilinks?: WikilinkPreviewState } & Record<string, unknown>;
@@ -154,11 +157,19 @@ md.renderer.rules.wikilink = (tokens, idx, _options, env) => {
   if (!resolved) return `<span class="wikilink is-pending">${text}</span>`;
   if (!resolved.ref) return `<span class="wikilink is-missing" title="${md.utils.escapeHtml(state?.labels.missing ?? '')}">${text}</span>`;
   const ref = resolved.ref;
-  const status = ref.kind === 'task' && ref.status ? `<span class="wikilink-status st-${ref.status}"></span>` : '';
+  const checkbox = ref.kind === 'task' && ref.status && state?.checkboxes ? state.checkboxes : null;
+  const status = ref.kind === 'task' && ref.status && !checkbox ? `<span class="wikilink-status st-${ref.status}"></span>` : '';
   const done = ref.status === 'done' ? ' is-done' : '';
   const hint = state?.labels.openInTab ? ` title="${md.utils.escapeHtml(state.labels.openInTab)}"` : '';
   const taskId = ref.kind === 'task' ? ` data-task-id="${md.utils.escapeHtml(ref.id)}"` : '';
-  return `<a class="wikilink wikilink-${ref.kind}${done}" href="${md.utils.escapeHtml(wikilinkHref(ref))}" data-wikilink="${ref.kind}"${taskId}${hint}>${status}${text}</a>`;
+  const link = `<a class="wikilink wikilink-${ref.kind}${done}" href="${md.utils.escapeHtml(wikilinkHref(ref))}" data-wikilink="${ref.kind}"${taskId}${hint}>${status}${text}</a>`;
+  if (!checkbox) return link;
+  const isDone = ref.status === 'done';
+  const checkLabel = md.utils.escapeHtml(isDone ? checkbox.markNotDone : checkbox.markDone);
+  return (
+    `<button type="button" class="wikilink-check st-${ref.status}" role="checkbox" aria-checked="${isDone}" ` +
+    `aria-label="${checkLabel}" title="${checkLabel}" data-toggle-task="${md.utils.escapeHtml(ref.id)}"></button>${link}`
+  );
 };
 
 export function renderMarkdownToHtml(source: string, encrypted?: EncryptedPreviewState, wikilinks?: WikilinkPreviewState): string {

@@ -16,7 +16,7 @@ import { extractWikilinks } from './wikilinks';
  * inside the app. `handleClick` returns whether it handled the click, so a
  * caller can fall through to its other click handling (attachments, ...).
  */
-export function useWikilinkPreview(text: string) {
+export function useWikilinkPreview(text: string, opts: { checkboxes?: boolean } = {}) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const targets = useMemo(() => extractWikilinks(text), [text]);
@@ -28,8 +28,12 @@ export function useWikilinkPreview(text: string) {
   });
 
   const preview = useMemo<WikilinkPreviewState>(
-    () => ({ resolved: new Map((data?.links ?? []).map((link) => [link.target, link])), labels: { missing: t('links.missing'), openInTab: t('links.openInNewTab', { shortcut: shortcutLabel('click') }) } }),
-    [data, t],
+    () => ({
+      resolved: new Map((data?.links ?? []).map((link) => [link.target, link])),
+      labels: { missing: t('links.missing'), openInTab: t('links.openInNewTab', { shortcut: shortcutLabel('click') }) },
+      ...(opts.checkboxes ? { checkboxes: { markDone: t('links.markDone'), markNotDone: t('links.markNotDone') } } : {}),
+    }),
+    [data, t, opts.checkboxes],
   );
 
   const handleClick = useCallback(

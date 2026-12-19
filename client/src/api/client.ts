@@ -7,6 +7,9 @@
 
 import type {
   TabsState,
+  Today,
+  ActivityActor,
+  ActivityResult,
   AutoSyncStatus,
   CalendarDay,
   ChecklistItem,
@@ -197,6 +200,12 @@ export function getOpenTasks(): Promise<{ tasks: IndexedTask[] }> {
   return request('/tasks/open');
 }
 
+/** The day briefing for the Dashboard's plan card (milestone 45). `date` is
+ * the browser's own today, so the card and the task buckets agree. */
+export function getToday(date: string): Promise<Today> {
+  return request(`/today?date=${encodeURIComponent(date)}`);
+}
+
 // --- Calendar ---
 
 /** Sparse per-day marks for one month (`month` zero-padded "01"-"12") —
@@ -381,6 +390,17 @@ export function getVaultHistory(opts: { path?: string; limit?: number } = {}): P
   if (opts.limit) params.set('limit', String(opts.limit));
   const qs = params.toString();
   return request(`/vault/history${qs ? `?${qs}` : ''}`);
+}
+
+/** The activity feed (milestone 46). `since` is an ISO time. */
+export function getActivity(opts: { since?: string; actor?: ActivityActor; client?: string; limit?: number } = {}): Promise<ActivityResult> {
+  const params = new URLSearchParams();
+  if (opts.since) params.set('since', opts.since);
+  if (opts.actor) params.set('actor', opts.actor);
+  if (opts.client) params.set('client', opts.client);
+  if (opts.limit !== undefined) params.set('limit', String(opts.limit));
+  const query = params.toString();
+  return request(`/vault/activity${query ? `?${query}` : ''}`);
 }
 
 export function getVaultDiff(commit: string): Promise<{ diff: string }> {

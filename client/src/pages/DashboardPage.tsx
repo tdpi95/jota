@@ -11,6 +11,8 @@ import SearchModal from "../components/SearchModal";
 import TaskRow from "../components/TaskRow";
 import AnimatedWeatherWidget from "../components/AnimatedWeatherWidget";
 import DashboardGreeting from "../components/DashboardGreeting";
+import DailyPlanCard from "../components/DailyPlanCard";
+import ActivityCard from "../components/ActivityCard";
 import {
   daysBetween,
   formatDateLong,
@@ -136,6 +138,10 @@ export default function DashboardPage() {
     queryClient.invalidateQueries({ queryKey: ["tasks", "open"] });
     queryClient.invalidateQueries({ queryKey: ["projects"] });
     queryClient.invalidateQueries({ queryKey: ["calendar"] });
+    // The plan card's chips show the same tasks' status (milestone 45).
+    queryClient.invalidateQueries({ queryKey: ["today"] });
+    queryClient.invalidateQueries({ queryKey: ["wikilinks"] });
+    queryClient.invalidateQueries({ queryKey: ["activity"] });
   }
 
   const updateTaskMutation = useMutation({
@@ -375,6 +381,10 @@ export default function DashboardPage() {
       </div>
 
       <DashboardGreeting />
+
+      <DailyPlanCard date={today} />
+
+      <ActivityCard date={today} />
 
       {searching && <SearchModal onClose={() => setSearching(false)} />}
 

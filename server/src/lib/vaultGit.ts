@@ -45,6 +45,20 @@ export interface CommitChangeOptions {
   paths?: string[];
 }
 
+/** The git trailer naming which MCP client (assistant) made an `mcp:<tool>`
+ * commit (milestone 46): `Jota-Client: claude-code`, in the body, so the
+ * one-line subject keeps its `[origin] action target` form. */
+export const CLIENT_TRAILER = 'Jota-Client';
+
+let commitClient: string | null = null;
+
+/** Set by the MCP server before each tool call: the connected client's
+ * sanitized name, added as the `Jota-Client` trailer to `mcp:` commits.
+ * Tool calls run synchronously, so the value can't leak between calls. */
+export function setCommitClient(name: string | null): void {
+  commitClient = name && name.trim() !== '' ? name.trim() : null;
+}
+
 /**
  * Stages and commits the given paths with a self-documenting message. Logs
  * and returns without throwing if git isn't installed, the repo has no
@@ -64,7 +78,8 @@ export function commitChange(workspacePath: string, opts: CommitChangeOptions): 
     });
     if (staged.trim() === '') return; // nothing changed, e.g. a re-commit of identical content
 
-    execFileSync('git', ['commit', '-m', `[${opts.origin}] ${opts.message}`], {
+    const trailer = opts.origin.startsWith('mcp:') && commitClient ? ['-m', `${CLIENT_TRAILER}: ${commitClient}`] : [];
+    execFileSync('git', ['commit', '-m', `[${opts.origin}] ${opts.message}`, ...trailer], {
       cwd: workspacePath,
       stdio: 'ignore',
     });
@@ -111,6 +126,46 @@ export function getHistory(workspacePath: string, opts: { path?: string; limit?:
     .map((line) => {
       const [hash, date, message] = line.split(RECORD_SEPARATOR);
       return { hash, date, message };
+    });
+}
+
+/** One commit for the activity feed (milestone 46): subject, body (for the
+ * client trailer and "This reverts commit …") and the files it touched. */
+export interface RawActivityCommit {
+  hash: string;
+  date: string;
+  subject: string;
+  body: string;
+  files: string[];
+}
+
+/** Commits newest first, with body and changed files: `since` (an ISO time
+ * or date git understands) bounds by date, `limit` by count. `[]` when git
+ * isn't there or the repo has no commits. */
+export function getActivityLog(workspacePath: string, opts: { since?: string; limit?: number } = {}): RawActivityCommit[] {
+  const args = ['log', '--name-only', '--no-renames', `--format=%x1e%H%x1f%cI%x1f%s%x1f%b%x1f`, '-n', String(opts.limit ?? 200)];
+  if (opts.since) args.push(`--since=${opts.since}`);
+  let output: string;
+  try {
+    output = execFileSync('git', args, { cwd: workspacePath, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024 });
+  } catch {
+    return [];
+  }
+  return output
+    .split('\x1e')
+    .filter((record) => record.trim() !== '')
+    .map((record) => {
+      const [hash, date, subject, body, names = ''] = record.split('\x1f');
+      return {
+        hash,
+        date,
+        subject,
+        body: body.trim(),
+        files: names
+          .split('\n')
+          .map((f) => f.trim())
+          .filter((f) => f !== ''),
+      };
     });
 }
 

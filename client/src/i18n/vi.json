@@ -476,6 +476,22 @@
     }
   },
   "dashboard": {
+    "plan": {
+      "title": "Kế hoạch hôm nay",
+      "edit": "Sửa trong nhật ký",
+      "write": "Viết kế hoạch",
+      "overdue_one": "{{count}} quá hạn",
+      "overdue_other": "{{count}} quá hạn",
+      "dueToday_one": "{{count}} đến hạn hôm nay",
+      "dueToday_other": "{{count}} đến hạn hôm nay",
+      "doing_one": "{{count}} đang làm",
+      "doing_other": "{{count}} đang làm",
+      "nothingDue": "Không có việc nào quá hạn hay đến hạn hôm nay.",
+      "hint": "Chưa có kế hoạch. Hãy nhờ trợ lý AI lên kế hoạch cho ngày của bạn: trợ lý đọc công việc bằng get_today và lưu kế hoạch vào nhật ký hôm nay.",
+      "showPrompt": "Xem câu lệnh mẫu",
+      "hidePrompt": "Ẩn câu lệnh",
+      "prompt": "Lên kế hoạch cho ngày hôm nay của tôi trong jota. Trước tiên gọi recall và get_today. Đề xuất tối đa 5 việc cần tập trung hôm nay, ưu tiên việc quá hạn và đến hạn hôm nay, việc ưu tiên cao trước, và hỏi tôi trước khi thay đổi bất cứ điều gì. Sau đó lưu kế hoạch bằng set_daily_plan dưới dạng danh sách đánh số các liên kết [[mã công việc]], mỗi việc kèm vài chữ giải thích lý do."
+    },
     "greeting": {
       "morning": ["Chào buổi sáng.", "Buổi sáng tốt lành! Sẵn sàng cho một ngày mới chưa?", "Chào ngày mới.", "Chào buổi sáng. Hôm nay bắt đầu từ việc gì?"],
       "afternoon": ["Chào buổi chiều.", "Chúc bạn một buổi chiều suôn sẻ.", "Buổi chiều rồi! Cố lên nhé.", "Chào buổi chiều. Đã đi được nửa ngày rồi."],
@@ -762,7 +778,83 @@
     "saveFailed": "Không lưu được tệp.",
     "loadFailed": "Không tải được nội dung tệp."
   },
+  "activity": {
+    "actor": {
+      "you": "Bạn",
+      "assistant": "Trợ lý",
+      "jota": "jota",
+      "sync": "Đồng bộ"
+    },
+    "anAssistant": "Một trợ lý",
+    "undid": "Đã hoàn tác",
+    "undone": "Đã hoàn tác",
+    "actions": {
+      "create_task": "Đã thêm việc",
+      "update_task": "Đã cập nhật việc",
+      "delete_task": "Đã xoá việc",
+      "create_project": "Đã tạo dự án",
+      "update_project": "Đã cập nhật dự án",
+      "delete_project": "Đã xoá dự án",
+      "upsert_journal_entry": "Đã viết nhật ký",
+      "append_journal_entry": "Đã thêm vào nhật ký",
+      "fix_journal_file": "Đã sửa tệp nhật ký",
+      "link_task": "Đã liên kết việc trong nhật ký",
+      "unlink_task": "Đã bỏ liên kết việc trong nhật ký",
+      "refresh_linked_titles": "Đã làm mới tên việc trong nhật ký",
+      "set_daily_plan": "Đã lập kế hoạch cho",
+      "create_note": "Đã tạo ghi chú",
+      "update_note": "Đã cập nhật ghi chú",
+      "delete_note": "Đã xoá ghi chú",
+      "rename_note": "Đã đổi tên ghi chú",
+      "fix_note_file": "Đã sửa tệp ghi chú",
+      "attach_file": "Đã đính kèm tệp",
+      "remember": "Đã ghi nhớ",
+      "update_memory": "Đã cập nhật ghi nhớ",
+      "forget": "Đã quên",
+      "rename_memory": "Đã đổi tên ghi nhớ",
+      "propose_memory": "Đã đề xuất ghi nhớ",
+      "propose_forget": "Đã đề xuất quên",
+      "approve_memory": "Đã duyệt ghi nhớ",
+      "approve_forget": "Đã duyệt việc quên",
+      "reject_memory": "Đã từ chối đề xuất",
+      "reminder_fired": "Đã gửi nhắc nhở cho",
+      "initial": "Đã bắt đầu lịch sử",
+      "merge": "Đã gộp thay đổi từ đồng bộ",
+      "commit": "Đã lưu",
+      "webdav": "Đã xử lý xung đột đồng bộ"
+    },
+    "card": {
+      "label": "Thay đổi của trợ lý hôm nay",
+      "today": "Hôm nay: {{list}}.",
+      "clientChanges_one": "{{client}} đã thay đổi {{count}} mục",
+      "clientChanges_other": "{{client}} đã thay đổi {{count}} mục",
+      "none": "Hôm nay trợ lý chưa thay đổi gì.",
+      "pending_one": "{{count}} ghi nhớ chờ duyệt",
+      "pending_other": "{{count}} ghi nhớ chờ duyệt",
+      "show": "Xem thay đổi",
+      "hide": "Ẩn thay đổi",
+      "all": "Mọi hoạt động"
+    },
+    "page": {
+      "title": "Hoạt động",
+      "sub": "Mọi thay đổi trong không gian làm việc này, của bạn, các trợ lý và jota. Có thể hoàn tác bất kỳ thay đổi nào.",
+      "everyone": "Mọi người",
+      "allAssistants": "Mọi trợ lý",
+      "periodLabel": "Khoảng thời gian",
+      "whoLabel": "Ai",
+      "period": {
+        "today": "Hôm nay",
+        "week": "7 ngày qua",
+        "month": "30 ngày qua",
+        "all": "Mọi lúc"
+      },
+      "empty": "Không có thay đổi nào trong khoảng này.",
+      "noGit": "Mục Hoạt động cần git, nhưng máy này chưa cài git."
+    }
+  },
   "links": {
+    "markDone": "Đánh dấu xong",
+    "markNotDone": "Đánh dấu chưa xong",
     "linkedFrom": "Được liên kết từ",
     "missing": "Không có ghi chú hoặc công việc nào khớp với liên kết này",
     "openInNewTab": "{{shortcut}} để mở trong tab mới",
