@@ -3,7 +3,6 @@
 // server in-process (see electron/src/main.ts) instead of talking to it as
 // an opaque subprocess.
 
-import cors from 'cors';
 import express, { type ErrorRequestHandler } from 'express';
 import type { Server } from 'node:http';
 import path from 'node:path';
@@ -11,6 +10,7 @@ import { pathToFileURL } from 'node:url';
 
 import { HttpError } from './lib/httpError.js';
 import { reconcileWorkspace } from './lib/index/reindex.js';
+import { localRequestGuard } from './lib/localRequestGuard.js';
 import attachmentsRouter from './routes/attachments.js';
 import autoSyncRouter from './routes/autoSync.js';
 import calendarRouter from './routes/calendar.js';
@@ -41,7 +41,10 @@ const handleServiceError: ErrorRequestHandler = (err, _req, res, _next) => {
 
 export function createApp() {
   const app = express();
-  app.use(cors());
+  // No CORS headers at all (milestone 40): the client is same-origin when
+  // packaged and goes through Vite's proxy in dev, so only other sites would
+  // ever use them. The guard rejects DNS-rebound and cross-site requests.
+  app.use(localRequestGuard);
   app.use(express.json());
 
   app.get('/api/health', (_req, res) => res.json({ ok: true }));

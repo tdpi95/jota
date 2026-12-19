@@ -1,16 +1,42 @@
 // Attachment upload/serve routes (milestone 27, PLAN.md "File attachments").
 // Thin: all storage logic lives in services/attachments.ts.
 
-import { Router } from 'express';
+import { type RequestHandler, Router } from 'express';
 import multer from 'multer';
 
 import * as attachmentService from '../services/attachments.js';
 import * as workspaceService from '../services/workspaces.js';
 
 const router = Router();
-const upload = multer({ storage: multer.memoryStorage() });
 
-router.post('/:folder', upload.single('file'), (req, res, next) => {
+// Uploads are buffered in memory, so cap them (milestone 40). JOTA_MAX_UPLOAD_MB
+// overrides the default; a non-positive or unparsable value falls back to it.
+const DEFAULT_MAX_UPLOAD_MB = 50;
+export function maxUploadBytes(env: NodeJS.ProcessEnv = process.env): number {
+  const mb = Number(env.JOTA_MAX_UPLOAD_MB);
+  return (Number.isFinite(mb) && mb > 0 ? mb : DEFAULT_MAX_UPLOAD_MB) * 1024 * 1024;
+}
+
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: maxUploadBytes(), files: 1 } });
+
+// multer's own errors (too large, unexpected field) become a 4xx with a
+// readable message instead of falling through to the generic 500 handler.
+const uploadSingleFile: RequestHandler = (req, res, next) => {
+  upload.single('file')(req, res, (err: unknown) => {
+    if (err instanceof multer.MulterError) {
+      const status = err.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+      const message =
+        err.code === 'LIMIT_FILE_SIZE'
+          ? `file is larger than the ${Math.round(maxUploadBytes() / (1024 * 1024))} MB upload limit`
+          : err.message;
+      next(new attachmentService.AttachmentServiceError(message, status));
+      return;
+    }
+    next(err);
+  });
+};
+
+router.post('/:folder', uploadSingleFile, (req, res, next) => {
   try {
     const { folder } = req.params;
     if (!attachmentService.isAttachmentFolder(folder)) {
