@@ -15,7 +15,7 @@ import TabStrip from './TabStrip';
 import VaultChangePoller from './VaultChangePoller';
 import WorkspaceSwitcher from './WorkspaceSwitcher';
 
-/** Cmd/Ctrl+1..5, Cmd/Ctrl+, — see `KeyboardShortcuts` for the actual key
+/** Cmd/Ctrl+1..6, Cmd/Ctrl+, — see `KeyboardShortcuts` for the actual key
  * handling; shown here purely as each nav item's hover tooltip so the
  * shortcuts are discoverable. Keyed by the same `icon` name `NavItem`
  * already takes, not by route, so it can't drift out of sync with
@@ -26,6 +26,7 @@ const NAV_SHORTCUT_HINTS: Record<string, string> = {
   journal: shortcutLabel('3'),
   notes: shortcutLabel('4'),
   calendar: shortcutLabel('5'),
+  memory: shortcutLabel('6'),
   settings: shortcutLabel(','),
 };
 
@@ -75,6 +76,7 @@ export default function AppShell() {
             <NavItem to="/journal" label={t('appShell.nav.journal')} icon="journal" />
             <NavItem to="/notes" label={t('appShell.nav.notes')} icon="notes" />
             <NavItem to="/calendar" label={t('appShell.nav.calendar')} icon="calendar" />
+            <NavItem to="/memory" label={t('appShell.nav.memory')} icon="memory" />
             <NavItem to="/settings" label={t('appShell.nav.settings')} icon="settings" />
           </nav>
           <CalendarSidebar />

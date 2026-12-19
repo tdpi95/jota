@@ -7,7 +7,7 @@ import { useUnsavedChangesGuard } from '../lib/unsavedChanges';
 import QuickAddTaskModal from './QuickAddTaskModal';
 import SearchModal from './SearchModal';
 
-/** Cmd/Ctrl+1..5 and Cmd/Ctrl+, — one per sidebar nav item, same
+/** Cmd/Ctrl+1..6 and Cmd/Ctrl+, — one per sidebar nav item, same
  * top-to-bottom order, "," for Settings matching the VS Code/Slack/macOS
  * convention for a preferences shortcut. `/journal` (not a specific date)
  * so it goes through the same "-> today" redirect as clicking the sidebar's
@@ -18,6 +18,7 @@ const NAV_SHORTCUTS: Record<string, string> = {
   '3': '/journal',
   '4': '/notes',
   '5': '/calendar',
+  '6': '/memory',
   ',': '/settings',
 };
 
@@ -26,7 +27,7 @@ const NAV_SHORTCUTS: Record<string, string> = {
  * routed `Outlet`, so it stays mounted (and listening) across every page
  * rather than needing to be repeated per-page. Handles:
  *
- * - Cmd/Ctrl+1..5, Cmd/Ctrl+, — jump straight to a sidebar destination
+ * - Cmd/Ctrl+1..6, Cmd/Ctrl+, — jump straight to a sidebar destination
  *   (`NAV_SHORTCUTS` above).
  * - Cmd/Ctrl+K — open the "search everything" popup (`SearchModal`) from
  *   any page.

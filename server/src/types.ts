@@ -87,3 +87,34 @@ export interface NoteFrontmatter {
   updated: string;
   tags: string[];
 }
+
+/** Memory (milestone 44, PLAN.md "Memory"): one durable fact an assistant
+ * (or the user) wants every assistant to know, at `memory/<slug>.md`. */
+export const MEMORY_TYPES = ['profile', 'preference', 'fact', 'decision', 'reference'] as const;
+export type MemoryType = (typeof MEMORY_TYPES)[number];
+export type MemoryStatus = 'active' | 'pending';
+
+export interface MemoryFrontmatter {
+  type: MemoryType;
+  /** One line; what the recall briefing lists. Required. */
+  description: string;
+  /** ISO8601 UTC, set once at creation. */
+  created: string;
+  /** ISO8601 UTC, rewritten on every write. */
+  updated: string;
+  /** Who wrote it: `user` (the app), or the MCP client's name (`mcp` when
+   * the client gave none). Set by the server, never taken from tool input. */
+  source: string;
+  tags: string[];
+  /** Slug of an older memory this one replaces; that one drops out of recall
+   * once this one is active, but keeps its file. */
+  supersedes: string | null;
+  /** YYYY-MM-DD (local); after it, recall stops returning this memory. */
+  validUntil: string | null;
+  /** `pending`: a proposal from a `propose`-scope assistant, waiting in the
+   * Memory inbox; never returned by recall until approved. */
+  status: MemoryStatus;
+  /** Only on a pending deletion marker: `forget` (approving deletes the
+   * memory named by `supersedes` and this marker). */
+  proposal?: 'forget';
+}

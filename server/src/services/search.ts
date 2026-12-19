@@ -34,6 +34,9 @@ function bodyOf(workspacePath: string, result: SearchResult): string | null {
         return getJournalEntry(workspacePath, result.date.slice(0, 4), result.date).body;
       case 'project':
         return result.project.description;
+      case 'memory':
+        // The index copy (encrypted spans stripped); memories are short.
+        return result.memory.body;
       default:
         return null;
     }

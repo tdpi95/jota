@@ -12,6 +12,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { extractWikilinks } from '../markdown/wikilinks.js';
 import { stripEncryptedTokens } from '../markdown/encrypted.js';
 import { parseJournalFile } from '../markdown/journal.js';
+import { parseMemoryFile } from '../markdown/memory.js';
 import { parseNoteFile } from '../markdown/note.js';
 import { parseProjectFile, tasksOfProject } from '../markdown/project.js';
 import { deleteIndexDb, openIndexDb } from './db.js';
@@ -26,6 +27,9 @@ export interface ReconcileStats {
   notesScanned: number;
   notesReparsed: number;
   notesRemoved: number;
+  memoriesScanned: number;
+  memoriesReparsed: number;
+  memoriesRemoved: number;
 }
 
 export interface IndexStatus {
@@ -465,6 +469,79 @@ function reconcileNotes(workspacePath: string, db: DatabaseSync): { scanned: num
   return { scanned: files.length, reparsed, removed };
 }
 
+function reconcileMemories(workspacePath: string, db: DatabaseSync): { scanned: number; reparsed: number; removed: number } {
+  // Same shape as reconcileNotes (milestone 44). Memory bodies' wikilinks
+  // aren't indexed: memories aren't a backlink source.
+  const memoryDir = path.join(workspacePath, 'memory');
+  const files = listFiles(memoryDir);
+  const seenSlugs = new Set<string>();
+  let reparsed = 0;
+
+  const getMtime = db.prepare('SELECT source_mtime FROM memories WHERE slug = ?');
+  const upsert = db.prepare(`
+    INSERT INTO memories (slug, type, description, created, updated, source, tags, supersedes, valid_until, status, proposal, body, source_mtime, source_hash)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(slug) DO UPDATE SET
+      type = excluded.type, description = excluded.description, created = excluded.created, updated = excluded.updated,
+      source = excluded.source, tags = excluded.tags, supersedes = excluded.supersedes, valid_until = excluded.valid_until,
+      status = excluded.status, proposal = excluded.proposal, body = excluded.body,
+      source_mtime = excluded.source_mtime, source_hash = excluded.source_hash
+  `);
+  const deleteFts = db.prepare('DELETE FROM memories_fts WHERE slug = ?');
+  const insertFts = db.prepare('INSERT INTO memories_fts (slug, description, tags, body) VALUES (?, ?, ?, ?)');
+
+  for (const file of files) {
+    const slug = file.slice(0, -'.md'.length);
+    const fullPath = path.join(memoryDir, file);
+    const stat = tryStat(fullPath);
+    if (!stat) continue;
+    seenSlugs.add(slug);
+
+    const existing = getMtime.get(slug) as { source_mtime: number } | undefined;
+    if (existing && existing.source_mtime === stat.mtimeMs) continue;
+
+    const wrote = inFileSavepoint(db, fullPath, () => {
+      const content = fs.readFileSync(fullPath, 'utf8');
+      const parsed = tryParse(fullPath, content, parseMemoryFile);
+      if (!parsed) return false;
+      const fm = parsed.frontmatter;
+      const indexedBody = stripEncryptedTokens(parsed.body);
+      upsert.run(
+        slug,
+        fm.type,
+        fm.description,
+        fm.created,
+        fm.updated,
+        fm.source,
+        JSON.stringify(fm.tags),
+        fm.supersedes,
+        fm.validUntil,
+        fm.status,
+        fm.proposal ?? null,
+        indexedBody,
+        stat.mtimeMs,
+        hashContent(content),
+      );
+      deleteFts.run(slug);
+      insertFts.run(slug, fm.description, fm.tags.join(' '), indexedBody);
+      return true;
+    });
+    if (wrote) reparsed++;
+  }
+
+  const indexedSlugs = (db.prepare('SELECT slug FROM memories').all() as { slug: string }[]).map((r) => r.slug);
+  const deleteRow = db.prepare('DELETE FROM memories WHERE slug = ?');
+  let removed = 0;
+  for (const slug of indexedSlugs) {
+    if (seenSlugs.has(slug)) continue;
+    deleteFts.run(slug);
+    deleteRow.run(slug);
+    removed++;
+  }
+
+  return { scanned: files.length, reparsed, removed };
+}
+
 /** Runs one reconciliation pass over the workspace: reparses only new/changed
  * project, journal, and note files, and drops index rows for files that no
  * longer exist. Safe to call repeatedly — a no-op reopen with nothing
@@ -475,6 +552,7 @@ export function reconcileWorkspace(workspacePath: string): ReconcileStats {
     const projects = reconcileProjects(workspacePath, db);
     const journal = reconcileJournal(workspacePath, db);
     const notes = reconcileNotes(workspacePath, db);
+    const memories = reconcileMemories(workspacePath, db);
     db.prepare(
       `INSERT INTO index_meta (key, value) VALUES ('lastReconciledAt', ?)
        ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
@@ -489,6 +567,9 @@ export function reconcileWorkspace(workspacePath: string): ReconcileStats {
       notesScanned: notes.scanned,
       notesReparsed: notes.reparsed,
       notesRemoved: notes.removed,
+      memoriesScanned: memories.scanned,
+      memoriesReparsed: memories.reparsed,
+      memoriesRemoved: memories.removed,
     };
   } finally {
     db.close();

@@ -291,11 +291,17 @@ export interface TaskSummary {
  * `get_project` is (404 with a "did you mean" hint via services/projects.ts)
  * rather than silently returning an empty summary for a typo'd slug.
  */
-export function getTaskSummary(workspacePath: string, input: TaskSummaryInput = {}): TaskSummary {
+export function getTaskSummary(
+  workspacePath: string,
+  input: TaskSummaryInput = {},
+  /** Leaves tasks out before counting — MCP privacy (milestone 44). */
+  include: (task: IndexedTask) => boolean = () => true,
+): TaskSummary {
   if (input.projectSlug) getProject(workspacePath, input.projectSlug); // throws 404 if unknown
 
   const today = new Date().toISOString().slice(0, 10);
   const tasks = queryAllTasksForReport(workspacePath).filter((t) => {
+    if (!include(t)) return false;
     if (input.projectSlug && t.projectSlug !== input.projectSlug) return false;
     if (input.status && t.status !== input.status) return false;
     const date = relevantDateOf(t);

@@ -211,13 +211,27 @@
     },
     "agentAccess": {
       "sectionTitle": "Agent access (MCP)",
-      "intro": "Any MCP-capable AI agent (Claude Desktop, Claude Code, Codex, etc.) can read and edit this workspace's tasks and journal through jota's built-in MCP server. Add it to your agent's config, pointed at the entrypoint below.",
+      "intro": "Any MCP-capable AI agent (Claude Desktop, Claude Code, Codex, etc.) can read and edit this workspace's tasks, journal, notes and memory through jota's built-in MCP server. Add it to your agent's config, pointed at the entrypoint below.",
       "activeWorkspaceNote": "These snippets target whichever workspace jota currently has open — right now that's {{path}}.",
       "noActiveWorkspaceNote": "No workspace is open in jota right now — open one above, or the agent won't have a workspace to target unless you add JOTA_WORKSPACE yourself (see below).",
       "pinWorkspaceNote": "Want an agent to always target this workspace, even after you switch to another one in jota (or to run it without opening jota's window at all)? Add \"JOTA_WORKSPACE\": \"{{path}}\" to the command's env.",
       "claudeDesktopLabel": "Claude Desktop — claude_desktop_config.json",
       "codexLabel": "Codex CLI — ~/.codex/config.toml",
       "claudeCodeLabel": "Using Claude Code instead?",
+      "scope": {
+        "label": "What the agent may do",
+        "write": "Everything",
+        "writeHint": "read and write tasks, journal, notes and memory",
+        "propose": "Propose memories",
+        "proposeHint": "read everything; new memories, edits and deletions wait for your approval on the Memory page",
+        "read": "Read only",
+        "readHint": "no changes at all"
+      },
+      "privacy": {
+        "title": "Hidden from agents",
+        "intro": "Agents never see these projects or their tasks. To hide a single task, note, journal day or memory, tag it private.",
+        "noProjects": "No projects yet."
+      },
       "copy": "Copy",
       "copied": "Copied!"
     },
@@ -290,6 +304,7 @@
       "notes": "Notes",
       "journal": "Journal",
       "calendar": "Calendar",
+      "memory": "Memory",
       "settings": "Settings"
     }
   },
@@ -482,6 +497,7 @@
     "searchHint": "Type, or pick a tag above, to search every task, note, journal entry, and project.",
     "searchResultType": {
       "note": "Note",
+      "memory": "Memory",
       "journal": "Journal",
       "project": "Project"
     },
@@ -605,6 +621,66 @@
     "loading": "Loading notes…",
     "empty": "No notes yet — create one to get started.",
     "noMatches": "No notes match."
+  },
+  "memory": {
+    "title": "Memory",
+    "count_one": "{{count}} memory assistants recall",
+    "count_other": "{{count}} memories assistants recall",
+    "intro": "What your AI assistants remember about you, shared by every assistant connected over MCP. Each is a small file in this workspace's memory folder — edit or delete anything that's wrong.",
+    "add": "+ Add memory",
+    "loading": "Loading memory…",
+    "searchPlaceholder": "Search memory…",
+    "empty": "Nothing remembered yet. Assistants add memories when you tell them something worth keeping, or add one yourself.",
+    "noMatches": "No memories match.",
+    "sourceYou": "you",
+    "showHistory_one": "Show {{count}} replaced or expired",
+    "showHistory_other": "Show {{count}} replaced or expired",
+    "edit": "Edit",
+    "delete": "Delete",
+    "confirmDelete": "Delete the memory “{{description}}”? It stays in the workspace's history.",
+    "validUntil": "until {{date}}",
+    "expired": "expired {{date}}",
+    "replacedBy": "replaced by “{{description}}”",
+    "type": {
+      "profile": "Profile",
+      "preference": "Preferences",
+      "decision": "Decisions",
+      "fact": "Facts",
+      "reference": "References"
+    },
+    "typeHint": {
+      "profile": "who you are",
+      "preference": "how you like things done",
+      "decision": "choices you made",
+      "fact": "things true about your world",
+      "reference": "where things live"
+    },
+    "inbox": {
+      "title_one": "Waiting for your approval ({{count}})",
+      "title_other": "Waiting for your approval ({{count}})",
+      "intro": "An assistant with “propose” access suggested these. Assistants don't recall them until you approve.",
+      "new": "New memory",
+      "replaces": "Replaces “{{description}}”",
+      "forget": "Forget “{{description}}”",
+      "approve": "Approve",
+      "edit": "Edit",
+      "reject": "Reject"
+    },
+    "form": {
+      "type": "Type",
+      "description": "Description",
+      "descriptionPlaceholder": "One line, e.g. Prefers short answers with one recommendation",
+      "body": "Details (optional)",
+      "bodyPlaceholder": "Longer context, markdown",
+      "tags": "Tags",
+      "privateHint": "Tag it private to keep it from every assistant.",
+      "validUntil": "Valid until (optional)",
+      "related": "These memories look like the same fact. Edit one of them instead, or save this anyway:",
+      "saveAnyway": "Save anyway",
+      "save": "Save",
+      "saveApprove": "Save and approve",
+      "cancel": "Cancel"
+    }
   },
   "noteDetail": {
     "allNotes": "← All notes",

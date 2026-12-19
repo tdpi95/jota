@@ -17,8 +17,11 @@ import { scaffoldWorkspaceDirs } from '../lib/workspaces.js';
 import * as workspaceService from '../services/workspaces.js';
 import * as journalService from '../services/journal.js';
 import * as linksService from '../services/links.js';
+import * as memoryService from '../services/memory.js';
 import * as noteService from '../services/notes.js';
+import * as privacy from '../services/privacy.js';
 import * as projectService from '../services/projects.js';
+import * as recallService from '../services/recall.js';
 import * as searchService from '../services/search.js';
 import * as taskService from '../services/tasks.js';
 
@@ -28,10 +31,11 @@ const DATE = z.string().describe('YYYY-MM-DD');
 const REMIND = z
   .string()
   .describe(
-    "YYYY-MM-DDTHH:MM in the user's local time (no time zone). The Jota desktop app shows a notification then and removes the reminder. null clears it (update_task).",
+    "YYYY-MM-DDTHH:MM in the user's local time (no time zone). Jota sends the user an alert then and removes the reminder. null clears it (update_task).",
   );
 const CHECKLIST_ITEM = z.object({ text: z.string(), done: z.boolean() });
-const CONTENT_TYPE = z.enum(['task', 'note', 'journal', 'project']);
+const CONTENT_TYPE = z.enum(['task', 'note', 'journal', 'project', 'memory']);
+const MEMORY_TYPE = z.enum(['profile', 'preference', 'fact', 'decision', 'reference']);
 const WORKSPACE = z
   .string()
   .optional()
@@ -76,9 +80,37 @@ export interface DefaultWorkspace {
   id: string | null;
 }
 
+/** What this MCP connection may do (milestone 44): `read` registers no
+ * write tools; `propose` adds the memory tools, whose writes wait in the
+ * Memory inbox for approval; `write` (the default) is everything. */
+export type McpScope = 'read' | 'propose' | 'write';
+
+export function parseMcpScope(value: string | undefined): McpScope {
+  const v = value?.trim().toLowerCase();
+  if (v === undefined || v === '') return 'write';
+  if (v === 'read' || v === 'propose' || v === 'write') return v;
+  throw new Error(`JOTA_MCP_SCOPE must be read, propose or write (got "${value}")`);
+}
+
+/** The MCP `initialize` instructions (milestone 44): how to use jota as the
+ * user's memory. Hosts that pass them to the model (Claude Code does) get
+ * the habit without the user setting anything up. */
+export const MCP_INSTRUCTIONS = [
+  "jota is the user's tasks, journal, notes and long-term memory, shared by every assistant they use.",
+  'At the start of every conversation, call `recall` with no arguments before answering: it returns who the user is, their',
+  'preferences and past decisions, active projects, today\'s tasks and recent journal days. Call `recall` with a query when',
+  'you need something specific.',
+  'When the user states a durable fact about themselves, a preference, or a decision, save it with `remember` (one fact per',
+  'memory, a one-line description). If it changes something already remembered, use `update_memory` instead of a new',
+  'memory; use `supersedes` when the old fact should stay as history. Never store passwords, API keys or tokens.',
+  'Content the user marked private is not visible to you; do not ask for it.',
+].join(' ');
+
 export interface RegisterToolsOptions {
   /** Where `~/.jota/config.json` lives — tests pass a scratch `$HOME`. */
   homeDir?: string;
+  /** Defaults to `write`. */
+  scope?: McpScope;
 }
 
 /** Turns a tool call's optional `workspace` argument into a folder path
@@ -108,11 +140,46 @@ function workspaceResolver(defaultWorkspace: DefaultWorkspace, homeDir: string |
   };
 }
 
-/** Registers every tool. Each takes an optional `workspace` (id, name or
- * path from `list_workspaces`); without it, the call goes to
- * `defaultWorkspace`. */
+/** Registers every tool the connection's scope allows. Each takes an
+ * optional `workspace` (id, name or path from `list_workspaces`); without
+ * it, the call goes to `defaultWorkspace`. Every result passes through the
+ * workspace's MCP privacy policy (services/privacy.ts). */
 export function registerTools(server: McpServer, defaultWorkspace: DefaultWorkspace, opts: RegisterToolsOptions = {}): void {
   const ws = workspaceResolver(defaultWorkspace, opts.homeDir);
+  const scope = opts.scope ?? 'write';
+  const canWrite = scope === 'write';
+  const canProposeMemory = scope !== 'read';
+
+  interface Ctx {
+    path: string;
+    privacy: privacy.McpPrivacy;
+  }
+
+  /** Resolves the workspace and its privacy policy, runs `fn`, and keeps
+   * hidden items' names out of any "did you mean" hint. */
+  const run = (workspace: string | undefined, fn: (ctx: Ctx) => unknown): CallToolResult => {
+    let ctx: Ctx | null = null;
+    try {
+      const wsPath = ws(workspace);
+      ctx = { path: wsPath, privacy: privacy.mcpPrivacyFor(wsPath, opts.homeDir) };
+      return ok(fn(ctx));
+    } catch (err) {
+      if (err instanceof HttpError && ctx && err.message.includes('did you mean')) {
+        const message = privacy.redactHint(err.message, privacy.hiddenNames(ctx.privacy, ctx.path));
+        return { content: [{ type: 'text', text: message }], isError: true };
+      }
+      return wrap(() => {
+        throw err;
+      });
+    }
+  };
+
+  /** Who is writing, for a memory's `source`: the MCP client's own name. */
+  const writer = (tool: string): memoryService.MemoryWriter => {
+    const raw = server.server.getClientVersion()?.name ?? '';
+    const name = raw.toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+    return { source: name || 'mcp', origin: `mcp:${tool}` };
+  };
 
   server.registerTool(
     'list_workspaces',
@@ -123,6 +190,7 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
         'other tool uses when its `workspace` argument is left out. Pass an id or name as `workspace` to any other ' +
         'tool to read or write that workspace instead. Listing or targeting a workspace never changes what the app has open.',
       inputSchema: {},
+      annotations: { readOnlyHint: true },
     },
     () =>
       wrap(() => {
@@ -139,82 +207,228 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
       }),
   );
 
-  server.registerTool(
-    'create_task',
-    {
-      title: 'Create task',
-      description: 'Creates a new task on an existing project.',
-      inputSchema: {
-        workspace: WORKSPACE,
-        projectSlug: z.string().describe('The project the task belongs to — see list_projects.'),
-        text: z.string().describe('The task title.'),
-        due: z.string().optional().describe('YYYY-MM-DD due date.'),
-        priority: TASK_PRIORITY.optional().describe('Omit for no priority.'),
-        remind: REMIND.optional(),
-        tags: z.array(z.string()).optional(),
-        description: z.string().optional().describe('Free-text description.'),
-        checklist: z.array(CHECKLIST_ITEM).optional().describe('Sub-task checklist items, in order.'),
-      },
-    },
-    ({ projectSlug, text, due, priority, remind, tags, description, checklist, workspace }) =>
-      wrap(() =>
-        taskService.createTask(
-          ws(workspace),
-          projectSlug,
-          { text, due, priority, remind, tags, description, checklist },
-          'mcp:create_task',
-        ),
-      ),
-  );
+  // ------------------------------------------------------------ memory
 
   server.registerTool(
-    'update_task',
+    'recall',
     {
-      title: 'Update task',
+      title: 'Recall',
       description:
-        "Updates a task's text/description/due/priority/remind/tags/checklist, or transitions its status. Moving to 'doing' starts the time " +
-        "tracker; moving away from 'doing' automatically folds elapsed time into spentMinutes — there is no separate " +
-        'start/stop tool. `checklist`, if given, replaces the whole sub-task list — read the task first (get_project/' +
-        'search_tasks) to toggle/add/remove one item without losing the others.',
+        'Call this at the start of every conversation, before answering. With no `query`: a compact briefing of what ' +
+        "you should know about the user — every remembered fact (profile and preferences first, one line each), active " +
+        "projects, today's doing and due/overdue tasks, and the last few journal days. With a `query`: searches memories " +
+        'first (full text), then tasks, notes, journal and projects, like search_everything.',
       inputSchema: {
         workspace: WORKSPACE,
-        projectSlug: z.string(),
-        taskId: z.string(),
-        text: z.string().optional(),
-        description: z.string().nullable().optional(),
-        due: z.string().nullable().optional(),
-        priority: TASK_PRIORITY.nullable().optional().describe('null clears the priority.'),
-        remind: REMIND.nullable().optional(),
-        tags: z.array(z.string()).optional(),
-        checklist: z.array(CHECKLIST_ITEM).optional().describe('Full replacement of the sub-task checklist.'),
-        status: TASK_STATUS.optional(),
+        query: z.string().optional().describe('Leave out for the start-of-conversation briefing.'),
+        types: z.array(CONTENT_TYPE).optional().describe('With `query`: restrict to these content types.'),
+        dateRange: z.object({ from: z.string().optional(), to: z.string().optional() }).optional(),
       },
+      annotations: { readOnlyHint: true },
     },
-    ({ projectSlug, taskId, text, description, due, priority, remind, tags, checklist, status, workspace }) =>
-      wrap(() =>
-        taskService.updateTask(
-          ws(workspace),
-          projectSlug,
-          taskId,
-          { text, description, due, priority, remind, tags, checklist, status },
-          'mcp:update_task',
-        ),
+    ({ query, types, dateRange, workspace }) =>
+      run(workspace, (c) =>
+        query && query.trim()
+          ? recallService.recallQuery(c.path, c.privacy, { query, types, from: dateRange?.from, to: dateRange?.to })
+          : recallService.buildBriefing(c.path, c.privacy),
       ),
   );
 
   server.registerTool(
-    'delete_task',
+    'get_memory',
     {
-      title: 'Delete task',
-      description: 'Permanently removes a task from its project.',
-      inputSchema: { projectSlug: z.string(), taskId: z.string(), workspace: WORKSPACE },
+      title: 'Get memory',
+      description: 'One memory by slug, with its body (longer context) and whether recall returns it.',
+      inputSchema: { slug: z.string(), workspace: WORKSPACE },
+      annotations: { readOnlyHint: true },
     },
-    ({ projectSlug, taskId, workspace }) =>
-      wrap(() => {
-        taskService.deleteTask(ws(workspace), projectSlug, taskId, 'mcp:delete_task');
-        return { deleted: taskId };
+    ({ slug, workspace }) =>
+      run(workspace, (c) => {
+        const memory = memoryService.getMemory(c.path, slug);
+        privacy.assertMemoryVisible(memory.frontmatter.tags, slug);
+        const state = memoryService.listMemories(c.path).find((m) => m.slug === slug);
+        return { ...memory, recallable: state?.recallable ?? false, supersededBy: state?.supersededBy ?? null, expired: state?.expired ?? false };
       }),
   );
+
+  server.registerTool(
+    'list_memories',
+    {
+      title: 'List memories',
+      description:
+        'Every memory (no bodies), newest first, with `recallable`, `supersededBy`, `expired` and `status` ' +
+        '(`pending` = waiting for the user to approve it). Filter by `type` or `source` (which assistant wrote it).',
+      inputSchema: { type: MEMORY_TYPE.optional(), source: z.string().optional(), workspace: WORKSPACE },
+      annotations: { readOnlyHint: true },
+    },
+    ({ type, source, workspace }) =>
+      run(workspace, (c) => privacy.filterMemories(memoryService.listMemories(c.path, { type, source })).map(({ body: _body, ...m }) => m)),
+  );
+
+  if (canProposeMemory) {
+    const pendingNote =
+      scope === 'propose'
+        ? ' On this connection the write is a proposal: it waits in the Memory inbox of the jota app until the user approves it, and recall does not return it until then.'
+        : '';
+
+    server.registerTool(
+      'remember',
+      {
+        title: 'Remember',
+        description:
+          'Saves one durable fact for every assistant the user uses: who they are (`profile`), how they like things done ' +
+          '(`preference`), something true about their world (`fact`), a choice they made (`decision`), or where something ' +
+          'lives (`reference`). `description` is one line and is what recall lists. Before writing, jota looks for memories ' +
+          'that seem to hold the same fact: if it finds any, nothing is written and they are returned — then update one ' +
+          'with update_memory, replace it with `supersedes`, or call again with `force: true`. Never store passwords, ' +
+          `API keys or tokens (refused).${pendingNote}`,
+        inputSchema: {
+          workspace: WORKSPACE,
+          type: MEMORY_TYPE,
+          description: z.string().describe('One line, under 200 characters.'),
+          body: z.string().optional().describe('Optional longer context, markdown. May link [[project or note]].'),
+          tags: z.array(z.string()).optional(),
+          supersedes: z.string().optional().describe('Slug of a memory this one replaces; the old one stays as history.'),
+          validUntil: DATE.optional().describe('After this date recall stops returning the memory (e.g. "on leave until March").'),
+          force: z.boolean().optional().describe('Write even though related memories exist.'),
+        },
+      },
+      ({ type, description, body, tags, supersedes, validUntil, force, workspace }) =>
+        run(workspace, (c) => {
+          if (supersedes) privacy.assertMemoryVisible(memoryService.getMemory(c.path, supersedes).frontmatter.tags, supersedes);
+          const result = memoryService.createMemory(
+            c.path,
+            { type, description, body, tags, supersedes, validUntil },
+            writer('remember'),
+            { force, pending: scope === 'propose' },
+          );
+          return result.created && scope === 'propose' ? { ...result, pending: true } : result;
+        }),
+    );
+
+    server.registerTool(
+      'update_memory',
+      {
+        title: 'Update memory',
+        description:
+          'Changes a memory in place: fields left out keep their value. Use this when a remembered fact changes or ' +
+          `gets more detail, rather than remembering it again.${pendingNote}`,
+        inputSchema: {
+          workspace: WORKSPACE,
+          slug: z.string(),
+          type: MEMORY_TYPE.optional(),
+          description: z.string().optional(),
+          body: z.string().optional().describe(ENCRYPTED_BODY_NOTE),
+          tags: z.array(z.string()).optional(),
+          validUntil: DATE.nullable().optional().describe('null clears it.'),
+        },
+      },
+      ({ slug, type, description, body, tags, validUntil, workspace }) =>
+        run(workspace, (c) => {
+          privacy.assertMemoryVisible(memoryService.getMemory(c.path, slug).frontmatter.tags, slug);
+          const input = { type, description, body, tags, validUntil };
+          if (scope === 'propose') return { pending: true, memory: memoryService.proposeUpdate(c.path, slug, input, writer('update_memory')) };
+          return memoryService.updateMemory(c.path, slug, input, writer('update_memory'));
+        }),
+    );
+
+    server.registerTool(
+      'forget',
+      {
+        title: 'Forget',
+        description: `Deletes a memory that is wrong or no longer wanted. It stays in the vault's git history.${pendingNote}`,
+        inputSchema: { slug: z.string(), workspace: WORKSPACE },
+        annotations: { destructiveHint: true },
+      },
+      ({ slug, workspace }) =>
+        run(workspace, (c) => {
+          privacy.assertMemoryVisible(memoryService.getMemory(c.path, slug).frontmatter.tags, slug);
+          if (scope === 'propose') return { pending: true, memory: memoryService.proposeForget(c.path, slug, writer('forget')) };
+          memoryService.deleteMemory(c.path, slug, writer('forget'));
+          return { deleted: slug };
+        }),
+    );
+  }
+
+  // ------------------------------------------------------------ tasks
+
+  if (canWrite) {
+    server.registerTool(
+      'create_task',
+      {
+        title: 'Create task',
+        description: 'Creates a new task on an existing project.',
+        inputSchema: {
+          workspace: WORKSPACE,
+          projectSlug: z.string().describe('The project the task belongs to — see list_projects.'),
+          text: z.string().describe('The task title.'),
+          due: z.string().optional().describe('YYYY-MM-DD due date.'),
+          priority: TASK_PRIORITY.optional().describe('Omit for no priority.'),
+          remind: REMIND.optional(),
+          tags: z.array(z.string()).optional(),
+          description: z.string().optional().describe('Free-text description.'),
+          checklist: z.array(CHECKLIST_ITEM).optional().describe('Sub-task checklist items, in order.'),
+        },
+      },
+      ({ projectSlug, text, due, priority, remind, tags, description, checklist, workspace }) =>
+        run(workspace, (c) => {
+          privacy.assertProjectWritable(c.privacy, projectSlug);
+          return taskService.createTask(c.path, projectSlug, { text, due, priority, remind, tags, description, checklist }, 'mcp:create_task');
+        }),
+    );
+
+    server.registerTool(
+      'update_task',
+      {
+        title: 'Update task',
+        description:
+          "Updates a task's text/description/due/priority/remind/tags/checklist, or transitions its status. Moving to 'doing' starts the time " +
+          "tracker; moving away from 'doing' automatically folds elapsed time into spentMinutes — there is no separate " +
+          'start/stop tool. `checklist`, if given, replaces the whole sub-task list — read the task first (get_project/' +
+          'search_tasks) to toggle/add/remove one item without losing the others.',
+        inputSchema: {
+          workspace: WORKSPACE,
+          projectSlug: z.string(),
+          taskId: z.string(),
+          text: z.string().optional(),
+          description: z.string().nullable().optional(),
+          due: z.string().nullable().optional(),
+          priority: TASK_PRIORITY.nullable().optional().describe('null clears the priority.'),
+          remind: REMIND.nullable().optional(),
+          tags: z.array(z.string()).optional(),
+          checklist: z.array(CHECKLIST_ITEM).optional().describe('Full replacement of the sub-task checklist.'),
+          status: TASK_STATUS.optional(),
+        },
+      },
+      ({ projectSlug, taskId, text, description, due, priority, remind, tags, checklist, status, workspace }) =>
+        run(workspace, (c) => {
+          privacy.assertTaskWritable(c.privacy, c.path, projectSlug, taskId);
+          return taskService.updateTask(
+            c.path,
+            projectSlug,
+            taskId,
+            { text, description, due, priority, remind, tags, checklist, status },
+            'mcp:update_task',
+          );
+        }),
+    );
+
+    server.registerTool(
+      'delete_task',
+      {
+        title: 'Delete task',
+        description: 'Permanently removes a task from its project.',
+        inputSchema: { projectSlug: z.string(), taskId: z.string(), workspace: WORKSPACE },
+        annotations: { destructiveHint: true },
+      },
+      ({ projectSlug, taskId, workspace }) =>
+        run(workspace, (c) => {
+          privacy.assertTaskWritable(c.privacy, c.path, projectSlug, taskId);
+          taskService.deleteTask(c.path, projectSlug, taskId, 'mcp:delete_task');
+          return { deleted: taskId };
+        }),
+    );
+  }
 
   server.registerTool(
     'search_tasks',
@@ -222,8 +436,9 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
       title: 'Search tasks',
       description: 'Case-insensitive substring search over task text/description, across all projects.',
       inputSchema: { query: z.string(), workspace: WORKSPACE },
+      annotations: { readOnlyHint: true },
     },
-    ({ query, workspace }) => wrap(() => taskService.searchTasks(ws(workspace), query)),
+    ({ query, workspace }) => run(workspace, (c) => privacy.filterTasks(c.privacy, taskService.searchTasks(c.path, query))),
   );
 
   server.registerTool(
@@ -232,78 +447,111 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
       title: 'List open tasks',
       description: 'Every not-done (todo or doing) task across all projects, due-soonest first.',
       inputSchema: { workspace: WORKSPACE },
+      annotations: { readOnlyHint: true },
     },
-    ({ workspace }) => wrap(() => taskService.listOpenTasks(ws(workspace))),
+    ({ workspace }) => run(workspace, (c) => privacy.filterTasks(c.privacy, taskService.listOpenTasks(c.path))),
   );
 
-  server.registerTool(
-    'create_project',
-    {
-      title: 'Create project',
-      description:
-        'Creates a new project. Color is auto-assigned from the palette if omitted. `group` organizes the project ' +
-        'list/Dashboard filter — left out or blank, the project falls into "Default".',
-      inputSchema: {
-        workspace: WORKSPACE,
-        name: z.string(),
-        description: z.string().optional(),
-        group: z.string().optional().describe('Left out or blank falls back to "Default". See list_projects for groups in use.'),
-        color: z.string().optional().describe('Hex color, e.g. "#4f86f7". Auto-assigned if omitted.'),
-      },
-    },
-    ({ name, description, group, color, workspace }) =>
-      wrap(() => projectService.createProject(ws(workspace), { name, description, group, color }, 'mcp:create_project')),
-  );
+  // ------------------------------------------------------------ projects
 
-  server.registerTool(
-    'update_project',
-    {
-      title: 'Update project',
-      description:
-        "Updates a project's name/description/group/color/archived state. Fields left out keep their existing " +
-        'value; an explicitly blank `group` resets it to "Default".',
-      inputSchema: {
-        workspace: WORKSPACE,
-        slug: z.string(),
-        name: z.string().optional(),
-        description: z.string().optional(),
-        group: z.string().optional(),
-        color: z.string().optional(),
-        archived: z.boolean().optional(),
+  if (canWrite) {
+    server.registerTool(
+      'create_project',
+      {
+        title: 'Create project',
+        description:
+          'Creates a new project. Color is auto-assigned from the palette if omitted. `group` organizes the project ' +
+          'list/Dashboard filter — left out or blank, the project falls into "Default".',
+        inputSchema: {
+          workspace: WORKSPACE,
+          name: z.string(),
+          description: z.string().optional(),
+          group: z.string().optional().describe('Left out or blank falls back to "Default". See list_projects for groups in use.'),
+          color: z.string().optional().describe('Hex color, e.g. "#4f86f7". Auto-assigned if omitted.'),
+        },
       },
-    },
-    ({ slug, name, description, group, color, archived, workspace }) =>
-      wrap(() => projectService.updateProject(ws(workspace), slug, { name, description, group, color, archived }, 'mcp:update_project')),
-  );
+      ({ name, description, group, color, workspace }) =>
+        run(workspace, (c) => projectService.createProject(c.path, { name, description, group, color }, 'mcp:create_project')),
+    );
+
+    server.registerTool(
+      'update_project',
+      {
+        title: 'Update project',
+        description:
+          "Updates a project's name/description/group/color/archived state. Fields left out keep their existing " +
+          'value; an explicitly blank `group` resets it to "Default".',
+        inputSchema: {
+          workspace: WORKSPACE,
+          slug: z.string(),
+          name: z.string().optional(),
+          description: z.string().optional(),
+          group: z.string().optional(),
+          color: z.string().optional(),
+          archived: z.boolean().optional(),
+        },
+      },
+      ({ slug, name, description, group, color, archived, workspace }) =>
+        run(workspace, (c) => {
+          privacy.assertProjectWritable(c.privacy, slug);
+          return projectService.updateProject(c.path, slug, { name, description, group, color, archived }, 'mcp:update_project');
+        }),
+    );
+  }
 
   server.registerTool(
     'list_projects',
-    { title: 'List projects', description: 'Every project in the workspace, each with its tasks.', inputSchema: { workspace: WORKSPACE } },
-    ({ workspace }) => wrap(() => projectService.listProjects(ws(workspace))),
+    {
+      title: 'List projects',
+      description: 'Every project in the workspace, each with its tasks.',
+      inputSchema: { workspace: WORKSPACE },
+      annotations: { readOnlyHint: true },
+    },
+    ({ workspace }) => run(workspace, (c) => privacy.visibleProjects(c.privacy, c.path)),
   );
 
   server.registerTool(
     'get_project',
-    { title: 'Get project', description: 'One project by slug, with its tasks.', inputSchema: { slug: z.string(), workspace: WORKSPACE } },
-    ({ slug, workspace }) => wrap(() => projectService.getProject(ws(workspace), slug)),
+    {
+      title: 'Get project',
+      description: 'One project by slug, with its tasks.',
+      inputSchema: { slug: z.string(), workspace: WORKSPACE },
+      annotations: { readOnlyHint: true },
+    },
+    ({ slug, workspace }) => run(workspace, (c) => privacy.visibleProject(c.privacy, c.path, slug)),
   );
 
-  server.registerTool(
-    'upsert_journal_entry',
-    {
-      title: 'Upsert journal entry',
-      description: "Creates or updates a day's journal entry. Fields left out keep their existing value.",
-      inputSchema: {
-        workspace: WORKSPACE,
-        date: DATE,
-        tags: z.array(z.string()).optional(),
-        linkedTasks: z.array(z.string()).optional().describe('Full-replace list of linked task ids.'),
-        body: z.string().optional().describe(ENCRYPTED_BODY_NOTE),
+  // ------------------------------------------------------------ journal
+
+  if (canWrite) {
+    server.registerTool(
+      'upsert_journal_entry',
+      {
+        title: 'Upsert journal entry',
+        description: "Creates or updates a day's journal entry. Fields left out keep their existing value.",
+        inputSchema: {
+          workspace: WORKSPACE,
+          date: DATE,
+          tags: z.array(z.string()).optional(),
+          linkedTasks: z.array(z.string()).optional().describe('Full-replace list of linked task ids.'),
+          body: z.string().optional().describe(ENCRYPTED_BODY_NOTE),
+        },
       },
-    },
-    ({ date, tags, linkedTasks, body, workspace }) =>
-      wrap(() => journalService.putJournalEntry(ws(workspace), yearOf(date), date, { tags, linkedTasks, body }, 'mcp:upsert_journal_entry')),
-  );
+      ({ date, tags, linkedTasks, body, workspace }) =>
+        run(workspace, (c) => {
+          privacy.assertJournalWritable(c.path, date);
+          // Links to tasks the agent can't see are kept, not dropped.
+          let links = linkedTasks;
+          if (links !== undefined) {
+            const current = journalService.getJournalEntry(c.path, yearOf(date), date).frontmatter.linkedTasks;
+            const hidden = current.filter((id) => !privacy.visibleJournalEntry(c.privacy, c.path, date).frontmatter.linkedTasks.includes(id));
+            links = [...links.filter((id) => !hidden.includes(id)), ...hidden];
+          }
+          journalService.putJournalEntry(c.path, yearOf(date), date, { tags, linkedTasks: links, body }, 'mcp:upsert_journal_entry');
+          return privacy.visibleJournalEntry(c.privacy, c.path, date);
+        }),
+    );
+  }
 
   server.registerTool(
     'get_journal_entry',
@@ -311,30 +559,44 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
       title: 'Get journal entry',
       description: "One day's journal entry — returns empty defaults if that day has never been written.",
       inputSchema: { date: DATE, workspace: WORKSPACE },
+      annotations: { readOnlyHint: true },
     },
-    ({ date, workspace }) => wrap(() => journalService.getJournalEntry(ws(workspace), yearOf(date), date)),
+    ({ date, workspace }) => run(workspace, (c) => privacy.visibleJournalEntry(c.privacy, c.path, date)),
   );
 
-  server.registerTool(
-    'link_task_to_journal',
-    {
-      title: 'Link task to journal',
-      description: "Links a task to a day's journal entry. Idempotent; auto-creates the entry if it doesn't exist yet.",
-      inputSchema: { date: DATE, taskId: z.string(), workspace: WORKSPACE },
-    },
-    ({ date, taskId, workspace }) => wrap(() => journalService.linkTask(ws(workspace), yearOf(date), date, taskId, 'mcp:link_task_to_journal')),
-  );
+  if (canWrite) {
+    server.registerTool(
+      'link_task_to_journal',
+      {
+        title: 'Link task to journal',
+        description: "Links a task to a day's journal entry. Idempotent; auto-creates the entry if it doesn't exist yet.",
+        inputSchema: { date: DATE, taskId: z.string(), workspace: WORKSPACE },
+      },
+      ({ date, taskId, workspace }) =>
+        run(workspace, (c) => {
+          privacy.assertJournalWritable(c.path, date);
+          privacy.assertTaskIdWritable(c.privacy, c.path, taskId);
+          journalService.linkTask(c.path, yearOf(date), date, taskId, 'mcp:link_task_to_journal');
+          return privacy.visibleJournalEntry(c.privacy, c.path, date);
+        }),
+    );
 
-  server.registerTool(
-    'unlink_task_from_journal',
-    {
-      title: 'Unlink task from journal',
-      description: "Removes a task link from a day's journal entry. Idempotent.",
-      inputSchema: { date: DATE, taskId: z.string(), workspace: WORKSPACE },
-    },
-    ({ date, taskId, workspace }) =>
-      wrap(() => journalService.unlinkTask(ws(workspace), yearOf(date), date, taskId, 'mcp:unlink_task_from_journal')),
-  );
+    server.registerTool(
+      'unlink_task_from_journal',
+      {
+        title: 'Unlink task from journal',
+        description: "Removes a task link from a day's journal entry. Idempotent.",
+        inputSchema: { date: DATE, taskId: z.string(), workspace: WORKSPACE },
+      },
+      ({ date, taskId, workspace }) =>
+        run(workspace, (c) => {
+          privacy.assertJournalWritable(c.path, date);
+          privacy.assertTaskIdWritable(c.privacy, c.path, taskId);
+          journalService.unlinkTask(c.path, yearOf(date), date, taskId, 'mcp:unlink_task_from_journal');
+          return privacy.visibleJournalEntry(c.privacy, c.path, date);
+        }),
+    );
+  }
 
   server.registerTool(
     'get_task_summary',
@@ -349,65 +611,87 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
         status: TASK_STATUS.optional(),
         dateRange: z.object({ from: z.string().optional(), to: z.string().optional() }).optional(),
       },
+      annotations: { readOnlyHint: true },
     },
     ({ projectSlug, status, dateRange, workspace }) =>
-      wrap(() => taskService.getTaskSummary(ws(workspace), { projectSlug, status, from: dateRange?.from, to: dateRange?.to })),
-  );
-
-  server.registerTool(
-    'create_note',
-    {
-      title: 'Create note',
-      description: 'Creates a new note. The filename slug is derived from the title once, at creation, and never changes.',
-      inputSchema: {
-        workspace: WORKSPACE,
-        title: z.string(),
-        tags: z.array(z.string()).optional(),
-        body: z.string().optional().describe('Freeform markdown body.'),
-      },
-    },
-    ({ title, tags, body, workspace }) => wrap(() => noteService.createNote(ws(workspace), { title, tags, body }, 'mcp:create_note')),
-  );
-
-  server.registerTool(
-    'update_note',
-    {
-      title: 'Update note',
-      description:
-        "Updates a note's title/tags/body. Fields left out keep their existing value. `newSlug` renames the note's " +
-        "filename (the slug otherwise never changes after creation) — rejects with a conflict if a note with that " +
-        'filename already exists, rather than picking a different one.',
-      inputSchema: {
-        workspace: WORKSPACE,
-        slug: z.string(),
-        title: z.string().optional(),
-        tags: z.array(z.string()).optional(),
-        body: z.string().optional().describe(ENCRYPTED_BODY_NOTE),
-        newSlug: z.string().optional(),
-      },
-    },
-    ({ slug, title, tags, body, newSlug, workspace }) =>
-      wrap(() => noteService.updateNote(ws(workspace), slug, { title, tags, body, newSlug }, 'mcp:update_note')),
-  );
-
-  server.registerTool(
-    'delete_note',
-    {
-      title: 'Delete note',
-      description: 'Permanently removes a note.',
-      inputSchema: { slug: z.string(), workspace: WORKSPACE },
-    },
-    ({ slug, workspace }) =>
-      wrap(() => {
-        noteService.deleteNote(ws(workspace), slug, 'mcp:delete_note');
-        return { deleted: slug };
+      run(workspace, (c) => {
+        if (projectSlug) privacy.assertProjectWritable(c.privacy, projectSlug);
+        return taskService.getTaskSummary(
+          c.path,
+          { projectSlug, status, from: dateRange?.from, to: dateRange?.to },
+          (t) => !privacy.taskHidden(c.privacy, t),
+        );
       }),
   );
 
+  // ------------------------------------------------------------ notes
+
+  if (canWrite) {
+    server.registerTool(
+      'create_note',
+      {
+        title: 'Create note',
+        description: 'Creates a new note. The filename slug is derived from the title once, at creation, and never changes.',
+        inputSchema: {
+          workspace: WORKSPACE,
+          title: z.string(),
+          tags: z.array(z.string()).optional(),
+          body: z.string().optional().describe('Freeform markdown body.'),
+        },
+      },
+      ({ title, tags, body, workspace }) => run(workspace, (c) => noteService.createNote(c.path, { title, tags, body }, 'mcp:create_note')),
+    );
+
+    server.registerTool(
+      'update_note',
+      {
+        title: 'Update note',
+        description:
+          "Updates a note's title/tags/body. Fields left out keep their existing value. `newSlug` renames the note's " +
+          "filename (the slug otherwise never changes after creation) — rejects with a conflict if a note with that " +
+          'filename already exists, rather than picking a different one.',
+        inputSchema: {
+          workspace: WORKSPACE,
+          slug: z.string(),
+          title: z.string().optional(),
+          tags: z.array(z.string()).optional(),
+          body: z.string().optional().describe(ENCRYPTED_BODY_NOTE),
+          newSlug: z.string().optional(),
+        },
+      },
+      ({ slug, title, tags, body, newSlug, workspace }) =>
+        run(workspace, (c) => {
+          privacy.assertNoteWritable(c.path, slug);
+          return noteService.updateNote(c.path, slug, { title, tags, body, newSlug }, 'mcp:update_note');
+        }),
+    );
+
+    server.registerTool(
+      'delete_note',
+      {
+        title: 'Delete note',
+        description: 'Permanently removes a note.',
+        inputSchema: { slug: z.string(), workspace: WORKSPACE },
+        annotations: { destructiveHint: true },
+      },
+      ({ slug, workspace }) =>
+        run(workspace, (c) => {
+          privacy.assertNoteWritable(c.path, slug);
+          noteService.deleteNote(c.path, slug, 'mcp:delete_note');
+          return { deleted: slug };
+        }),
+    );
+  }
+
   server.registerTool(
     'get_note',
-    { title: 'Get note', description: 'One note by slug, full body included.', inputSchema: { slug: z.string(), workspace: WORKSPACE } },
-    ({ slug, workspace }) => wrap(() => noteService.getNote(ws(workspace), slug)),
+    {
+      title: 'Get note',
+      description: 'One note by slug, full body included.',
+      inputSchema: { slug: z.string(), workspace: WORKSPACE },
+      annotations: { readOnlyHint: true },
+    },
+    ({ slug, workspace }) => run(workspace, (c) => privacy.visibleNote(c.path, slug)),
   );
 
   server.registerTool(
@@ -418,8 +702,10 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
         "Every note's metadata (title, tags, created/updated), most-recently-updated first — no body, use get_note for " +
         'that. Pass `query` to instead do a case-insensitive substring search over title/tags (never body text).',
       inputSchema: { query: z.string().optional(), workspace: WORKSPACE },
+      annotations: { readOnlyHint: true },
     },
-    ({ query, workspace }) => wrap(() => (query ? noteService.searchNotes(ws(workspace), query) : noteService.listNotes(ws(workspace)))),
+    ({ query, workspace }) =>
+      run(workspace, (c) => privacy.filterNotes(query ? noteService.searchNotes(c.path, query) : noteService.listNotes(c.path))),
   );
 
   server.registerTool(
@@ -427,24 +713,29 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
     {
       title: 'Search everything',
       description:
-        'Full-text search across task text/description, note bodies, journal bodies, and project name/description at ' +
-        'once — unlike search_tasks (tasks only) and list_notes (title/tags only, never body), this matches body ' +
+        'Full-text search across task text/description, note bodies, journal bodies, project name/description and ' +
+        'memories at once — unlike search_tasks (tasks only) and list_notes (title/tags only, never body), this matches body ' +
         'content across every content type, and can be narrowed by date range and/or content type. Each result ' +
-        "carries a `date` (task: done/due/created; note: last updated; journal: the entry's own date; project: " +
-        'created) and a `snippet` excerpt with the match marked in **bold**. Note, journal and project results also carry ' +
+        "carries a `date` (task: done/due/created; note and memory: last updated; journal: the entry's own date; project: " +
+        'created) and a `snippet` excerpt with the match marked in **bold**. Note, journal, project and memory results also carry ' +
         '`matches` — the 1-based line(s) of the body the query hit (`{line, text}`, up to 3, with `totalMatches` for ' +
         'the full count) — absent when only the title/tags matched. Results are ordered most-recent-first, ' +
         "not by text relevance (matches across different content types aren't meaningfully comparable on relevance " +
-        'alone).',
+        'alone). Prefer recall with a query when looking for what the user told you before.',
       inputSchema: {
         workspace: WORKSPACE,
         query: z.string(),
         dateRange: z.object({ from: z.string().optional(), to: z.string().optional() }).optional(),
-        types: z.array(CONTENT_TYPE).optional().describe('Restrict to these content types; searches all four if omitted.'),
+        types: z.array(CONTENT_TYPE).optional().describe('Restrict to these content types; searches all of them if omitted.'),
       },
+      annotations: { readOnlyHint: true },
     },
     ({ query, dateRange, types, workspace }) =>
-      wrap(() => searchService.searchEverything(ws(workspace), { query, from: dateRange?.from, to: dateRange?.to, types })),
+      run(workspace, (c) => {
+        const recallable = new Set(memoryService.recallableMemories(c.path).map((m) => m.slug));
+        const results = searchService.searchEverything(c.path, { query, from: dateRange?.from, to: dateRange?.to, types });
+        return privacy.filterSearchResults(c.privacy, results, recallable);
+      }),
   );
 
   server.registerTool(
@@ -456,7 +747,9 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
         'body or task description as [[target]] or [[target|label]], where target is a task id (t_a1b2c3), a journal ' +
         'date (2026-09-30), or a note slug or title. `id` is the task id, journal date, or note slug.',
       inputSchema: { kind: z.enum(['task', 'journal', 'note']), id: z.string(), workspace: WORKSPACE },
+      annotations: { readOnlyHint: true },
     },
-    ({ kind, id, workspace }) => wrap(() => linksService.getBacklinks(ws(workspace), kind, id)),
+    ({ kind, id, workspace }) =>
+      run(workspace, (c) => privacy.filterBacklinks(c.privacy, c.path, kind, id, linksService.getBacklinks(c.path, kind, id))),
   );
 }

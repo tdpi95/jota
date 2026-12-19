@@ -144,12 +144,14 @@ export default function SearchModal({ onClose }: { onClose: () => void }) {
         ? [r.note.title, `/notes/${r.note.slug}`, 'note']
         : r.type === 'project'
           ? [r.project.name, `/projects/${r.project.slug}`, 'project']
-          : [formatDateLong(r.date, language), `/journal/${yearOf(r.date)}/${r.date}`, 'journal'];
+          : r.type === 'memory'
+            ? [r.memory.description, `/memory?m=${encodeURIComponent(r.memory.slug)}`, 'memory']
+            : [formatDateLong(r.date, language), `/journal/${yearOf(r.date)}/${r.date}`, 'journal'];
     const typeLabel = t(`dashboard.searchResultType.${badgeKey}`);
     const matches = r.matches ?? [];
-    // A project's description is rendered text on its page, not a line
-    // editor — its matches show the excerpt but have no line to jump to.
-    const jumpable = r.type !== 'project';
+    // A project's description and a memory's body are rendered text, not a
+    // line editor — their matches show the excerpt but have no line to jump to.
+    const jumpable = r.type !== 'project' && r.type !== 'memory';
     const firstLine = jumpable ? matches[0]?.line : undefined;
     const more = (r.totalMatches ?? matches.length) - matches.length;
 

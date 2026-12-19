@@ -9,6 +9,7 @@ A personal, local-first daily-tasks + journal app backed entirely by plain markd
 - **Storage**: everything lives in a "workspace" — any folder on disk the user points the app at (Obsidian's model). Markdown files under it are the *only* source of truth; a `node:sqlite` index at `<workspace>/.jota/cache/index.sqlite3` is a derived, always-rebuildable cache — code must never require the index to interpret vault content correctly.
 - **Task files**: one per project at `<workspace>/projects/<slug>.md`. Tasks are GFM checkboxes with a custom inline-token grammar (`@due(...)`, `@created(...)`, `@doingSince(...)`, `@spent(...)`, `#tag`, `<!-- id:t_xxxxxxxx -->`) plus an indented free-text description block. See PLAN.md's "Storage format" section for the exact grammar — don't improvise a variant.
 - **Journal files**: one per day at `<workspace>/journal/<YYYY>/<YYYY-MM-DD>.md`, frontmatter + freeform body, with a `linkedTasks` array referencing task ids.
+- **Memory files** (milestone 44): one durable fact per file at `<workspace>/memory/<slug>.md` (type, one-line description, source, supersedes, validUntil, status), what AI assistants read through the MCP `recall` tool and write with `remember`. `#private` items and excluded projects are hidden from MCP only; `JOTA_MCP_SCOPE` (read/propose/write) sets what an MCP config may do, and `propose` writes wait in the Memory page's inbox.
 - **Time tracking** is automatic and tied to status: moving a task to "doing" starts an implicit timer, moving it away folds elapsed time into a cumulative `@spent` total. There is no separate start/stop control — don't add one.
 - **Agent access is via MCP**, not a custom chat feature — a local stdio MCP server (`server/src/mcp/`) exposes full read+write tools over the same service layer the REST API uses, targeting an explicit workspace via `JOTA_WORKSPACE`.
 - **Every workspace is its own git repo**, auto-committed on every write, tagged by origin (`[api]` vs `[mcp:<tool>]`) — this is the undo mechanism for unwanted agent edits, independent of the REST API's SQLite index.
@@ -24,7 +25,7 @@ See PLAN.md for full detail; quick pointers:
 - `server/src/lib/index/{db,reindex}.ts` — `node:sqlite` schema + reconciliation (stat-diff, not blind full reparse).
 - `server/src/lib/vaultGit.ts` — git init/commit/revert/remote wrapper.
 - `server/src/services/*.ts` — the one implementation of business logic, called by both `routes/` and `mcp/`.
-- `server/src/mcp/` — the MCP server (separate process, stdio transport).
+- `server/src/mcp/` — the MCP server (separate process, stdio transport); `services/{memory,recall,privacy}.ts` hold its memory, briefing and privacy rules (milestone 44).
 - `client/src/` — Vite/React/TanStack Query/React Router frontend.
 - `server/src/cli/jota.ts` — the `jota` launcher (open/serve/stop/status/install/mcp); `lib/loginService.ts` the login service; `scripts/build-local-dist.mjs` the portable download (`npm run package`).
 - `server/src/services/alerts.ts` + `alertBot.ts` — the alert scheduler and the Telegram/Zalo bot connection (milestone 42).

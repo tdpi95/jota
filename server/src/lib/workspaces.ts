@@ -61,6 +61,10 @@ export interface WorkspaceEntry {
    * unless sync is configured, so a laptop sharing a vault with a jota
    * server leaves alerts to the server and only shows them in-app. */
   alertsEnabled?: boolean;
+  /** Project slugs agents never see over MCP (milestone 44, PLAN.md
+   * "Memory" → Privacy), on top of the #private tag. Per install: unlike the
+   * tag, it doesn't travel with the vault. */
+  mcpExcludedProjects?: string[];
 }
 
 export interface DailyQuotePick {

@@ -85,6 +85,26 @@ CREATE TABLE IF NOT EXISTS notes (
   source_hash TEXT NOT NULL
 );
 
+-- Memory (milestone 44): one row per memory/<slug>.md. A new table needs
+-- no migration: an older index has no rows, so every memory file is parsed
+-- on the next reconcile.
+CREATE TABLE IF NOT EXISTS memories (
+  slug TEXT PRIMARY KEY,
+  type TEXT NOT NULL,
+  description TEXT NOT NULL,
+  created TEXT NOT NULL,
+  updated TEXT NOT NULL,
+  source TEXT NOT NULL,
+  tags TEXT NOT NULL,
+  supersedes TEXT,
+  valid_until TEXT,
+  status TEXT NOT NULL,
+  proposal TEXT,
+  body TEXT NOT NULL DEFAULT '',
+  source_mtime REAL NOT NULL,
+  source_hash TEXT NOT NULL
+);
+
 -- Task ids a project file contains but that aren't in \`tasks\` because
 -- another file already holds them (a duplicate id — see reconcileProjects in
 -- lib/index/reindex.ts): remembered so that file is reparsed to claim the id
@@ -131,6 +151,7 @@ CREATE VIRTUAL TABLE IF NOT EXISTS tasks_fts USING fts5(id UNINDEXED, project_sl
 CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts5(slug UNINDEXED, title, tags, body);
 CREATE VIRTUAL TABLE IF NOT EXISTS journal_fts USING fts5(date UNINDEXED, tags, body);
 CREATE VIRTUAL TABLE IF NOT EXISTS projects_fts USING fts5(slug UNINDEXED, name, description, tags);
+CREATE VIRTUAL TABLE IF NOT EXISTS memories_fts USING fts5(slug UNINDEXED, description, tags, body);
 `;
 
 /** Opens (creating if needed) the workspace's index DB with the schema

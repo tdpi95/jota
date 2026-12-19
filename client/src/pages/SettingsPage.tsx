@@ -11,6 +11,7 @@ import { ACCENT_PALETTE_SWATCH, ACCENT_PALETTES, applyAccentPalette, applyTheme,
 import AutoSyncField from '../components/AutoSyncField';
 import NewWorkspaceModal from '../components/NewWorkspaceModal';
 import RenameWorkspaceModal from '../components/RenameWorkspaceModal';
+import AgentPrivacySettings from '../components/AgentPrivacySettings';
 import AlertSettings from '../components/AlertSettings';
 import WebdavConflictModal from '../components/WebdavConflictModal';
 import type { PullResult, Workspace, WorkspaceSyncConfig } from '../types';
@@ -379,6 +380,10 @@ export default function SettingsPage() {
   // here, milestone 18 part 20; part 39 replaced that with headless
   // Chromium switches in `args`.)
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  // What the snippets let the agent do (milestone 44): JOTA_MCP_SCOPE in the
+  // command's env, left out for the default (`write`).
+  const [mcpScope, setMcpScope] = useState<'write' | 'propose' | 'read'>('write');
+  const mcpEnv = mcpScope === 'write' ? null : { JOTA_MCP_SCOPE: mcpScope };
 
   function copySnippet(key: string, text: string) {
     navigator.clipboard?.writeText(text).then(
@@ -393,7 +398,7 @@ export default function SettingsPage() {
   }
 
   const claudeDesktopSnippet = JSON.stringify(
-    { mcpServers: { jota: { command: mcpCommand, args: mcpArgs } } },
+    { mcpServers: { jota: { command: mcpCommand, args: mcpArgs, ...(mcpEnv ? { env: mcpEnv } : {}) } } },
     null,
     2,
   );
@@ -401,8 +406,9 @@ export default function SettingsPage() {
     '[mcp_servers.jota]',
     `command = "${mcpCommand}"`,
     `args = [${mcpArgs.map((arg) => `"${arg}"`).join(', ')}]`,
+    ...(mcpEnv ? [`env = { JOTA_MCP_SCOPE = "${mcpScope}" }`] : []),
   ].join('\n');
-  const claudeCodeCommand = ['claude mcp add jota', '--', mcpCommand, ...mcpArgs].join(' ');
+  const claudeCodeCommand = ['claude mcp add jota', ...(mcpEnv ? [`-e JOTA_MCP_SCOPE=${mcpScope}`] : []), '--', mcpCommand, ...mcpArgs].join(' ');
 
   return (
     <div>
@@ -802,6 +808,20 @@ export default function SettingsPage() {
           {t('settings.agentAccess.pinWorkspaceNote', { path: mcpWorkspacePath })}
         </p>
 
+        <div className="form-field" style={{ maxWidth: 520 }}>
+          <label>{t('settings.agentAccess.scope.label')}</label>
+          <div className="mcp-scope-options">
+            {(['write', 'propose', 'read'] as const).map((value) => (
+              <label key={value} className="mcp-scope-option">
+                <input type="radio" name="mcp-scope" checked={mcpScope === value} onChange={() => setMcpScope(value)} />
+                <span>
+                  <strong>{t(`settings.agentAccess.scope.${value}`)}</strong> — {t(`settings.agentAccess.scope.${value}Hint`)}
+                </span>
+              </label>
+            ))}
+          </div>
+        </div>
+
         <div className="mcp-snippet">
           <div className="mcp-snippet-head">
             <span>{t('settings.agentAccess.claudeDesktopLabel')}</span>
@@ -837,6 +857,8 @@ export default function SettingsPage() {
             <code>{claudeCodeCommand}</code>
           </pre>
         </div>
+
+        {active && <AgentPrivacySettings />}
       </div>
 
       <AlertSettings />

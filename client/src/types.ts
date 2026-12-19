@@ -295,7 +295,7 @@ export interface IndexedProject {
  * `GET /api/search` (milestone 25 "Search (cross-type full-text)"). Each
  * result carries a `date` (the type's own natural date field — see
  * PLAN.md) and a `snippet` excerpt with the match marked in `**bold**`. */
-export type SearchContentType = 'task' | 'note' | 'journal' | 'project';
+export type SearchContentType = 'task' | 'note' | 'journal' | 'project' | 'memory';
 
 /** One body line a search hit — `line` is 1-based within the body, `text` an
  * excerpt of it, `ranges` the `[start, end)` offsets in `text` to highlight.
@@ -340,7 +340,63 @@ export interface ProjectSearchResult {
   totalMatches?: number;
 }
 
-export type SearchResult = TaskSearchResult | NoteSearchResult | JournalSearchResult | ProjectSearchResult;
+export interface MemorySearchResult {
+  type: 'memory';
+  date: string;
+  snippet: string;
+  memory: IndexedMemory;
+  matches?: SearchLineMatch[];
+  totalMatches?: number;
+}
+
+export type SearchResult = TaskSearchResult | NoteSearchResult | JournalSearchResult | ProjectSearchResult | MemorySearchResult;
+
+// --- Memory (milestone 44) — server/src/types.ts + lib/index/queries.ts ---
+
+export const MEMORY_TYPES = ['profile', 'preference', 'decision', 'fact', 'reference'] as const;
+export type MemoryType = (typeof MEMORY_TYPES)[number];
+
+export interface MemoryFrontmatter {
+  type: MemoryType;
+  description: string;
+  created: string;
+  updated: string;
+  /** `user` (written in the app) or the MCP client's name. */
+  source: string;
+  tags: string[];
+  supersedes: string | null;
+  validUntil: string | null;
+  status: 'active' | 'pending';
+  proposal?: 'forget';
+}
+
+export interface Memory {
+  slug: string;
+  frontmatter: MemoryFrontmatter;
+  body: string;
+}
+
+export interface IndexedMemory {
+  slug: string;
+  type: MemoryType;
+  description: string;
+  created: string;
+  updated: string;
+  source: string;
+  tags: string[];
+  supersedes: string | null;
+  validUntil: string | null;
+  status: 'active' | 'pending';
+  proposal: 'forget' | null;
+  body: string;
+}
+
+/** `GET /api/memory` row: the index entry plus what recall does with it. */
+export interface MemoryListItem extends IndexedMemory {
+  supersededBy: string | null;
+  expired: boolean;
+  recallable: boolean;
+}
 
 /** A 1-based line + column — a tab's remembered cursor (milestone 38). Not a
  * raw offset, so it still lands somewhere sensible after the file changed. */

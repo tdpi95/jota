@@ -211,13 +211,27 @@
     },
     "agentAccess": {
       "sectionTitle": "Quyền truy cập của agent (MCP)",
-      "intro": "Bất kỳ AI agent nào hỗ trợ MCP (Claude Desktop, Claude Code, Codex, v.v.) đều có thể đọc và chỉnh sửa công việc cũng như nhật ký của không gian làm việc này thông qua máy chủ MCP tích hợp sẵn của jota. Thêm nó vào cấu hình agent của bạn, trỏ đến điểm khởi chạy bên dưới.",
+      "intro": "Bất kỳ AI agent nào hỗ trợ MCP (Claude Desktop, Claude Code, Codex, v.v.) đều có thể đọc và chỉnh sửa công việc, nhật ký, ghi chú và ghi nhớ của không gian làm việc này thông qua máy chủ MCP tích hợp sẵn của jota. Thêm nó vào cấu hình agent của bạn, trỏ đến điểm khởi chạy bên dưới.",
       "activeWorkspaceNote": "Các đoạn cấu hình này nhắm đến không gian làm việc mà jota đang mở — hiện tại đó là {{path}}.",
       "noActiveWorkspaceNote": "Hiện không có không gian làm việc nào đang mở trong jota — hãy mở một cái ở trên, nếu không agent sẽ không có không gian làm việc để nhắm đến trừ khi bạn tự thêm JOTA_WORKSPACE (xem bên dưới).",
       "pinWorkspaceNote": "Muốn agent luôn nhắm đến không gian làm việc này, kể cả khi bạn chuyển sang không gian khác trong jota (hoặc muốn chạy mà không cần mở cửa sổ jota)? Hãy thêm \"JOTA_WORKSPACE\": \"{{path}}\" vào env của lệnh.",
       "claudeDesktopLabel": "Claude Desktop — claude_desktop_config.json",
       "codexLabel": "Codex CLI — ~/.codex/config.toml",
       "claudeCodeLabel": "Dùng Claude Code thay thế?",
+      "scope": {
+        "label": "Trợ lý được làm gì",
+        "write": "Mọi thứ",
+        "writeHint": "đọc và ghi công việc, nhật ký, ghi chú và ghi nhớ",
+        "propose": "Đề xuất ghi nhớ",
+        "proposeHint": "đọc mọi thứ; ghi nhớ mới, chỉnh sửa và xoá chờ bạn duyệt ở trang Ghi nhớ",
+        "read": "Chỉ đọc",
+        "readHint": "không thay đổi gì"
+      },
+      "privacy": {
+        "title": "Giấu khỏi trợ lý",
+        "intro": "Trợ lý không bao giờ thấy các dự án này và công việc của chúng. Để giấu một công việc, ghi chú, ngày nhật ký hay ghi nhớ, gắn thẻ private.",
+        "noProjects": "Chưa có dự án nào."
+      },
       "copy": "Sao chép",
       "copied": "Đã sao chép!"
     },
@@ -290,6 +304,7 @@
       "notes": "Ghi chú",
       "journal": "Nhật ký",
       "calendar": "Lịch",
+      "memory": "Ghi nhớ",
       "settings": "Cài đặt"
     }
   },
@@ -482,6 +497,7 @@
     "searchHint": "Gõ, hoặc chọn một thẻ ở trên, để tìm trong mọi công việc, ghi chú, nhật ký và dự án.",
     "searchResultType": {
       "note": "Ghi chú",
+      "memory": "Ghi nhớ",
       "journal": "Nhật ký",
       "project": "Dự án"
     },
@@ -605,6 +621,66 @@
     "loading": "Đang tải ghi chú…",
     "empty": "Chưa có ghi chú nào — tạo một ghi chú để bắt đầu.",
     "noMatches": "Không có ghi chú nào khớp."
+  },
+  "memory": {
+    "title": "Ghi nhớ",
+    "count_one": "{{count}} ghi nhớ trợ lý dùng",
+    "count_other": "{{count}} ghi nhớ trợ lý dùng",
+    "intro": "Những điều trợ lý AI ghi nhớ về bạn, dùng chung cho mọi trợ lý kết nối qua MCP. Mỗi ghi nhớ là một tệp nhỏ trong thư mục memory của không gian làm việc — hãy sửa hoặc xoá điều gì sai.",
+    "add": "+ Thêm ghi nhớ",
+    "loading": "Đang tải ghi nhớ…",
+    "searchPlaceholder": "Tìm ghi nhớ…",
+    "empty": "Chưa có ghi nhớ nào. Trợ lý sẽ thêm khi bạn kể điều đáng nhớ, hoặc bạn tự thêm.",
+    "noMatches": "Không có ghi nhớ nào khớp.",
+    "sourceYou": "bạn",
+    "showHistory_one": "Hiện {{count}} ghi nhớ đã thay hoặc hết hạn",
+    "showHistory_other": "Hiện {{count}} ghi nhớ đã thay hoặc hết hạn",
+    "edit": "Sửa",
+    "delete": "Xoá",
+    "confirmDelete": "Xoá ghi nhớ “{{description}}”? Nó vẫn còn trong lịch sử của không gian làm việc.",
+    "validUntil": "đến {{date}}",
+    "expired": "hết hạn {{date}}",
+    "replacedBy": "đã thay bằng “{{description}}”",
+    "type": {
+      "profile": "Hồ sơ",
+      "preference": "Sở thích",
+      "decision": "Quyết định",
+      "fact": "Sự thật",
+      "reference": "Tham chiếu"
+    },
+    "typeHint": {
+      "profile": "bạn là ai",
+      "preference": "bạn thích làm việc thế nào",
+      "decision": "lựa chọn bạn đã đưa ra",
+      "fact": "điều đúng về thế giới của bạn",
+      "reference": "mọi thứ nằm ở đâu"
+    },
+    "inbox": {
+      "title_one": "Chờ bạn duyệt ({{count}})",
+      "title_other": "Chờ bạn duyệt ({{count}})",
+      "intro": "Một trợ lý có quyền “đề xuất” gợi ý những điều này. Trợ lý chưa dùng chúng cho đến khi bạn duyệt.",
+      "new": "Ghi nhớ mới",
+      "replaces": "Thay cho “{{description}}”",
+      "forget": "Quên “{{description}}”",
+      "approve": "Duyệt",
+      "edit": "Sửa",
+      "reject": "Từ chối"
+    },
+    "form": {
+      "type": "Loại",
+      "description": "Mô tả",
+      "descriptionPlaceholder": "Một dòng, ví dụ: Thích câu trả lời ngắn kèm một đề xuất",
+      "body": "Chi tiết (không bắt buộc)",
+      "bodyPlaceholder": "Ngữ cảnh dài hơn, markdown",
+      "tags": "Thẻ",
+      "privateHint": "Gắn thẻ private để giấu khỏi mọi trợ lý.",
+      "validUntil": "Có hiệu lực đến (không bắt buộc)",
+      "related": "Những ghi nhớ này có vẻ cùng một ý. Hãy sửa một trong số đó, hoặc vẫn lưu:",
+      "saveAnyway": "Vẫn lưu",
+      "save": "Lưu",
+      "saveApprove": "Lưu và duyệt",
+      "cancel": "Huỷ"
+    }
   },
   "noteDetail": {
     "allNotes": "← Tất cả ghi chú",

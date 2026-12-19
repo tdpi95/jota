@@ -4746,3 +4746,174 @@ a.wikilink:hover {
   color: var(--danger);
   margin-top: 6px;
 }
+
+/* Memory page (milestone 44) */
+.memory-intro {
+  font-size: 12.5px;
+  color: var(--ink-muted);
+  max-width: 640px;
+  margin: -6px 0 16px;
+  line-height: 1.5;
+}
+.memory-inbox {
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  border-radius: 14px;
+  padding: 16px 18px 8px;
+  margin-bottom: 22px;
+}
+.memory-inbox .memory-intro {
+  margin: 0 0 12px;
+}
+.memory-group {
+  margin-bottom: 22px;
+}
+.memory-group-hint {
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--ink-muted);
+  margin-left: 6px;
+}
+.memory-card {
+  background: var(--paper-card);
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  padding: 12px 16px;
+  margin-bottom: 8px;
+  position: relative;
+}
+.memory-card-history {
+  opacity: 0.62;
+}
+.memory-card-highlight {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.memory-card-pending {
+  margin-bottom: 10px;
+}
+.memory-proposal-kind {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+  margin-bottom: 6px;
+}
+.memory-description {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+  padding-right: 110px;
+}
+.memory-card-pending .memory-description {
+  padding-right: 0;
+}
+.memory-body {
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: var(--ink-muted);
+  white-space: pre-wrap;
+  line-height: 1.5;
+}
+.memory-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+.memory-source {
+  font-weight: 700;
+  padding: 1px 8px;
+  border-radius: 20px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.memory-source-user {
+  background: var(--surface-muted);
+  color: var(--ink-muted);
+}
+.memory-flag {
+  color: var(--danger);
+}
+.memory-card-actions {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  display: flex;
+  gap: 6px;
+}
+.memory-history-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  margin-left: 6px;
+  cursor: pointer;
+}
+.memory-form {
+  max-width: 640px;
+}
+.memory-form-hint {
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+.memory-form .field-warning ul {
+  margin: 6px 0 0 18px;
+}
+
+/* Settings → Agent access: scope and hidden projects (milestone 44) */
+.mcp-scope-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.5px;
+}
+.mcp-scope-option {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  cursor: pointer;
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 400;
+  color: var(--ink);
+}
+.form-field .mcp-scope-option {
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--ink);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.agent-privacy {
+  margin-top: 20px;
+  max-width: 520px;
+}
+/* Same look as `.form-field label` (the scope choice just above). */
+.agent-privacy-title {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 4px;
+}
+.agent-privacy-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+.agent-privacy-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  cursor: pointer;
+}

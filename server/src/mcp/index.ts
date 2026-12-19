@@ -13,7 +13,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { ensureGitHistory } from '../lib/vaultGit.js';
 import { scaffoldWorkspaceDirs } from '../lib/workspaces.js';
 import { getActiveWorkspace, listWorkspaces } from '../services/workspaces.js';
-import { registerTools, type DefaultWorkspace } from './tools.js';
+import { MCP_INSTRUCTIONS, parseMcpScope, registerTools, type DefaultWorkspace } from './tools.js';
 
 /**
  * Resolves this process's *default* workspace, once, at startup:
@@ -54,13 +54,17 @@ async function main() {
   scaffoldWorkspaceDirs(workspacePath);
   ensureGitHistory(workspacePath);
 
-  const server = new McpServer({ name: 'jota', version: '0.1.0' });
-  registerTools(server, defaultWorkspace);
+  // JOTA_MCP_SCOPE (milestone 44): read | propose | write (default). Set per
+  // MCP config, so each assistant gets its own; Phase 8's tokens will carry
+  // the same scope for remote MCP.
+  const scope = parseMcpScope(process.env.JOTA_MCP_SCOPE);
+  const server = new McpServer({ name: 'jota', version: '0.1.0' }, { instructions: MCP_INSTRUCTIONS });
+  registerTools(server, defaultWorkspace, { scope });
 
   const transport = new StdioServerTransport();
   await server.connect(transport);
   // stderr only — stdout is the JSON-RPC transport channel.
-  console.error(`jota MCP server running on stdio, default workspace: ${workspacePath} (tools take an optional "workspace" argument to reach any other)`);
+  console.error(`jota MCP server running on stdio, default workspace: ${workspacePath}, scope: ${scope} (tools take an optional "workspace" argument to reach any other)`);
 }
 
 main().catch((err) => {

@@ -16,6 +16,9 @@ import type {
   JournalEntry,
   JournalEntryFull,
   JournalEntrySummary,
+  Memory,
+  MemoryListItem,
+  MemoryType,
   Note,
   ProjectSummary,
   PullResult,
@@ -313,6 +316,58 @@ export function putNoteRaw(slug: string, content: string): Promise<{ note: Note 
 
 export function deleteNote(slug: string): Promise<void> {
   return request(`/notes/${encodeURIComponent(slug)}`, { method: 'DELETE' });
+}
+
+// --- Memory (milestone 44) ---
+
+export function listMemories(): Promise<{ memories: MemoryListItem[] }> {
+  return request('/memory');
+}
+
+export interface MemoryInput {
+  type?: MemoryType;
+  description?: string;
+  body?: string;
+  tags?: string[];
+  validUntil?: string | null;
+  supersedes?: string | null;
+}
+
+/** 409 with `related` when memories that look like the same fact exist —
+ * returned, not thrown, so the form can show them; `force` writes anyway. */
+export async function createMemory(
+  input: MemoryInput & { force?: boolean },
+): Promise<{ memory: Memory; related?: undefined } | { memory?: undefined; related: MemoryListItem[]; error: string }> {
+  const res = await fetch('/api/memory', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) });
+  const body = await res.json().catch(() => ({}));
+  if (res.status === 409 && Array.isArray(body.related)) return { related: body.related, error: body.error };
+  if (!res.ok) throw new ApiError(typeof body.error === 'string' ? body.error : `request failed (${res.status})`, res.status);
+  return body;
+}
+
+export function updateMemory(slug: string, input: MemoryInput): Promise<{ memory: Memory }> {
+  return request(`/memory/${encodeURIComponent(slug)}`, { method: 'PATCH', body: JSON.stringify(input) });
+}
+
+export function deleteMemory(slug: string): Promise<void> {
+  return request(`/memory/${encodeURIComponent(slug)}`, { method: 'DELETE' });
+}
+
+export function approveMemory(slug: string): Promise<{ memory: Memory | null }> {
+  return request(`/memory/${encodeURIComponent(slug)}/approve`, { method: 'POST' });
+}
+
+export function rejectMemory(slug: string): Promise<void> {
+  return request(`/memory/${encodeURIComponent(slug)}/reject`, { method: 'POST' });
+}
+
+/** Projects agents never see over MCP (the #private tag works on top). */
+export function getMcpPrivacy(): Promise<{ excludedProjects: string[] }> {
+  return request('/workspaces/active/mcp-privacy');
+}
+
+export function setMcpPrivacy(excludedProjects: string[]): Promise<{ excludedProjects: string[] }> {
+  return request('/workspaces/active/mcp-privacy', { method: 'PUT', body: JSON.stringify({ excludedProjects }) });
 }
 
 // --- Vault history/backup (`HistoryPanel`, milestone 15) ---

@@ -8,7 +8,7 @@
 
 import { openIndexDb } from './db.js';
 import type { LineMatch } from '../searchLines.js';
-import type { ChecklistItem, TaskPriority, TaskStatus } from '../../types.js';
+import type { ChecklistItem, MemoryStatus, MemoryType, TaskPriority, TaskStatus } from '../../types.js';
 
 export interface IndexedTask {
   id: string;
@@ -344,7 +344,7 @@ export function querySearchNotes(workspacePath: string, q: string): IndexedNote[
 // LIKE-based queries above also match task description, note body, journal
 // body, and project description. ---
 
-export type SearchContentType = 'task' | 'note' | 'journal' | 'project';
+export type SearchContentType = 'task' | 'note' | 'journal' | 'project' | 'memory';
 
 export interface SearchInput {
   query: string;
@@ -406,7 +406,18 @@ interface ProjectSearchResult {
   totalMatches?: number;
 }
 
-export type SearchResult = TaskSearchResult | NoteSearchResult | JournalSearchResult | ProjectSearchResult;
+interface MemorySearchResult {
+  type: 'memory';
+  /** The memory's `updated` date. */
+  date: string;
+  snippet: string;
+  memory: IndexedMemory;
+  /** Where in the body the query hit (filled in by services/search.ts). */
+  matches?: LineMatch[];
+  totalMatches?: number;
+}
+
+export type SearchResult = TaskSearchResult | NoteSearchResult | JournalSearchResult | ProjectSearchResult | MemorySearchResult;
 
 /**
  * Turns free text into an FTS5 MATCH expression: each whitespace-separated
@@ -460,7 +471,7 @@ export function queryFullTextSearch(workspacePath: string, input: SearchInput): 
   const types =
     input.types && input.types.length > 0
       ? new Set(input.types)
-      : new Set<SearchContentType>(['task', 'note', 'journal', 'project']);
+      : new Set<SearchContentType>(['task', 'note', 'journal', 'project', 'memory']);
 
   const db = openIndexDb(workspacePath);
   try {
@@ -562,6 +573,23 @@ export function queryFullTextSearch(workspacePath: string, input: SearchInput): 
       }
     }
 
+    if (types.has('memory')) {
+      const rows = db
+        .prepare(
+          `SELECT ${MEMORY_COLUMNS}, ${SNIPPET_EXPR('memories_fts')} AS snippet
+           FROM memories_fts
+           JOIN memories m ON m.slug = memories_fts.slug
+           WHERE memories_fts MATCH ?
+           ORDER BY bm25(memories_fts)
+           LIMIT 100`,
+        )
+        .all(matchQuery) as unknown as (MemoryRow & { snippet: string })[];
+      for (const row of rows) {
+        const date = row.updated.slice(0, 10);
+        if (inRange(date, input.from, input.to)) results.push({ type: 'memory', date, snippet: row.snippet, memory: mapMemoryRow(row) });
+      }
+    }
+
     results.sort((a, b) => b.date.localeCompare(a.date));
     return results.slice(0, 50);
   } finally {
@@ -589,6 +617,89 @@ export function queryWikilinkSources(workspacePath: string, targets: string[]): 
       )
       .all(...targets) as { source_kind: WikilinkSource['kind']; source_id: string }[];
     return rows.map((r) => ({ kind: r.source_kind, id: r.source_id }));
+  } finally {
+    db.close();
+  }
+}
+
+// --- Memory (milestone 44, PLAN.md "Memory") ---
+
+export interface IndexedMemory {
+  slug: string;
+  type: MemoryType;
+  description: string;
+  created: string;
+  updated: string;
+  source: string;
+  tags: string[];
+  supersedes: string | null;
+  validUntil: string | null;
+  status: MemoryStatus;
+  proposal: 'forget' | null;
+  /** Encrypted spans stripped, like the notes index. */
+  body: string;
+}
+
+interface MemoryRow {
+  slug: string;
+  type: MemoryType;
+  description: string;
+  created: string;
+  updated: string;
+  source: string;
+  tags: string;
+  supersedes: string | null;
+  valid_until: string | null;
+  status: MemoryStatus;
+  proposal: string | null;
+  body: string;
+}
+
+const MEMORY_COLUMNS =
+  'm.slug, m.type, m.description, m.created, m.updated, m.source, m.tags, m.supersedes, m.valid_until, m.status, m.proposal, m.body';
+
+function mapMemoryRow(row: MemoryRow): IndexedMemory {
+  return {
+    slug: row.slug,
+    type: row.type,
+    description: row.description,
+    created: row.created,
+    updated: row.updated,
+    source: row.source,
+    tags: JSON.parse(row.tags) as string[],
+    supersedes: row.supersedes,
+    validUntil: row.valid_until,
+    status: row.status,
+    proposal: row.proposal === 'forget' ? 'forget' : null,
+    body: row.body,
+  };
+}
+
+/** Every memory, most recently updated first. */
+export function queryAllMemories(workspacePath: string): IndexedMemory[] {
+  const db = openIndexDb(workspacePath);
+  try {
+    const rows = db.prepare(`SELECT ${MEMORY_COLUMNS} FROM memories m ORDER BY m.updated DESC`).all() as unknown as MemoryRow[];
+    return rows.map(mapMemoryRow);
+  } finally {
+    db.close();
+  }
+}
+
+/** Memories sharing any of `words` (FTS5 OR, prefix match), best match first —
+ * the candidates `remember`'s duplicate check compares against. */
+export function queryMemoryCandidates(workspacePath: string, words: string[], limit = 10): IndexedMemory[] {
+  const terms = words.filter(Boolean).map((w) => `"${w.replace(/"/g, '""')}"*`);
+  if (terms.length === 0) return [];
+  const db = openIndexDb(workspacePath);
+  try {
+    const rows = db
+      .prepare(
+        `SELECT ${MEMORY_COLUMNS} FROM memories_fts JOIN memories m ON m.slug = memories_fts.slug
+         WHERE memories_fts MATCH ? ORDER BY bm25(memories_fts) LIMIT ?`,
+      )
+      .all(terms.join(' OR '), limit) as unknown as MemoryRow[];
+    return rows.map(mapMemoryRow);
   } finally {
     db.close();
   }

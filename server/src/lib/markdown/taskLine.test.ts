@@ -7,6 +7,7 @@ import path from 'node:path';
 import { parseProjectFile, serializeProjectFile, tasksOfProject } from './project.js';
 import { parseJournalFile, serializeJournalFile } from './journal.js';
 import { parseNoteFile, serializeNoteFile } from './note.js';
+import { parseMemoryFile, serializeMemoryFile } from './memory.js';
 import { formatDuration, parseDuration, parseProjectBody, serializeTask, tasksOf } from './taskLine.js';
 import type { Task } from '../../types.js';
 
@@ -108,6 +109,38 @@ test('journal file parses frontmatter and body', () => {
     parsed.body,
     'Spent most of the day on homepage copy. Feeling good about the direction.\n\nNeed to follow up with Linh about licensing tomorrow.\n',
   );
+});
+
+test('memory file round-trips byte-for-byte (parse -> serialize)', () => {
+  const original = fixture('memory-sample.md');
+  assert.strictEqual(serializeMemoryFile(parseMemoryFile(original)), original);
+});
+
+test('memory file parses frontmatter and body', () => {
+  const parsed = parseMemoryFile(fixture('memory-sample.md'));
+  assert.deepEqual(parsed.frontmatter, {
+    type: 'preference',
+    description: 'Prefers short answers with a recommendation, not a survey of options',
+    created: '2026-12-10T09:15:00.000Z',
+    updated: '2026-12-11T08:00:00.000Z',
+    source: 'claude-code',
+    tags: ['communication'],
+    supersedes: null,
+    validUntil: null,
+    status: 'active',
+  });
+  assert.equal(parsed.body, 'Asked for this explicitly after a long comparison table. See [[Writing style]].\n');
+});
+
+test('a hand-edited memory file with wrong shapes is coerced, not rejected', () => {
+  const parsed = parseMemoryFile(['---', 'type: hobby', 'description: 42', 'tags: solo', 'validUntil: soon', 'status: maybe', 'proposal: forget', '---', ''].join('\n'));
+  assert.equal(parsed.frontmatter.type, 'fact');
+  assert.equal(parsed.frontmatter.description, '42');
+  assert.deepEqual(parsed.frontmatter.tags, []);
+  assert.equal(parsed.frontmatter.validUntil, null);
+  assert.equal(parsed.frontmatter.status, 'active');
+  assert.equal(parsed.frontmatter.source, 'user');
+  assert.equal(parsed.frontmatter.proposal, 'forget');
 });
 
 test('note file round-trips byte-for-byte (parse -> serialize)', () => {

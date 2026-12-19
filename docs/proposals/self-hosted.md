@@ -1,10 +1,10 @@
 # Proposal: self-hosted jota (web UI from anywhere + remote AI assistants)
 
-> **Status: draft. Phases 0, 1, 2 and 3 are adopted** (in [PLAN.md](../../PLAN.md) as milestones 40, 41, 42 and 43); the rest is not in PLAN.md yet. Several points below reverse or extend settled decisions (marked **⚠ reverses a settled decision**) and need an explicit yes before they go in. Once agreed, the adopted parts move into PLAN.md as milestones 40+ and this file is deleted or kept as history.
+> **Status: draft. Phases 0, 1, 2, 3 and 4 are adopted** (in [PLAN.md](../../PLAN.md) as milestones 40, 41, 42, 43 and 44); the rest is not in PLAN.md yet. Several points below reverse or extend settled decisions (marked **⚠ reverses a settled decision**) and need an explicit yes before they go in. Once agreed, the adopted parts move into PLAN.md as milestones 40+ and this file is deleted or kept as history.
 >
 > **Decided 2026-12-18:** retire Electron (decision 1). Alerts go through a Telegram or Zalo bot (decision 12). Offline desktop use is covered by running the same server locally (Phase 1). Also decided the same day: local mode has no password by default (13), the server alone sends alerts when a laptop and a server share a vault (14), the desktop download ships a portable Node runtime (15), Zalo alerts carry a link instead of reply actions and Zalo polling is used only for pairing (Phase 2), Git isn't bundled on Windows, and Firefox can install the app. The rest is still open.
 >
-> **Adopted 2026-12-19:** Phase 0 is built as milestone 40 (PLAN.md "Local server hardening — milestone 40"). Phase 1 is built as milestone 41 (PLAN.md "Local mode — milestone 41"), verified on Linux; macOS/Windows and a reboot test are still open. Phase 2 is built as milestone 42 (PLAN.md "Alerts — milestone 42"). Phase 3 is built as milestone 43 (PLAN.md "Desktop shell"): Electron is gone from the repo.
+> **Adopted 2026-12-19:** Phase 0 is built as milestone 40 (PLAN.md "Local server hardening — milestone 40"). Phase 1 is built as milestone 41 (PLAN.md "Local mode — milestone 41"), verified on Linux; macOS/Windows and a reboot test are still open. Phase 2 is built as milestone 42 (PLAN.md "Alerts — milestone 42"). Phase 3 is built as milestone 43 (PLAN.md "Desktop shell"): Electron is gone from the repo. Phase 4 is built as milestone 44 (PLAN.md "Memory — milestone 44"), with decisions 5, 7 and 8 settled below.
 
 ## Goal
 
@@ -160,6 +160,8 @@ Work:
 Verify: a fresh machine goes from download to a working, offline jota with alerts arriving in Telegram (and in Zalo) and no Electron anywhere; an existing Electron user's `~/.jota` and workspaces open unchanged; a repo-wide search for `electron` finds only history (progress notes, git); `npm test -w server`.
 
 ### Phase 4 — jota as the AI assistants' memory (milestone 44)
+
+**Decided (2026-12-19), built as milestone 44.** A new `memory/` content type; a `#private` tag plus a per-install list of excluded projects; the approval inbox built now, with `JOTA_MCP_SCOPE` (read/propose/write) chosen per MCP config until Phase 8's tokens carry the scope. PLAN.md "Memory — milestone 44" is the current design; where this section differs, PLAN.md wins.
 
 Goal: any connected assistant (ChatGPT, Claude, Claude Code, Codex) starts a conversation already knowing who you are, what you're working on and what was decided before, and saves new durable facts back. One memory, shared by every assistant, stored as markdown you can read, edit and undo. No AI model change is needed: this is data plus MCP tools, and works with any MCP-capable assistant.
 
@@ -408,10 +410,10 @@ Sources: [Basic Memory README](https://raw.githubusercontent.com/basicmachines-c
 2. **Exposure.** Public HTTPS (needed for ChatGPT / Claude.ai connectors) vs. private network only (Tailscale; web UI + local MCP clients only). Recommendation: public HTTPS with built-in auth, so hosted assistants work. That's the stated goal.
 3. **Active workspace per device vs. one global.** Recommendation: per device (Phase 9). Global is acceptable in early phases if you mostly use one workspace.
 4. **Server-side time zone for reminders** (reverses the "server never decides local time" rule). Recommendation: yes, single configured zone.
-5. **Hosted assistants' write access.** Three scopes: `read`, `propose` (memory writes wait in an inbox for your approval) and `write`. Recommendation: the consent screen defaults to `propose`; `write` is an explicit choice per grant.
+5. **Hosted assistants' write access.** *(Partly decided 2026-12-19: the three scopes exist from milestone 44, set per local MCP config with `JOTA_MCP_SCOPE`, default `write`; the consent-screen default is still open for Phase 8.)* Three scopes: `read`, `propose` (memory writes wait in an inbox for your approval) and `write`. Recommendation: the consent screen defaults to `propose`; `write` is an explicit choice per grant.
 6. **Pull milestone 22 (concurrent-write safety) ahead of remote write access.** Recommendation: yes.
-7. **Memory storage (Phase 4):** a new `memory/` content type, or notes with a `kind: memory` field. Recommendation: the new content type, so assistant-written facts don't clutter your notes and the recall briefing can load them cheaply. Adds a content type, so it needs a yes per CLAUDE.md.
-8. **Private boundary (Phase 4):** a `private` tag, excluded projects/folders, or both. Recommendation: both, with the tag as the everyday tool.
+7. **Memory storage (Phase 4):** *(Decided 2026-12-19: the new `memory/` content type.)* a new `memory/` content type, or notes with a `kind: memory` field. Recommendation: the new content type, so assistant-written facts don't clutter your notes and the recall briefing can load them cheaply. Adds a content type, so it needs a yes per CLAUDE.md.
+8. **Private boundary (Phase 4):** *(Decided 2026-12-19: both — a `private` tag and excluded projects.)* a `private` tag, excluded projects/folders, or both. Recommendation: both, with the tag as the everyday tool.
 9. **Memory before or after self-hosting.** Recommendation: before. It works today over stdio with Claude Code / Claude Desktop, so you can find out whether the recall habit actually sticks before investing in the server, and the tool design carries over to `/mcp` unchanged.
 10. **Phase 5 storage and grammar:** the `## Plan` journal section (5.1), the reserved `inbox` project with capture through the Phase 2 bot (5.3), and the `@every(...)` task token with "next occurrence on completion" semantics and `#habit` streaks (5.4). Recommendation: yes to all three; 5.4 is the only on-disk grammar change.
 11. **Phase 5 placement.** Recommendation: 5.1 and 5.2 right after Phase 4 (they make the memory and agent access visible and trustworthy), 5.3–5.5 after that, all before self-hosting, since each works over local stdio MCP.

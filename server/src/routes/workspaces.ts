@@ -3,6 +3,7 @@
 
 import { Router } from 'express';
 
+import * as privacyService from '../services/privacy.js';
 import * as workspaceService from '../services/workspaces.js';
 
 const router = Router();
@@ -13,6 +14,23 @@ router.get('/', (_req, res) => {
 
 router.get('/active', (_req, res) => {
   res.json({ workspace: workspaceService.getActiveWorkspace() });
+});
+
+// What agents may see over MCP (milestone 44): the excluded-project list.
+router.get('/active/mcp-privacy', (_req, res, next) => {
+  try {
+    res.json(privacyService.getActiveMcpPrivacy());
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.put('/active/mcp-privacy', (req, res, next) => {
+  try {
+    res.json(privacyService.setActiveMcpPrivacy(req.body?.excludedProjects));
+  } catch (err) {
+    next(err);
+  }
 });
 
 // Daily reminder (PLAN.md milestone 17), scoped to the active workspace:

@@ -31,6 +31,12 @@ export const NAV_ICONS: Record<string, React.ReactNode> = {
       <path d="M16 2v4M8 2v4M3 10h18" />
     </svg>
   ),
+  memory: (
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M9.5 3a3.5 3.5 0 0 0-3.4 4.3A3.5 3.5 0 0 0 4 13.5a3.5 3.5 0 0 0 2.5 3.4A3.5 3.5 0 0 0 12 19.5V4.6A3.5 3.5 0 0 0 9.5 3z" />
+      <path d="M14.5 3a3.5 3.5 0 0 1 3.4 4.3 3.5 3.5 0 0 1 2.1 6.2 3.5 3.5 0 0 1-2.5 3.4A3.5 3.5 0 0 1 12 19.5" />
+    </svg>
+  ),
   settings: (
     <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
       <circle cx="12" cy="12" r="3" />
