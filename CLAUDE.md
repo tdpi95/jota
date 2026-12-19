@@ -13,8 +13,8 @@ A personal, local-first daily-tasks + journal app backed entirely by plain markd
 - **Agent access is via MCP**, not a custom chat feature — a local stdio MCP server (`server/src/mcp/`) exposes full read+write tools over the same service layer the REST API uses, targeting an explicit workspace via `JOTA_WORKSPACE`.
 - **Every workspace is its own git repo**, auto-committed on every write, tagged by origin (`[api]` vs `[mcp:<tool>]`) — this is the undo mechanism for unwanted agent edits, independent of the REST API's SQLite index.
 - **Business logic lives in `server/src/services/*.ts`**, not in Express route handlers — both the REST routes and the MCP tools must call these same functions. Don't duplicate logic between the two front doors.
-- **Electron is a thin wrap, not an IPC rewrite**: the main process launches the Express server locally and points a `BrowserWindow` at it — the renderer still talks to `/api/...` over HTTP exactly as if it were a web app. The only things that go through the `electron/src/preload.ts` bridge are what a browser genuinely can't do: the native folder picker, launch-at-login, and reminder settings.
-- **Daily reminder** fires a native OS notification once a day if today's journal entry is still empty — tied to whichever workspace is currently active, not all workspaces. The app stays alive in the system tray after the window is closed (only "Quit" in the tray menu actually quits) so the reminder is reliable; start-at-login is on by default but toggleable in Settings.
+- **Electron is a thin wrap, not an IPC rewrite**: the main process launches the Express server locally and points a `BrowserWindow` at it — the renderer still talks to `/api/...` over HTTP exactly as if it were a web app. The only things that go through the `electron/src/preload.ts` bridge are what a browser genuinely can't do: the native folder picker and launch-at-login.
+- **Alerts** (daily journal reminder, task reminders, sync conflicts) are scheduled by the server (`server/src/services/alerts.ts`, milestone 42) and sent to a Telegram or Zalo bot, with an open jota window (or Electron's native notifications) as the fallback. The server decides local time: the OS zone in local mode, a `timeZone` preference in server mode.
 
 ## Architecture map
 
@@ -27,7 +27,7 @@ See PLAN.md for full detail; quick pointers:
 - `server/src/mcp/` — the MCP server (separate process, stdio transport).
 - `client/src/` — Vite/React/TanStack Query/React Router frontend.
 - `electron/src/main.ts` — app lifecycle, embeds the server, owns the `BrowserWindow`.
-- `electron/src/reminder.ts` — the daily-reminder scheduler.
+- `server/src/services/alerts.ts` + `alertBot.ts` — the alert scheduler and the Telegram/Zalo bot connection (milestone 42).
 - `design/` — the UI prototype canvas (source `.dc.html` files + a live editable link); see `design/README.md` before touching it.
 
 ## Working conventions for this project

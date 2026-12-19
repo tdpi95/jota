@@ -10,6 +10,7 @@ import NoteDetailPage from './pages/NoteDetailPage';
 import NotesListPage from './pages/NotesListPage';
 import ProjectDetailPage from './pages/ProjectDetailPage';
 import ProjectsListPage from './pages/ProjectsListPage';
+import AlertLinkPage from './pages/AlertLinkPage';
 import SettingsPage from './pages/SettingsPage';
 import { todayStr, yearOf } from './lib/date';
 import { UnsavedChangesProvider } from './lib/unsavedChanges';
@@ -42,6 +43,7 @@ export default function App() {
           <Route path="journal/:year/:date" element={<JournalDayPage />} />
           <Route path="calendar" element={<CalendarPage />} />
           <Route path="settings" element={<SettingsPage />} />
+          <Route path="a/:alertId" element={<AlertLinkPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

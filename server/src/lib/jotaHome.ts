@@ -42,3 +42,20 @@ export function getPort(env: NodeJS.ProcessEnv = process.env): number {
   }
   return DEFAULT_PORT;
 }
+
+/**
+ * `JOTA_PUBLIC_URL` (milestone 42): the URL people reach this server at,
+ * behind its reverse proxy. Alert links point here; Telegram's webhook needs
+ * it to be HTTPS. Null when unset or not an http(s) URL. No trailing slash.
+ */
+export function getPublicUrl(env: NodeJS.ProcessEnv = process.env): string | null {
+  const raw = env.JOTA_PUBLIC_URL?.trim();
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+    return url.toString().replace(/\/+$/, '');
+  } catch {
+    return null;
+  }
+}

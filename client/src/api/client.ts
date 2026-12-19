@@ -722,3 +722,120 @@ export async function uploadAttachment(folder: AttachmentFolder, file: File): Pr
 }
 
 export { ApiError };
+
+// --- Alerts (milestone 42, PLAN.md "Alerts") ---
+
+export type AlertChannelName = 'telegram' | 'zalo';
+
+export interface AlertBotStatus {
+  channel: AlertChannelName | null;
+  botName: string | null;
+  paired: boolean;
+  pairing: { code: string; expiresAt: string; link: string | null } | null;
+  telegramMode: 'polling' | 'webhook';
+  webhookAvailable: boolean;
+  webhookUrl: string | null;
+  webhookInfo: { pendingUpdates: number; lastError: string | null; lastErrorAt: string | null } | null;
+  lastError: string | null;
+}
+
+export interface AlertView {
+  id: string;
+  seq: number;
+  kind: 'journal' | 'task' | 'tasks' | 'sync-conflict' | 'test';
+  title: string;
+  lines: string[];
+  createdAt: string;
+  workspaceId: string | null;
+  workspaceName: string | null;
+  targetPath: string;
+  inApp: boolean;
+  delivery: 'bot' | 'pending' | 'in-app' | 'failed' | 'dropped';
+  canSnooze: boolean;
+  canDone: boolean;
+  resolved: { action: 'snoozed' | 'done'; at: string; until?: string } | null;
+}
+
+export interface WorkspaceAlertSettings {
+  enabled: boolean;
+  isDefault: boolean;
+  syncConfigured: boolean;
+}
+
+export interface TimeZoneSettings {
+  timeZone: string;
+  editable: boolean;
+  configured: string | null;
+  systemTimeZone: string;
+}
+
+export interface ReminderSettings {
+  enabled: boolean;
+  time: string | null;
+}
+
+export function getAlertBot(): Promise<AlertBotStatus> {
+  return request('/alerts/bot');
+}
+
+export function connectAlertBot(channel: AlertChannelName, token: string): Promise<AlertBotStatus> {
+  return request('/alerts/bot', { method: 'PUT', body: JSON.stringify({ channel, token }) });
+}
+
+export function disconnectAlertBot(): Promise<void> {
+  return request('/alerts/bot', { method: 'DELETE' });
+}
+
+export function restartAlertPairing(): Promise<AlertBotStatus> {
+  return request('/alerts/bot/pairing', { method: 'POST' });
+}
+
+export function setTelegramMode(mode: 'polling' | 'webhook'): Promise<AlertBotStatus> {
+  return request('/alerts/bot/telegram-mode', { method: 'PUT', body: JSON.stringify({ mode }) });
+}
+
+export function sendTestAlert(): Promise<{ ok: true }> {
+  return request('/alerts/test', { method: 'POST' });
+}
+
+export function getWorkspaceAlerts(): Promise<WorkspaceAlertSettings> {
+  return request('/alerts/workspace');
+}
+
+export function setWorkspaceAlerts(enabled: boolean): Promise<WorkspaceAlertSettings> {
+  return request('/alerts/workspace', { method: 'PUT', body: JSON.stringify({ enabled }) });
+}
+
+export function getAlertFeed(after: number): Promise<{ alerts: AlertView[]; latestSeq: number }> {
+  return request(`/alerts/feed?after=${after}`);
+}
+
+export function getAlert(id: string): Promise<{ alert: AlertView }> {
+  return request(`/alerts/${encodeURIComponent(id)}`);
+}
+
+export function snoozeAlert(id: string): Promise<{ alert: AlertView & { until: string } }> {
+  return request(`/alerts/${encodeURIComponent(id)}/snooze`, { method: 'POST' });
+}
+
+export function completeAlert(id: string): Promise<{ alert: AlertView }> {
+  return request(`/alerts/${encodeURIComponent(id)}/done`, { method: 'POST' });
+}
+
+export function getTimeZone(): Promise<TimeZoneSettings> {
+  return request('/preferences/time-zone');
+}
+
+export function setTimeZone(timeZone: string | null): Promise<TimeZoneSettings> {
+  return request('/preferences/time-zone', { method: 'PUT', body: JSON.stringify({ timeZone }) });
+}
+
+/** The daily journal reminder of the active workspace — now over REST in
+ * every mode, since the server sends it (milestone 42). */
+export function getReminderSettings(): Promise<ReminderSettings> {
+  return request('/workspaces/active/reminder');
+}
+
+export function setReminderSettings(settings: ReminderSettings): Promise<ReminderSettings> {
+  return request('/workspaces/active/reminder', { method: 'PUT', body: JSON.stringify(settings) });
+}

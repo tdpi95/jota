@@ -1,7 +1,7 @@
 import { Notification } from 'electron';
 
 // Helpers shared by the main-process pollers that show native notifications
-// (reminder.ts, syncNotifier.ts).
+// (alertNotifier.ts).
 
 // Electron's docs: a `Notification` that gets garbage-collected loses its
 // click/action handlers. Held here until it's dismissed or acted on.

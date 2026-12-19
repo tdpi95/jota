@@ -198,8 +198,19 @@ export function deleteTask(workspacePath: string, slug: string, taskId: string, 
   refreshLinkedTaskTitles(workspacePath, taskId, origin);
 }
 
+/** A task's status read from its project file, or null when the project or
+ * task is gone. For the alert outbox's "does this still matter" check. */
+export function readTaskStatus(workspacePath: string, slug: string, taskId: string): TaskStatus | null {
+  try {
+    const block = loadProjectFile(workspacePath, slug).blocks.find((b): b is TaskBlock => b.type === 'task' && b.task.id === taskId);
+    return block ? block.task.status : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Called by the Electron scheduler right before it shows a task reminder's
+ * Called by the alert scheduler right before it sends a task reminder's
  * notification: removes the one-shot `@remind(...)` token (PLAN.md "Task
  * reminders"). `expected` is the value the scheduler saw in the index; the
  * token is only removed if the file still holds exactly that value, so a

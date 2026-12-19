@@ -56,6 +56,12 @@ export interface WorkspaceEntry {
    * user clicks Push/Pull. Kept across provider switches and disconnects;
    * the scheduler simply does nothing while the provider is `none`. */
   autoSyncMinutes?: number | null;
+  /** Alerts (milestone 42, PLAN.md "Alerts"): whether this install sends
+   * this workspace's alerts to the bot and consumes its reminders.
+   * `undefined` means the default: on in server mode; in local mode on
+   * unless sync is configured, so a laptop sharing a vault with a jota
+   * server leaves alerts to the server and only shows them in-app. */
+  alertsEnabled?: boolean;
 }
 
 export interface DailyQuotePick {
@@ -179,6 +185,30 @@ export interface WorkspaceRegistry {
    * like the pins, never vault content, so each workspace comes back to its
    * own tab set. */
   tabsByWorkspace?: Record<string, TabsState>;
+  /** Server mode only (milestone 42): the IANA zone alerts are computed in.
+   * Local mode always uses the OS's zone. `undefined` → `TZ`, else UTC. */
+  timeZone?: string;
+  /** The alert bot (milestone 42). Lives here, in `JOTA_HOME`, never in a
+   * workspace or git; never returned to the browser as-is. */
+  alertBot?: AlertBotConfig | null;
+}
+
+export type AlertChannelName = 'telegram' | 'zalo';
+
+export interface AlertBotConfig {
+  channel: AlertChannelName;
+  token: string;
+  /** The bot's own handle (`getMe`), shown in Settings. */
+  botName: string | null;
+  /** The paired chat, or null while pairing. */
+  chatId: string | null;
+  /** One-time pairing code and its expiry (ISO), while pairing. */
+  pairingCode: string | null;
+  pairingExpiresAt: string | null;
+  /** Telegram only: how updates arrive. */
+  telegramMode: 'polling' | 'webhook';
+  /** Telegram webhook mode: the `secret_token` Telegram sends back. */
+  webhookSecret: string | null;
 }
 
 /** A note/journal tab's remembered editor view (milestone 38) — positions are
@@ -229,6 +259,13 @@ export function writeRegistry(registry: WorkspaceRegistry, homeDir?: string): vo
   const file = getRegistryPath(homeDir);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, JSON.stringify(registry, null, 2) + '\n', 'utf8');
+  // Holds the alert bot's token (milestone 42): owner-only. Best effort,
+  // a no-op on Windows.
+  try {
+    fs.chmodSync(file, 0o600);
+  } catch {
+    /* ignore */
+  }
 }
 
 /**

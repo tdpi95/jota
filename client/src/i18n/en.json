@@ -205,7 +205,7 @@
       "label": "Add to applications menu",
       "saveFailed": "Couldn't update the applications menu entry."
     },
-    "desktopOnlyNotice": "The daily reminder and launch-at-login toggle are only available in the desktop app.",
+    "desktopOnlyNotice": "Starting at login is only available in the desktop app.",
     "about": {
       "sectionTitle": "About",
       "version": "Version {{version}}"
@@ -226,7 +226,67 @@
       "copy": "Copy",
       "copied": "Copied!"
     },
-    "reminderElectronOnlyNotice": "The daily reminder only works in the Electron desktop app for now. It moves to a Telegram or Zalo bot in a later update."
+    "alerts": {
+      "sectionTitle": "Alerts",
+      "intro": "The daily journal reminder and task reminders. They go to a Telegram or Zalo bot, or show in an open jota window when there's no bot.",
+      "timeZone": {
+        "label": "Time zone",
+        "followsComputer": "Reminder times follow this computer's time zone ({{zone}}).",
+        "save": "Save",
+        "current": "Reminders use {{zone}}.",
+        "useBrowser": "Use this browser's ({{zone}})"
+      },
+      "bot": {
+        "label": "Chat bot",
+        "channel": {
+          "telegram": "Telegram",
+          "zalo": "Zalo"
+        },
+        "howTo": {
+          "telegram": "Create a bot with @BotFather in Telegram (/newbot) and paste the token it gives you.",
+          "zalo": "Create a bot in Zalo Bot Creator (its name starts with \"Bot\") and paste its token."
+        },
+        "tokenLabel": "Bot token",
+        "tokenPlaceholder": "123456:abc-XYZ…",
+        "connect": "Connect",
+        "connecting": "Checking…",
+        "connected": "{{channel}} bot {{name}} is connected but not paired with your chat yet.",
+        "paired": "Alerts go to your {{channel}} chat with {{name}}.",
+        "pairingHint": {
+          "telegram": "Send this code to @{{name}} from your own Telegram account:",
+          "zalo": "Send this code to {{name}} from your own Zalo account:"
+        },
+        "openTelegram": "Open the bot in Telegram (sends the code for you)",
+        "waiting": "Waiting for the code… Messages from any other chat are ignored.",
+        "pairingExpired": "The pairing code expired. Get a new one to pair.",
+        "newCode": "New code",
+        "repair": "Pair another chat",
+        "test": "Send a test alert",
+        "testSent": "Test alert sent. Check your chat.",
+        "disconnect": "Disconnect",
+        "modeLabel": "How Telegram's button presses arrive",
+        "mode": {
+          "polling": "Polling",
+          "webhook": "Webhook"
+        },
+        "modeHint": "Webhook: Telegram calls {{url}}. Polling needs no public address.",
+        "webhookUnavailable": "Webhook needs JOTA_PUBLIC_URL set to this server's public https:// address. Polling works everywhere.",
+        "webhookInfo": "Updates waiting at Telegram: {{count}}.",
+        "webhookLastError": "Last delivery error: {{error}}",
+        "receiveError": "Can't reach the bot right now: {{error}}"
+      },
+      "workspace": {
+        "label": "Send this workspace's alerts from here",
+        "hint": "Turn this off on a laptop that shares the vault with a jota server, so only the server sends them. An open jota window here still shows them.",
+        "syncWarning": "This workspace syncs. If a jota server also has it, both will send every alert: leave alerts on in one place only."
+      },
+      "browser": {
+        "label": "Notifications in this window",
+        "allow": "Allow notifications",
+        "on": "On: alerts the bot didn't get show here while jota is open.",
+        "blocked": "Blocked in this browser's site settings."
+      }
+    }
   },
   "appShell": {
     "nav": {
@@ -668,5 +728,15 @@
     "create": "Create",
     "createFailed": "Couldn't create the folder.",
     "useThisFolder": "Use this folder"
+  },
+  "alertBar": {
+    "snooze": "Snooze 10 min",
+    "markDone": "Done",
+    "snoozed": "Snoozed until {{time}}.",
+    "done": "Marked done.",
+    "dismiss": "Dismiss",
+    "expired": "This alert has expired.",
+    "opening": "Opening the alert…",
+    "home": "Go to the Dashboard"
   }
 }

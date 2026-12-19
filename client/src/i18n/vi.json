@@ -205,7 +205,7 @@
       "label": "Thêm vào menu ứng dụng",
       "saveFailed": "Không thể cập nhật mục trong menu ứng dụng."
     },
-    "desktopOnlyNotice": "Nhắc nhở hằng ngày và tùy chọn khởi động cùng hệ thống chỉ khả dụng trên ứng dụng desktop.",
+    "desktopOnlyNotice": "Tự khởi động khi đăng nhập chỉ có trong ứng dụng máy tính.",
     "about": {
       "sectionTitle": "Giới thiệu",
       "version": "Phiên bản {{version}}"
@@ -226,7 +226,67 @@
       "copy": "Sao chép",
       "copied": "Đã sao chép!"
     },
-    "reminderElectronOnlyNotice": "Lời nhắc hằng ngày hiện chỉ hoạt động trong ứng dụng desktop Electron. Trong bản cập nhật sau, lời nhắc sẽ được gửi qua bot Telegram hoặc Zalo."
+    "alerts": {
+      "sectionTitle": "Thông báo",
+      "intro": "Lời nhắc viết nhật ký hằng ngày và nhắc việc. Thông báo được gửi tới bot Telegram hoặc Zalo, hoặc hiện trong cửa sổ jota đang mở khi chưa có bot.",
+      "timeZone": {
+        "label": "Múi giờ",
+        "followsComputer": "Giờ nhắc theo múi giờ của máy này ({{zone}}).",
+        "save": "Lưu",
+        "current": "Lời nhắc dùng múi giờ {{zone}}.",
+        "useBrowser": "Dùng múi giờ của trình duyệt này ({{zone}})"
+      },
+      "bot": {
+        "label": "Bot chat",
+        "channel": {
+          "telegram": "Telegram",
+          "zalo": "Zalo"
+        },
+        "howTo": {
+          "telegram": "Tạo bot với @BotFather trên Telegram (/newbot) rồi dán token nhận được vào đây.",
+          "zalo": "Tạo bot trong Zalo Bot Creator (tên bắt đầu bằng \"Bot\") rồi dán token của bot vào đây."
+        },
+        "tokenLabel": "Token của bot",
+        "tokenPlaceholder": "123456:abc-XYZ…",
+        "connect": "Kết nối",
+        "connecting": "Đang kiểm tra…",
+        "connected": "Bot {{channel}} {{name}} đã kết nối nhưng chưa ghép với cuộc trò chuyện của bạn.",
+        "paired": "Thông báo được gửi tới cuộc trò chuyện {{channel}} của bạn với {{name}}.",
+        "pairingHint": {
+          "telegram": "Gửi mã này cho @{{name}} từ tài khoản Telegram của bạn:",
+          "zalo": "Gửi mã này cho {{name}} từ tài khoản Zalo của bạn:"
+        },
+        "openTelegram": "Mở bot trên Telegram (tự gửi mã giúp bạn)",
+        "waiting": "Đang chờ mã… Tin nhắn từ cuộc trò chuyện khác sẽ bị bỏ qua.",
+        "pairingExpired": "Mã ghép đã hết hạn. Lấy mã mới để ghép.",
+        "newCode": "Lấy mã mới",
+        "repair": "Ghép cuộc trò chuyện khác",
+        "test": "Gửi thông báo thử",
+        "testSent": "Đã gửi thông báo thử. Hãy xem cuộc trò chuyện của bạn.",
+        "disconnect": "Ngắt kết nối",
+        "modeLabel": "Cách nhận lượt bấm nút từ Telegram",
+        "mode": {
+          "polling": "Polling",
+          "webhook": "Webhook"
+        },
+        "modeHint": "Webhook: Telegram gọi tới {{url}}. Polling không cần địa chỉ công khai.",
+        "webhookUnavailable": "Webhook cần đặt JOTA_PUBLIC_URL là địa chỉ https:// công khai của máy chủ này. Polling dùng được ở mọi nơi.",
+        "webhookInfo": "Số cập nhật đang chờ ở Telegram: {{count}}.",
+        "webhookLastError": "Lỗi gửi gần nhất: {{error}}",
+        "receiveError": "Hiện không kết nối được tới bot: {{error}}"
+      },
+      "workspace": {
+        "label": "Gửi thông báo của không gian làm việc này từ đây",
+        "hint": "Tắt mục này trên laptop dùng chung kho với một máy chủ jota, để chỉ máy chủ gửi. Cửa sổ jota đang mở ở đây vẫn hiện thông báo.",
+        "syncWarning": "Không gian làm việc này có đồng bộ. Nếu một máy chủ jota cũng có nó, cả hai sẽ cùng gửi mọi thông báo: chỉ bật thông báo ở một nơi."
+      },
+      "browser": {
+        "label": "Thông báo trong cửa sổ này",
+        "allow": "Cho phép thông báo",
+        "on": "Đang bật: thông báo bot không nhận được sẽ hiện ở đây khi jota đang mở.",
+        "blocked": "Đã bị chặn trong cài đặt trang của trình duyệt."
+      }
+    }
   },
   "appShell": {
     "nav": {
@@ -668,5 +728,15 @@
     "create": "Tạo",
     "createFailed": "Không tạo được thư mục.",
     "useThisFolder": "Dùng thư mục này"
+  },
+  "alertBar": {
+    "snooze": "Nhắc lại sau 10 phút",
+    "markDone": "Xong",
+    "snoozed": "Sẽ nhắc lại lúc {{time}}.",
+    "done": "Đã đánh dấu xong.",
+    "dismiss": "Đóng",
+    "expired": "Thông báo này đã hết hạn.",
+    "opening": "Đang mở thông báo…",
+    "home": "Về Tổng quan"
   }
 }

@@ -42,6 +42,13 @@ function newDashboardTab(): Tab {
   return { id: newTabId(), path: '/', scrollY: 0 };
 }
 
+/** An alert link (milestone 42): `/a/<id>`, or the page it leads to with
+ * `?alert=`. The window was opened *for* it, so restoring the saved tabs
+ * must not replace it. */
+function isAlertLink(path: string): boolean {
+  return path.startsWith('/a/') || /[?&]alert=/.test(path);
+}
+
 /** Where a new tab (the "+" button) opens, given the page it was pressed on:
  * that page's listing — the notes list from a note, the projects list from a
  * project, the year's entries from a journal day — or the Dashboard where
@@ -226,10 +233,17 @@ export function TabsProvider({ scrollRef, children }: { scrollRef: RefObject<HTM
     // First load with nothing saved keeps whatever URL the window opened on; a
     // workspace switch starts at the Dashboard (the old workspace's page
     // wouldn't mean anything in the new one).
-    const initial: TabsState = usable ? saved : (() => {
+    let initial: TabsState = usable ? saved : (() => {
       const tab: Tab = switching ? newDashboardTab() : { id: newTabId(), path: pathRef.current, scrollY: 0 };
       return { tabs: [tab], activeId: tab.id };
     })();
+    // A window opened on an alert link keeps it, in a tab of its own (or
+    // the saved tab already on that page), on top of the restored set.
+    if (usable && !switching && isAlertLink(pathRef.current)) {
+      const existing = saved.tabs.find((t) => t.path === pathRef.current);
+      const tab: Tab = existing ?? { id: newTabId(), path: pathRef.current, scrollY: 0 };
+      initial = { tabs: existing ? saved.tabs : [...saved.tabs, tab], activeId: tab.id };
+    }
     const active = initial.tabs.find((t) => t.id === initial.activeId)!;
     stateRef.current = initial;
     setState(initial);

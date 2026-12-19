@@ -18,8 +18,7 @@ import { canCreateDesktopEntry, createDesktopEntry, isDesktopEntryInstalled, rem
 import { getFreePort } from './freePort';
 import { asLang, type Lang } from './i18n';
 import { getLaunchAtLogin, setLaunchAtLogin } from './loginItem';
-import { startReminderScheduler } from './reminder';
-import { startSyncNotifier } from './syncNotifier';
+import { startAlertNotifier } from './alertNotifier';
 import { applyTrayLanguage, createTray, type TrayCallbacks } from './tray';
 
 const isDev = !app.isPackaged;
@@ -35,8 +34,7 @@ let mainWindow: BrowserWindow | null = null;
 let serverProcess: ChildProcess | null = null;
 let serverPort: number | null = null;
 let isQuitting = false;
-let stopReminderScheduler: (() => void) | null = null;
-let stopSyncNotifier: (() => void) | null = null;
+let stopAlertNotifier: (() => void) | null = null;
 let tray: Tray | null = null;
 let trayCallbacks: TrayCallbacks | null = null;
 
@@ -465,25 +463,15 @@ if (process.argv.includes(APPIMAGE_MCP_SERVER_FLAG)) {
         trayCallbacks = { onOpen: showMainWindow, onSettings: () => navigateMainWindow('/settings'), onQuit: () => app.quit() };
         tray = createTray(trayCallbacks, await fetchLanguage(serverPort));
 
-        stopReminderScheduler = startReminderScheduler({
+        // Alerts (milestone 42): the server schedules and sends them; this
+        // shows the ones no bot got as native notifications. Its language
+        // poll also keeps the tray's labels current.
+        stopAlertNotifier = startAlertNotifier({
           getServerPort: () => serverPort,
-          onNotificationClick: () => navigateMainWindow('/journal'),
-          onTaskNotificationClick: (projectSlug, taskId) =>
-            navigateMainWindow(
-              projectSlug && taskId
-                ? `/projects/${encodeURIComponent(projectSlug)}?task=${encodeURIComponent(taskId)}`
-                : '/',
-            ),
-          // The reminder scheduler already polls the language preference once a
-          // minute for its own notification text — reuse that poll to keep the
-          // tray in sync too, rather than a second independent poller.
+          onOpen: (path) => navigateMainWindow(path),
           onLanguageChange: (lang) => {
             if (tray && trayCallbacks) applyTrayLanguage(tray, trayCallbacks, lang);
           },
-        });
-        stopSyncNotifier = startSyncNotifier({
-          getServerPort: () => serverPort,
-          onNotificationClick: () => navigateMainWindow('/settings'),
         });
       })
       .catch((err) => {
@@ -506,8 +494,7 @@ if (process.argv.includes(APPIMAGE_MCP_SERVER_FLAG)) {
     });
 
     app.on('will-quit', () => {
-      stopReminderScheduler?.();
-      stopSyncNotifier?.();
+      stopAlertNotifier?.();
       stopServer();
     });
   }

@@ -6,20 +6,19 @@ import * as api from '../api/client';
 import type { SupportedLanguage } from '../i18n';
 import { formatTimestamp } from '../lib/date';
 import { canOpenInOs, hasLocalFeatures, openWorkspaceFolder } from '../lib/desktop';
-import { getJotaBridge, type ReminderSettings } from '../lib/jotaBridge';
+import { getJotaBridge } from '../lib/jotaBridge';
 import { searchLocations, TEMPERATURE_UNITS, type LocationSearchResult, type TemperatureUnit, type WeatherLocation } from '../lib/weather';
 import { ACCENT_PALETTE_SWATCH, ACCENT_PALETTES, applyAccentPalette, applyTheme, THEMES, type AccentPalette, type ThemeMode } from '../lib/theme';
 import AutoSyncField from '../components/AutoSyncField';
 import NewWorkspaceModal from '../components/NewWorkspaceModal';
 import RenameWorkspaceModal from '../components/RenameWorkspaceModal';
-import TimeInput from '../components/TimeInput';
+import AlertSettings from '../components/AlertSettings';
 import WebdavConflictModal from '../components/WebdavConflictModal';
 import type { PullResult, Workspace, WorkspaceSyncConfig } from '../types';
 
 const SYNC_PROVIDERS = ['none', 'git-remote', 'webdav'] as const;
 type SyncProviderTab = (typeof SYNC_PROVIDERS)[number];
 
-const DEFAULT_REMINDER: ReminderSettings = { enabled: true, time: '20:00' };
 
 /** "Electron 38.1.0 · Chromium 140.0.7339.80" for the About section, read
  * from the user agent (Electron's default one carries both) rather than a
@@ -350,10 +349,8 @@ export default function SettingsPage() {
     };
   }
 
-  // --- Reminder + launch-at-login (Electron only) ---
+  // --- Launch-at-login (Electron only) ---
 
-  const [reminder, setReminder] = useState<ReminderSettings | null>(null);
-  const [reminderError, setReminderError] = useState<string | null>(null);
   const [launchAtLogin, setLaunchAtLoginValue] = useState<boolean | null>(null);
 
   // --- "Add to applications menu" (Electron, Linux AppImage only) ---
@@ -367,13 +364,6 @@ export default function SettingsPage() {
 
   useEffect(() => {
     if (!bridge) return;
-    // Falls back to PLAN.md's own stated default for a newly-added
-    // workspace ("20:00") if the call rejects — the reminder scheduler and
-    // its backing per-workspace data model land with the next milestone, so
-    // `getReminderSettings` has no handler registered yet and always
-    // rejects for now; this keeps the control usable/testable ahead of that
-    // rather than showing nothing.
-    bridge.getReminderSettings().then(setReminder).catch(() => setReminder(DEFAULT_REMINDER));
     bridge.getLaunchAtLogin().then(setLaunchAtLoginValue).catch(() => setLaunchAtLoginValue(null));
     bridge.canCreateDesktopEntry().then((canAdd) => {
       setCanAddDesktopEntry(canAdd);
@@ -381,13 +371,6 @@ export default function SettingsPage() {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  function commitReminder(next: ReminderSettings) {
-    if (!bridge) return;
-    setReminder(next);
-    setReminderError(null);
-    bridge.setReminderSettings(next).catch(() => setReminderError(t('settings.reminder.saveFailed')));
-  }
 
   // Local mode (milestone 41): "Run at login" installs/removes the login
   // service (`jota install`'s service half) through the server instead.
@@ -910,34 +893,7 @@ export default function SettingsPage() {
         </div>
       </div>
 
-      {bridge && (
-        <div className="settings-section">
-          <div className="section-title">{t('settings.reminder.sectionTitle')}</div>
-          <div className="sync-panel" style={{ maxWidth: 340 }}>
-            <div className="form-field" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-              <input
-                type="checkbox"
-                id="reminder-enabled"
-                checked={reminder?.enabled ?? false}
-                onChange={(e) => commitReminder({ enabled: e.target.checked, time: e.target.checked ? (reminder?.time ?? DEFAULT_REMINDER.time) : null })}
-                style={{ width: 'auto' }}
-              />
-              <label htmlFor="reminder-enabled" style={{ textTransform: 'none', fontSize: 12.5, letterSpacing: 0 }}>
-                {t('settings.reminder.enabledLabel')}
-              </label>
-            </div>
-            <div className="sync-field">
-              <label>{t('settings.reminder.timeLabel')}</label>
-              <TimeInput
-                value={reminder?.time ?? DEFAULT_REMINDER.time ?? ''}
-                disabled={!reminder?.enabled}
-                onChange={(time) => commitReminder({ enabled: true, time })}
-              />
-            </div>
-            {reminderError && <div className="field-error">{reminderError}</div>}
-          </div>
-        </div>
-      )}
+      <AlertSettings />
 
       <div className="settings-section">
         <div className="section-title">{t('settings.weather.sectionTitle')}</div>
@@ -1098,7 +1054,7 @@ export default function SettingsPage() {
         </div>
       )}
 
-      {!bridge && <p className="placeholder-page">{t(localFeatures ? 'settings.reminderElectronOnlyNotice' : 'settings.desktopOnlyNotice')}</p>}
+      {!bridge && !localFeatures && <p className="placeholder-page">{t('settings.desktopOnlyNotice')}</p>}
 
       <div className="settings-section">
         <div className="section-title">{t('settings.about.sectionTitle')}</div>

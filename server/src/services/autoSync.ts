@@ -162,7 +162,24 @@ export async function runAutoSync(homeDir?: string, nowMs: number = Date.now()):
   }
   state.lastRun = run;
   if (run.changedLocal) state.localChangeAt = run.at;
+  for (const listener of runListeners) {
+    try {
+      listener(workspace, run, homeDir);
+    } catch (err) {
+      console.error('[auto-sync] run listener failed:', (err as Error).message);
+    }
+  }
   return run;
+}
+
+type AutoSyncRunListener = (workspace: WorkspaceEntry, run: AutoSyncRun, homeDir?: string) => void;
+const runListeners = new Set<AutoSyncRunListener>();
+
+/** Called after every auto-sync run; the alert service (milestone 42) uses
+ * it to raise a sync-conflict alert. Returns an unsubscribe function. */
+export function onAutoSyncRun(listener: AutoSyncRunListener): () => void {
+  runListeners.add(listener);
+  return () => runListeners.delete(listener);
 }
 
 /**

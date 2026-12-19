@@ -5,6 +5,8 @@ import { NavLink, Outlet } from 'react-router-dom';
 import { shortcutLabel } from '../lib/shortcuts';
 import { TabsProvider, useTabs } from '../lib/tabs';
 import { NAV_ICONS } from './navIcons';
+import AlertBar from './AlertBar';
+import AlertNotifier from './AlertNotifier';
 import CalendarSidebar from './CalendarSidebar';
 import EncryptionHost from './EncryptionHost';
 import KeyboardShortcuts from './KeyboardShortcuts';
@@ -62,6 +64,7 @@ export default function AppShell() {
     <TabsProvider scrollRef={mainRef}>
       <div className="app">
         <VaultChangePoller />
+        <AlertNotifier />
         <EncryptionHost />
         <KeyboardShortcuts />
         <aside className="sidebar">
@@ -79,6 +82,7 @@ export default function AppShell() {
         <div className="main-col">
           <TabStrip />
           <main className="main" ref={mainRef}>
+            <AlertBar />
             <TabbedPage />
           </main>
         </div>

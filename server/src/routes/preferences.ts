@@ -8,6 +8,7 @@
 
 import { Router } from 'express';
 
+import * as alertService from '../services/alerts.js';
 import * as workspaceService from '../services/workspaces.js';
 
 const router = Router();
@@ -33,6 +34,23 @@ router.put('/launch-at-login', (req, res, next) => {
 // directly (no Electron bridge needed, unlike launch-at-login/reminder:
 // there's no OS-level API involved) and polled by the Electron main
 // process for the tray menu and daily-reminder notification text.
+// Alerts' time zone (milestone 42): editable in server mode only.
+router.get('/time-zone', (_req, res, next) => {
+  try {
+    res.json(alertService.getTimeZoneSettings());
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.put('/time-zone', (req, res, next) => {
+  try {
+    res.json(alertService.setTimeZone(req.body?.timeZone ?? null));
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get('/language', (_req, res) => {
   res.json({ language: workspaceService.getLanguagePreference() });
 });

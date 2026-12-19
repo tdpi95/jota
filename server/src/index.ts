@@ -13,6 +13,7 @@ import { reconcileWorkspace } from './lib/index/reindex.js';
 import { getJotaMode, getPort } from './lib/jotaHome.js';
 import { appVersion } from './lib/launcher.js';
 import { localRequestGuard } from './lib/localRequestGuard.js';
+import alertsRouter, { telegramWebhookRouter } from './routes/alerts.js';
 import attachmentsRouter from './routes/attachments.js';
 import autoSyncRouter from './routes/autoSync.js';
 import calendarRouter from './routes/calendar.js';
@@ -32,6 +33,8 @@ import tasksRouter from './routes/tasks.js';
 import vaultRouter from './routes/vault.js';
 import webdavSyncRouter from './routes/webdavSync.js';
 import workspacesRouter from './routes/workspaces.js';
+import { startAlertBot } from './services/alertBot.js';
+import { setAlertLinkPort, startAlertScheduler } from './services/alerts.js';
 import { startAutoSyncScheduler } from './services/autoSync.js';
 import * as workspaceService from './services/workspaces.js';
 
@@ -47,6 +50,10 @@ export function createApp() {
   // No CORS headers at all (milestone 40): the client is same-origin when
   // packaged and goes through Vite's proxy in dev, so only other sites would
   // ever use them. The guard rejects DNS-rebound and cross-site requests.
+  // Telegram's webhook (milestone 42) arrives through the reverse proxy
+  // with the public Host, so it sits ahead of the guard; its secret header
+  // is its check.
+  app.use('/bot/telegram', express.json({ limit: '1mb' }), telegramWebhookRouter);
   app.use(localRequestGuard);
   app.use(express.json());
 
@@ -54,6 +61,7 @@ export function createApp() {
   // that happens to hold the port (milestone 41).
   app.get('/api/health', (_req, res) => res.json({ ok: true, app: 'jota', version: appVersion(), mode: getJotaMode(), pid: process.pid }));
   app.use('/api/fs', fsRouter);
+  app.use('/api/alerts', alertsRouter);
   app.use('/api/attachments', attachmentsRouter);
   app.use('/api/workspaces', workspacesRouter);
   app.use('/api/index', indexRouter);
@@ -124,6 +132,15 @@ export function startServer(port = 0, host = '127.0.0.1'): Promise<{ server: Ser
       server.once('close', stopAutoSync);
       const address = server.address();
       const actualPort = typeof address === 'object' && address !== null ? address.port : port;
+      // Alerts (milestone 42): the scheduler that used to run in Electron,
+      // and the bot's receive loop.
+      setAlertLinkPort(actualPort);
+      const stopAlerts = startAlertScheduler();
+      const stopAlertBot = startAlertBot();
+      server.once('close', () => {
+        stopAlerts();
+        stopAlertBot();
+      });
       resolve({ server, port: actualPort });
     });
     server.once('error', reject);

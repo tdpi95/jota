@@ -1,0 +1,451 @@
+// The alert bot connection (milestone 42, PLAN.md "Alerts"): connecting a
+// Telegram or Zalo bot, pairing it with your own chat, and receiving what
+// comes back — Telegram's Snooze/Done presses (long polling, or a webhook
+// behind the reverse proxy) and the pairing code. Zalo is send-only: it
+// polls just long enough to learn the chat id, then stops.
+//
+// The token and chat id live in JOTA_HOME's config (`alertBot`), are never
+// returned to the browser, and are cut out of every logged message.
+
+import crypto from 'node:crypto';
+
+import { BotApiError, callBot, isPublicHttpsUrl, redactToken, sendBotText } from '../lib/alerts/bots.js';
+import { alertStrings } from '../lib/alerts/strings.js';
+import { getPublicUrl } from '../lib/jotaHome.js';
+import { readRegistry, writeRegistry, type AlertBotConfig, type AlertChannelName } from '../lib/workspaces.js';
+import { AlertServiceError, completeAlert, snoozeAlert } from './alerts.js';
+import { getLanguagePreference } from './workspaces.js';
+
+const PAIRING_MINUTES = 30;
+const LONG_POLL_SECONDS = 25;
+const TELEGRAM_UPDATES = ['message', 'callback_query'];
+export const TELEGRAM_WEBHOOK_PATH = '/bot/telegram';
+
+function readBot(homeDir?: string): AlertBotConfig | null {
+  return readRegistry(homeDir).alertBot ?? null;
+}
+
+function writeBot(bot: AlertBotConfig | null, homeDir?: string): void {
+  const registry = readRegistry(homeDir);
+  if (bot) registry.alertBot = bot;
+  else delete registry.alertBot;
+  writeRegistry(registry, homeDir);
+}
+
+function pairingActive(bot: AlertBotConfig, nowMs = Date.now()): boolean {
+  return !bot.chatId && bot.pairingCode !== null && bot.pairingExpiresAt !== null && Date.parse(bot.pairingExpiresAt) > nowMs;
+}
+
+function newPairingCode(): string {
+  return String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
+}
+
+/** `JOTA_PUBLIC_URL` when it's a public HTTPS URL Telegram will call. */
+function webhookUrl(): string | null {
+  const base = getPublicUrl();
+  return base && isPublicHttpsUrl(base) ? `${base}${TELEGRAM_WEBHOOK_PATH}` : null;
+}
+
+// --- Status ---
+
+export interface AlertBotStatus {
+  channel: AlertChannelName | null;
+  botName: string | null;
+  paired: boolean;
+  /** While pairing: the code to send, and for Telegram a link that sends it. */
+  pairing: { code: string; expiresAt: string; link: string | null } | null;
+  telegramMode: 'polling' | 'webhook';
+  /** Webhook mode can be turned on: `JOTA_PUBLIC_URL` is a public HTTPS URL. */
+  webhookAvailable: boolean;
+  webhookUrl: string | null;
+  /** Webhook mode: Telegram's own view (`getWebhookInfo`). */
+  webhookInfo: { pendingUpdates: number; lastError: string | null; lastErrorAt: string | null } | null;
+  /** Polling: the last error talking to the bot API, if the last try failed. */
+  lastError: string | null;
+}
+
+let lastReceiveError: string | null = null;
+
+/** `GET /api/alerts/bot`. */
+export async function getAlertBotStatus(homeDir?: string): Promise<AlertBotStatus> {
+  const bot = readBot(homeDir);
+  const status: AlertBotStatus = {
+    channel: bot?.channel ?? null,
+    botName: bot?.botName ?? null,
+    paired: Boolean(bot?.chatId),
+    pairing: null,
+    telegramMode: bot?.telegramMode ?? 'polling',
+    webhookAvailable: webhookUrl() !== null,
+    webhookUrl: webhookUrl(),
+    webhookInfo: null,
+    lastError: lastReceiveError,
+  };
+  if (bot && pairingActive(bot)) {
+    status.pairing = {
+      code: bot.pairingCode!,
+      expiresAt: bot.pairingExpiresAt!,
+      link: bot.channel === 'telegram' && bot.botName ? `https://t.me/${bot.botName}?start=${bot.pairingCode}` : null,
+    };
+  }
+  if (bot?.channel === 'telegram' && bot.telegramMode === 'webhook') {
+    try {
+      const info = await callBot<{ pending_update_count?: number; last_error_message?: string; last_error_date?: number }>(
+        'telegram',
+        bot.token,
+        'getWebhookInfo',
+        {},
+        { timeoutMs: 5000 },
+      );
+      status.webhookInfo = {
+        pendingUpdates: info.pending_update_count ?? 0,
+        lastError: info.last_error_message ?? null,
+        lastErrorAt: info.last_error_date ? new Date(info.last_error_date * 1000).toISOString() : null,
+      };
+    } catch (err) {
+      status.lastError = (err as Error).message;
+    }
+  }
+  return status;
+}
+
+// --- Connecting and pairing ---
+
+/** `PUT /api/alerts/bot`: checks the token with `getMe`, saves it, and
+ * starts pairing. Replaces any bot connected before. */
+export async function connectAlertBot(channel: unknown, token: unknown, homeDir?: string): Promise<AlertBotStatus> {
+  if (channel !== 'telegram' && channel !== 'zalo') throw new AlertServiceError('channel must be telegram or zalo', 400);
+  if (typeof token !== 'string' || !/^\d+:[\w-]+$/.test(token.trim())) {
+    throw new AlertServiceError('that doesn\'t look like a bot token (it has the form 123456:abc-XYZ)', 400);
+  }
+  const cleanToken = token.trim();
+  let botName: string | null;
+  try {
+    const me = await callBot<{ username?: string; account_name?: string; display_name?: string }>(channel, cleanToken, 'getMe');
+    botName = me.username ?? me.account_name ?? me.display_name ?? null;
+  } catch (err) {
+    const e = err as BotApiError;
+    if (e instanceof BotApiError && (e.code === 401 || e.code === 404)) throw new AlertServiceError('the bot API refused this token', 400);
+    throw new AlertServiceError(`couldn't reach the bot API: ${e.message}`, 502);
+  }
+
+  await disconnectAlertBot(homeDir);
+  // A bot with a webhook set elsewhere refuses getUpdates: clear it. Keep
+  // its pending updates; the pairing message may be among them.
+  try {
+    await callBot(channel, cleanToken, 'deleteWebhook');
+  } catch {
+    /* best effort */
+  }
+  writeBot(
+    {
+      channel,
+      token: cleanToken,
+      botName,
+      chatId: null,
+      pairingCode: newPairingCode(),
+      pairingExpiresAt: new Date(Date.now() + PAIRING_MINUTES * 60_000).toISOString(),
+      telegramMode: 'polling',
+      webhookSecret: null,
+    },
+    homeDir,
+  );
+  restartReceiver(homeDir);
+  return getAlertBotStatus(homeDir);
+}
+
+/** `POST /api/alerts/bot/pairing`: a fresh code, e.g. after the old one
+ * expired, or to move alerts to another chat. */
+export async function restartPairing(homeDir?: string): Promise<AlertBotStatus> {
+  const bot = readBot(homeDir);
+  if (!bot) throw new AlertServiceError('no bot is connected', 409);
+  bot.chatId = null;
+  bot.pairingCode = newPairingCode();
+  bot.pairingExpiresAt = new Date(Date.now() + PAIRING_MINUTES * 60_000).toISOString();
+  writeBot(bot, homeDir);
+  restartReceiver(homeDir);
+  return getAlertBotStatus(homeDir);
+}
+
+/** `DELETE /api/alerts/bot`. */
+export async function disconnectAlertBot(homeDir?: string): Promise<void> {
+  const bot = readBot(homeDir);
+  stopReceiver();
+  if (!bot) return;
+  if (bot.channel === 'telegram' && bot.telegramMode === 'webhook') {
+    try {
+      await callBot('telegram', bot.token, 'deleteWebhook');
+    } catch (err) {
+      console.error(`[alert-bot] deleteWebhook failed: ${(err as Error).message}`);
+    }
+  }
+  writeBot(null, homeDir);
+  lastReceiveError = null;
+}
+
+/** The text a pairing message carries: the bare code, or Telegram's
+ * `/start <code>` from the t.me link. */
+function codeIn(text: unknown): string | null {
+  if (typeof text !== 'string') return null;
+  const match = text.trim().match(/^(?:\/start\s+)?(\d{6})$/);
+  return match ? match[1] : null;
+}
+
+async function tryPair(chatId: string, text: unknown, homeDir?: string): Promise<boolean> {
+  const bot = readBot(homeDir);
+  if (!bot || !pairingActive(bot)) return false;
+  const code = codeIn(text);
+  if (!code || !crypto.timingSafeEqual(Buffer.from(code), Buffer.from(bot.pairingCode!))) return false;
+  bot.chatId = chatId;
+  bot.pairingCode = null;
+  bot.pairingExpiresAt = null;
+  writeBot(bot, homeDir);
+  console.log(`[alert-bot] paired with a ${bot.channel} chat`);
+  try {
+    await sendBotText(bot.channel, bot.token, chatId, alertStrings(getLanguagePreference(homeDir)).paired);
+  } catch (err) {
+    console.error(`[alert-bot] pairing confirmation failed: ${(err as Error).message}`);
+  }
+  return true;
+}
+
+// --- Handling updates ---
+
+/** Telegram update ids already handled, so a press that arrives twice
+ * (once by polling, again by webhook while switching) acts once. */
+const handledUpdates = new Set<number>();
+function firstTime(updateId: number): boolean {
+  if (handledUpdates.has(updateId)) return false;
+  handledUpdates.add(updateId);
+  if (handledUpdates.size > 500) handledUpdates.delete(handledUpdates.values().next().value!);
+  return true;
+}
+
+interface TelegramUpdate {
+  update_id: number;
+  message?: { chat?: { id?: number | string }; text?: string };
+  callback_query?: { id: string; data?: string; message?: { chat?: { id?: number | string } } };
+}
+
+export async function handleTelegramUpdate(update: TelegramUpdate, homeDir?: string): Promise<void> {
+  if (typeof update?.update_id !== 'number' || !firstTime(update.update_id)) return;
+  const bot = readBot(homeDir);
+  if (!bot || bot.channel !== 'telegram') return;
+
+  if (update.message?.chat?.id !== undefined) {
+    const chatId = String(update.message.chat.id);
+    if (!bot.chatId) await tryPair(chatId, update.message.text, homeDir);
+    // Anything else, from any chat, is ignored (capture comes in 5.3).
+    return;
+  }
+
+  const query = update.callback_query;
+  if (!query) return;
+  const fromChat = query.message?.chat?.id !== undefined ? String(query.message.chat.id) : null;
+  if (!bot.chatId || fromChat !== bot.chatId) return; // not our chat: ignore
+  const strings = alertStrings(getLanguagePreference(homeDir));
+  let answer: string;
+  const match = typeof query.data === 'string' ? query.data.match(/^([sd]):([\w-]+)$/) : null;
+  try {
+    if (!match) return;
+    if (match[1] === 's') answer = strings.snoozedUntil((await snoozeAlert(match[2], homeDir)).until);
+    else {
+      await completeAlert(match[2], homeDir);
+      answer = strings.markedDone;
+    }
+  } catch (err) {
+    answer = (err as Error).message;
+  }
+  try {
+    await callBot('telegram', bot.token, 'answerCallbackQuery', { callback_query_id: query.id, text: answer });
+  } catch (err) {
+    console.error(`[alert-bot] answerCallbackQuery failed: ${(err as Error).message}`);
+  }
+}
+
+interface ZaloUpdate {
+  event_name?: string;
+  message?: { chat?: { id?: string }; text?: string };
+}
+
+export async function handleZaloUpdate(update: ZaloUpdate, homeDir?: string): Promise<void> {
+  const bot = readBot(homeDir);
+  if (!bot || bot.channel !== 'zalo' || bot.chatId) return;
+  if (update?.event_name !== 'message.text.received' || !update.message?.chat?.id) return;
+  await tryPair(String(update.message.chat.id), update.message.text, homeDir);
+}
+
+// --- Receiving: long polling ---
+
+let generation = 0;
+let inFlight: AbortController | null = null;
+let telegramOffset = 0;
+
+function stopReceiver(): void {
+  generation += 1;
+  inFlight?.abort();
+  inFlight = null;
+}
+
+/** (Re)starts the receive loop for the current config. Polls only while
+ * there's something to receive: Telegram in polling mode, paired or
+ * pairing; Zalo only while pairing. */
+export function restartReceiver(homeDir?: string): void {
+  stopReceiver();
+  const gen = generation;
+  void receiveLoop(gen, homeDir);
+}
+
+/** A stopped loop may still be asleep; it exits when it wakes. */
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms).unref());
+}
+
+async function receiveLoop(gen: number, homeDir?: string): Promise<void> {
+  let backoff = 5_000;
+  while (gen === generation) {
+    const bot = readBot(homeDir);
+    if (!bot) return;
+    const wanted =
+      bot.channel === 'telegram' ? bot.telegramMode === 'polling' && (Boolean(bot.chatId) || pairingActive(bot)) : pairingActive(bot);
+    if (!wanted) return;
+
+    const controller = new AbortController();
+    inFlight = controller;
+    try {
+      if (bot.channel === 'telegram') {
+        const updates = await callBot<TelegramUpdate[]>(
+          'telegram',
+          bot.token,
+          'getUpdates',
+          { offset: telegramOffset || undefined, timeout: LONG_POLL_SECONDS, allowed_updates: TELEGRAM_UPDATES },
+          { timeoutMs: (LONG_POLL_SECONDS + 10) * 1000, signal: controller.signal },
+        );
+        if (gen !== generation) return; // switched mode meanwhile: the next owner re-reads them
+        for (const update of updates) {
+          await handleTelegramUpdate(update, homeDir);
+          telegramOffset = Math.max(telegramOffset, update.update_id + 1);
+        }
+      } else {
+        // Zalo's sample returns one update object; accept an array too.
+        const result = await callBot<ZaloUpdate | ZaloUpdate[] | null>(
+          'zalo',
+          bot.token,
+          'getUpdates',
+          { timeout: LONG_POLL_SECONDS },
+          { timeoutMs: (LONG_POLL_SECONDS + 10) * 1000, signal: controller.signal },
+        );
+        if (gen !== generation) return;
+        for (const update of Array.isArray(result) ? result : result ? [result] : []) await handleZaloUpdate(update, homeDir);
+      }
+      lastReceiveError = null;
+      backoff = 5_000;
+    } catch (err) {
+      if (gen !== generation) return;
+      const e = err as BotApiError;
+      // Zalo answers an empty long poll with 408: that's just "nothing yet".
+      if (bot.channel === 'zalo' && e instanceof BotApiError && e.code === 408) {
+        await sleep(1_000);
+        continue;
+      }
+      lastReceiveError = redactToken(e.message, bot.token);
+      console.error(`[alert-bot] receiving failed: ${lastReceiveError}`);
+      await sleep(backoff);
+      backoff = Math.min(backoff * 2, 60_000);
+    } finally {
+      if (inFlight === controller) inFlight = null;
+    }
+  }
+}
+
+// --- Receiving: Telegram webhook ---
+
+/**
+ * `PUT /api/alerts/bot/telegram-mode`. Switching never loses a press:
+ * Telegram keeps updates until they're confirmed, polling confirms only
+ * what it handled before switching to the webhook, and `deleteWebhook`
+ * keeps what's pending so polling picks it up.
+ */
+export async function setTelegramMode(mode: unknown, homeDir?: string): Promise<AlertBotStatus> {
+  if (mode !== 'polling' && mode !== 'webhook') throw new AlertServiceError('mode must be polling or webhook', 400);
+  const bot = readBot(homeDir);
+  if (!bot || bot.channel !== 'telegram') throw new AlertServiceError('no Telegram bot is connected', 409);
+  if (bot.telegramMode === mode) return getAlertBotStatus(homeDir);
+
+  if (mode === 'webhook') {
+    const url = webhookUrl();
+    if (!url) throw new AlertServiceError('webhook mode needs JOTA_PUBLIC_URL set to this server\'s public https:// address', 409);
+    stopReceiver();
+    // Confirm what polling already handled, and handle anything that came
+    // in since, so the webhook doesn't get it again.
+    for (let i = 0; i < 5; i++) {
+      const updates = await callBot<TelegramUpdate[]>('telegram', bot.token, 'getUpdates', {
+        offset: telegramOffset || undefined,
+        timeout: 0,
+        allowed_updates: TELEGRAM_UPDATES,
+      });
+      if (updates.length === 0) break;
+      for (const update of updates) {
+        await handleTelegramUpdate(update, homeDir);
+        telegramOffset = Math.max(telegramOffset, update.update_id + 1);
+      }
+    }
+    if (telegramOffset) await callBot('telegram', bot.token, 'getUpdates', { offset: telegramOffset, timeout: 0, limit: 1 });
+    const secret = crypto.randomBytes(24).toString('base64url');
+    try {
+      await callBot('telegram', bot.token, 'setWebhook', { url, secret_token: secret, allowed_updates: TELEGRAM_UPDATES });
+    } catch (err) {
+      restartReceiver(homeDir); // stay on polling
+      throw new AlertServiceError(`Telegram refused the webhook: ${(err as Error).message}`, 502);
+    }
+    bot.telegramMode = 'webhook';
+    bot.webhookSecret = secret;
+    writeBot(bot, homeDir);
+    return getAlertBotStatus(homeDir);
+  }
+
+  try {
+    await callBot('telegram', bot.token, 'deleteWebhook', { drop_pending_updates: false });
+  } catch (err) {
+    throw new AlertServiceError(`Telegram refused to remove the webhook: ${(err as Error).message}`, 502);
+  }
+  bot.telegramMode = 'polling';
+  bot.webhookSecret = null;
+  writeBot(bot, homeDir);
+  restartReceiver(homeDir);
+  return getAlertBotStatus(homeDir);
+}
+
+/**
+ * `POST /bot/telegram`: skips the login check and the local-request guard,
+ * and is authenticated by Telegram's secret header instead (constant-time
+ * compare). Returns the status code to answer with right away; the update
+ * itself is handled after the response.
+ */
+export function acceptTelegramWebhook(secretHeader: unknown, body: unknown, homeDir?: string): number {
+  const bot = readBot(homeDir);
+  if (!bot || bot.channel !== 'telegram' || bot.telegramMode !== 'webhook' || !bot.webhookSecret) return 403;
+  if (typeof secretHeader !== 'string') return 403;
+  const given = Buffer.from(secretHeader);
+  const expected = Buffer.from(bot.webhookSecret);
+  if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) return 403;
+  setImmediate(() => {
+    handleTelegramUpdate(body as TelegramUpdate, homeDir).catch((err) =>
+      console.error(`[alert-bot] webhook update failed: ${(err as Error).message}`),
+    );
+  });
+  return 200;
+}
+
+/** Starts receiving for whatever bot is configured; returns a stop function. */
+export function startAlertBot(homeDir?: string): () => void {
+  restartReceiver(homeDir);
+  return stopReceiver;
+}
+
+/** Test-only. */
+export function resetAlertBotState(): void {
+  stopReceiver();
+  handledUpdates.clear();
+  telegramOffset = 0;
+  lastReceiveError = null;
+}

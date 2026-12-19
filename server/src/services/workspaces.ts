@@ -343,9 +343,14 @@ export function setReminderSettings(settings: ReminderSettings, homeDir?: string
  * ever stores what it's told.
  */
 export function markReminderFired(date: string, homeDir?: string): string {
-  const active = getActiveWorkspaceOrThrow(homeDir);
+  return markReminderFiredFor(getActiveWorkspaceOrThrow(homeDir).id, date, homeDir);
+}
+
+/** Same, for any workspace: the server's alert scheduler (milestone 42)
+ * covers every workspace with alerts on, not just the active one. */
+export function markReminderFiredFor(workspaceId: string, date: string, homeDir?: string): string {
   const registry = readRegistry(homeDir);
-  const entry = findEntryOrThrow(active.id, registry);
+  const entry = findEntryOrThrow(workspaceId, registry);
   entry.lastReminderFiredDate = date;
   writeRegistry(registry, homeDir);
   return date;
