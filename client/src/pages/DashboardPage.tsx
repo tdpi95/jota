@@ -13,6 +13,7 @@ import AnimatedWeatherWidget from "../components/AnimatedWeatherWidget";
 import DashboardGreeting from "../components/DashboardGreeting";
 import DailyPlanCard from "../components/DailyPlanCard";
 import ActivityCard from "../components/ActivityCard";
+import InboxCard from "../components/InboxCard";
 import {
   daysBetween,
   formatDateLong,
@@ -142,6 +143,7 @@ export default function DashboardPage() {
     queryClient.invalidateQueries({ queryKey: ["today"] });
     queryClient.invalidateQueries({ queryKey: ["wikilinks"] });
     queryClient.invalidateQueries({ queryKey: ["activity"] });
+    queryClient.invalidateQueries({ queryKey: ["inbox"] });
   }
 
   const updateTaskMutation = useMutation({
@@ -383,6 +385,8 @@ export default function DashboardPage() {
       <DashboardGreeting />
 
       <DailyPlanCard date={today} />
+
+      <InboxCard />
 
       <ActivityCard date={today} />
 

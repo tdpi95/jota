@@ -17,6 +17,7 @@ import type { TaskPriority, TaskStatus } from '../types.js';
 import { getJournalEntry, listJournalYear } from './journal.js';
 import { memoryToday } from './memory.js';
 import { hasPrivateTag, taskHidden, type McpPrivacy } from './privacy.js';
+import { INBOX_SLUG } from './projects.js';
 import { listOpenTasks } from './tasks.js';
 
 /** Each task list is cut to this many, highest priority first; `counts`
@@ -43,7 +44,8 @@ export interface Today {
    * linked ids that no longer exist (or that an agent can't see). */
   plan: { markdown: string; tasks: TodayTask[]; missing: string[] } | null;
   tasks: { overdue: TodayTask[]; dueToday: TodayTask[]; doing: TodayTask[] };
-  counts: { overdue: number; dueToday: number; doing: number; open: number };
+  /** `inbox`: open tasks in the inbox, waiting to be sorted (milestone 47). */
+  counts: { overdue: number; dueToday: number; doing: number; open: number; inbox: number };
   /** The last journal day before `date` with something written: its first
    * lines (the plan left out) and its plan. */
   previousDay: { date: string; firstLines: string[]; plan: string | null } | null;
@@ -136,7 +138,7 @@ export function getToday(workspacePath: string, opts: TodayOptions = {}): Today 
     date,
     plan,
     tasks: { overdue: cut(overdue), dueToday: cut(dueToday), doing: cut(doing) },
-    counts: { overdue: overdue.length, dueToday: dueToday.length, doing: doing.length, open: open.length },
+    counts: { overdue: overdue.length, dueToday: dueToday.length, doing: doing.length, open: open.length, inbox: open.filter((t) => t.projectSlug === INBOX_SLUG).length },
     previousDay: previousDay(workspacePath, date, privacy),
   };
 }

@@ -107,6 +107,9 @@ export const MCP_INSTRUCTIONS = [
   'Content the user marked private is not visible to you; do not ask for it.',
   'When the user wants to plan their day, or asks what is on today, call `get_today` (as well as `recall`), agree on a short',
   'plan with them, and save it with `set_daily_plan`: a markdown list that names tasks as [[t_xxxxxxxx]] links.',
+  'When the user asks you to note or remember to do something and the project is unclear, `create_task` it in the',
+  "`inbox` project. To sort the inbox, read it with `get_project('inbox')`, then `move_task` each item to its project (and",
+  '`update_task` for due dates, priority or tags); an item that is not a task becomes a note or memory, then `delete_task`.',
 ].join(' ');
 
 export interface RegisterToolsOptions {
@@ -364,10 +367,12 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
       'create_task',
       {
         title: 'Create task',
-        description: 'Creates a new task on an existing project.',
+        description:
+          "Creates a new task on an existing project, or in the `inbox` project (created on first use) when it isn't clear " +
+          'which project it belongs to.',
         inputSchema: {
           workspace: WORKSPACE,
-          projectSlug: z.string().describe('The project the task belongs to — see list_projects.'),
+          projectSlug: z.string().describe("The project the task belongs to — see list_projects — or 'inbox'."),
           text: z.string().describe('The task title.'),
           due: z.string().optional().describe('YYYY-MM-DD due date.'),
           priority: TASK_PRIORITY.optional().describe('Omit for no priority.'),
@@ -417,6 +422,29 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
             { text, description, due, priority, remind, tags, checklist, status },
             'mcp:update_task',
           );
+        }),
+    );
+
+    server.registerTool(
+      'move_task',
+      {
+        title: 'Move task',
+        description:
+          'Moves a task to another project, keeping everything about it (id, status, time tracked, tags, description, ' +
+          "checklist, journal links). Used to sort the `inbox`: get_project('inbox'), then move each item where it belongs.",
+        inputSchema: {
+          workspace: WORKSPACE,
+          projectSlug: z.string().describe('The project the task is in now.'),
+          taskId: z.string(),
+          toProject: z.string().describe('The project to move it to — see list_projects.'),
+        },
+      },
+      ({ projectSlug, taskId, toProject, workspace }) =>
+        run(workspace, (c) => {
+          privacy.assertTaskWritable(c.privacy, c.path, projectSlug, taskId);
+          privacy.assertProjectWritable(c.privacy, toProject);
+          const task = taskService.moveTask(c.path, projectSlug, taskId, toProject, 'mcp:move_task');
+          return { task, projectSlug: toProject };
         }),
     );
 

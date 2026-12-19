@@ -70,6 +70,12 @@ export interface UpdateProjectInput {
   profileImage?: string | null;
 }
 
+/** The inbox (milestone 47): an ordinary project with a reserved slug,
+ * `projects/inbox.md`, created the first time something is captured into it
+ * (the quick-add, the Telegram bot, an assistant's `create_task`). */
+export const INBOX_SLUG = 'inbox';
+export const INBOX_NAME = 'Inbox';
+
 function projectsDir(workspacePath: string): string {
   return path.join(workspacePath, 'projects');
 }
@@ -115,6 +121,33 @@ export function loadProjectFile(workspacePath: string, slug: string): ParsedProj
   return parseProjectFile(fs.readFileSync(filePath, 'utf8'), slug);
 }
 
+/** A new, not yet written inbox project file. */
+function newInboxFile(workspacePath: string): ParsedProjectFile {
+  const count = listSlugs(workspacePath).length;
+  return {
+    frontmatter: {
+      name: INBOX_NAME,
+      created: new Date().toISOString().slice(0, 10),
+      archived: false,
+      description: '',
+      group: DEFAULT_GROUP,
+      color: COLOR_PALETTE[count % COLOR_PALETTE.length],
+    },
+    blocks: [],
+  };
+}
+
+/** `loadProjectFile` for a write into a project: the inbox is created on
+ * first use, in the same commit as whatever goes into it; any other missing
+ * project is still a 404. */
+export function loadProjectFileForWrite(workspacePath: string, slug: string): ParsedProjectFile {
+  if (slug === INBOX_SLUG && !fs.existsSync(projectFilePath(workspacePath, slug))) {
+    fs.mkdirSync(projectsDir(workspacePath), { recursive: true });
+    return newInboxFile(workspacePath);
+  }
+  return loadProjectFile(workspacePath, slug);
+}
+
 /** Serializes and writes a project file, then best-effort re-indexes and
  * git-commits it. Exported for services/tasks.ts to reuse for task
  * create/update/delete, which mutate the same file. */
@@ -125,13 +158,26 @@ export function saveProjectFile(
   origin: string,
   message: string,
 ): void {
-  fs.writeFileSync(projectFilePath(workspacePath, slug), serializeProjectFile(parsed), 'utf8');
+  saveProjectFiles(workspacePath, [{ slug, parsed }], origin, message);
+}
+
+/** Several project files written, indexed and committed as one change
+ * (`move_task`: a task leaves one file and joins another in one commit). */
+export function saveProjectFiles(
+  workspacePath: string,
+  files: { slug: string; parsed: ParsedProjectFile }[],
+  origin: string,
+  message: string,
+): void {
+  for (const { slug, parsed } of files) {
+    fs.writeFileSync(projectFilePath(workspacePath, slug), serializeProjectFile(parsed), 'utf8');
+  }
   try {
     reconcileWorkspace(workspacePath);
   } catch (err) {
     console.error(`[projects] index reconcile failed for ${workspacePath}:`, (err as Error).message);
   }
-  commitChange(workspacePath, { origin, message, paths: [projectRelPath(slug)] });
+  commitChange(workspacePath, { origin, message, paths: files.map((f) => projectRelPath(f.slug)) });
 }
 
 /** Every project, read straight off disk. A project file whose frontmatter
@@ -151,7 +197,10 @@ export function listProjects(workspacePath: string): ProjectSummary[] {
   return summaries;
 }
 
+/** The inbox reads as an empty project before its first capture, so "what's
+ * in my inbox" never answers 404. */
 export function getProject(workspacePath: string, slug: string): ProjectSummary {
+  if (slug === INBOX_SLUG && !fs.existsSync(projectFilePath(workspacePath, slug))) return toSummary(slug, newInboxFile(workspacePath));
   return toSummary(slug, loadProjectFile(workspacePath, slug));
 }
 

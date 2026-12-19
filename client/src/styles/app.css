@@ -5035,6 +5035,75 @@ a.wikilink:hover {
 
 /* Activity feed (components/ActivityCard.tsx, ActivityList.tsx,
    pages/ActivityPage.tsx — milestone 46). */
+/* Inbox card (milestone 47) */
+.inbox-card-count {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-muted);
+  margin-left: 6px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.inbox-list {
+  list-style: none;
+  margin: 0 0 6px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.inbox-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  border-top: 1px solid var(--hairline);
+  font-size: 14px;
+}
+.inbox-row:first-child {
+  border-top: none;
+}
+.inbox-row .wikilink-check {
+  flex: none;
+}
+.inbox-row-text {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink);
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.inbox-row-text:hover {
+  text-decoration: underline;
+}
+.inbox-row-more {
+  flex: none;
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+.inbox-row-move {
+  flex: none;
+  max-width: 160px;
+  font-size: 12px;
+  padding: 3px 6px;
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink-muted);
+}
+.inbox-card-more {
+  display: inline-block;
+  font-size: 12.5px;
+  color: var(--accent);
+  text-decoration: none;
+  margin-bottom: 4px;
+}
+.inbox-card .daily-plan-hint {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+}
+
 .activity-card {
   margin: -12px 0 26px;
   font-size: 13px;

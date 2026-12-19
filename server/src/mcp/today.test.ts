@@ -89,7 +89,7 @@ test('get_today buckets overdue, due-today and doing tasks, highest priority fir
   assert.deepEqual(result.tasks.overdue.map((t) => t.id), [lateHigh.id, late.id]);
   assert.deepEqual(result.tasks.dueToday.map((t) => t.id), [today.id]);
   assert.deepEqual(result.tasks.doing.map((t) => t.id), [doing.id]);
-  assert.deepEqual(result.counts, { overdue: 2, dueToday: 1, doing: 1, open: 5 });
+  assert.deepEqual(result.counts, { overdue: 2, dueToday: 1, doing: 1, open: 5, inbox: 0 });
   assert.deepEqual(result.previousDay, { date: '2026-03-08', firstLines: ['Long day', 'Shipped the beta.'], plan: '- [[t_old00001]]' });
 });
 

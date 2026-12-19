@@ -20,7 +20,7 @@ import {
 import { normalizeRemindValue, type ProjectBodyBlock } from '../lib/markdown/taskLine.js';
 import { TASK_PRIORITIES } from '../types.js';
 import type { ChecklistItem, Task, TaskPriority, TaskStatus } from '../types.js';
-import { getProject, loadProjectFile, saveProjectFile } from './projects.js';
+import { getProject, loadProjectFile, loadProjectFileForWrite, saveProjectFile, saveProjectFiles } from './projects.js';
 import { refreshLinkedTaskTitles } from './journal.js';
 
 export class TaskServiceError extends HttpError {
@@ -122,7 +122,7 @@ export function createTask(workspacePath: string, slug: string, input: CreateTas
   const text = input.text?.trim();
   if (!text) throw new TaskServiceError('text is required', 400);
 
-  const parsed = loadProjectFile(workspacePath, slug);
+  const parsed = loadProjectFileForWrite(workspacePath, slug);
   const task: Task = {
     id: generateTaskId(),
     status: 'todo',
@@ -196,6 +196,37 @@ export function deleteTask(workspacePath: string, slug: string, taskId: string, 
 
   saveProjectFile(workspacePath, slug, parsed, origin, `delete_task ${taskId} (${slug})`);
   refreshLinkedTaskTitles(workspacePath, taskId, origin);
+}
+
+/**
+ * Moves a task to another project (milestone 47, sorting the inbox): its
+ * whole block — id, status, doing timer, spent time, tags, description,
+ * checklist — leaves one file and is appended to the other, in one commit.
+ * Journal links and `[[t_…]]` links name the task by id alone, so they keep
+ * resolving. Moving into the inbox creates it if needed.
+ */
+export function moveTask(workspacePath: string, slug: string, taskId: string, toProject: unknown, origin = 'api'): Task {
+  const to = typeof toProject === 'string' ? toProject.trim() : '';
+  if (!to) throw new TaskServiceError('toProject is required', 400);
+  if (to === slug) throw new TaskServiceError(`task "${taskId}" is already in "${slug}"`, 400);
+
+  const source = loadProjectFile(workspacePath, slug);
+  const index = source.blocks.findIndex((b) => b.type === 'task' && b.task.id === taskId);
+  if (index === -1) throw new TaskServiceError(`no task with id "${taskId}"`, 404);
+  const target = loadProjectFileForWrite(workspacePath, to);
+
+  const [block] = source.blocks.splice(index, 1);
+  target.blocks.push(block);
+  saveProjectFiles(
+    workspacePath,
+    [
+      { slug, parsed: source },
+      { slug: to, parsed: target },
+    ],
+    origin,
+    `move_task ${taskId} ${slug}→${to} (${to})`,
+  );
+  return (block as TaskBlock).task;
 }
 
 /** A task's status read from its project file, or null when the project or

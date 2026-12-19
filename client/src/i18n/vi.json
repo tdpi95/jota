@@ -821,7 +821,8 @@
       "initial": "Đã bắt đầu lịch sử",
       "merge": "Đã gộp thay đổi từ đồng bộ",
       "commit": "Đã lưu",
-      "webdav": "Đã xử lý xung đột đồng bộ"
+      "webdav": "Đã xử lý xung đột đồng bộ",
+      "move_task": "Đã chuyển việc"
     },
     "card": {
       "label": "Thay đổi của trợ lý hôm nay",
@@ -901,5 +902,17 @@
     "expired": "Thông báo này đã hết hạn.",
     "opening": "Đang mở thông báo…",
     "home": "Về Tổng quan"
+  },
+  "inbox": {
+    "title": "Hộp thư đến",
+    "waiting_one": "{{count}} đang chờ",
+    "waiting_other": "{{count}} đang chờ",
+    "open": "Mở hộp thư đến",
+    "more_one": "Còn {{count}} mục trong hộp thư đến",
+    "more_other": "Còn {{count}} mục trong hộp thư đến",
+    "movePlaceholder": "Chuyển tới…",
+    "moveTo": "Chuyển \"{{task}}\" sang một dự án",
+    "hasDetails": "Có ghi chú hoặc tệp đính kèm",
+    "hint": "Sắp xếp ngay tại đây, hoặc nhờ trợ lý: “Sắp xếp hộp thư đến jota của tôi.”"
   }
 }

@@ -447,8 +447,20 @@ export interface Today {
   date: string;
   plan: { markdown: string; tasks: TodayTask[]; missing: string[] } | null;
   tasks: { overdue: TodayTask[]; dueToday: TodayTask[]; doing: TodayTask[] };
-  counts: { overdue: number; dueToday: number; doing: number; open: number };
+  counts: { overdue: number; dueToday: number; doing: number; open: number; inbox: number };
   previousDay: { date: string; firstLines: string[]; plan: string | null } | null;
+}
+
+/** `GET /api/inbox` (milestone 47): captures waiting to be sorted — open
+ * tasks of the reserved `inbox` project. */
+export const INBOX_SLUG = 'inbox';
+
+export interface Inbox {
+  slug: typeof INBOX_SLUG;
+  name: string;
+  exists: boolean;
+  tasks: Task[];
+  count: number;
 }
 
 /** `GET /api/vault/activity` (milestone 46): the git log as a feed. */

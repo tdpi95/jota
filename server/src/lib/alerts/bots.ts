@@ -74,6 +74,24 @@ export async function callBot<T>(
   return payload.result as T;
 }
 
+/**
+ * Downloads a file a Telegram user sent the bot (milestone 47, capture):
+ * `getFile`, then the file URL. Bots can fetch files up to 20 MB. Errors
+ * never contain the token.
+ */
+export async function downloadTelegramFile(token: string, fileId: string): Promise<{ data: Buffer; filePath: string }> {
+  const file = await callBot<{ file_path?: string }>('telegram', token, 'getFile', { file_id: fileId });
+  if (!file.file_path) throw new BotApiError('telegram getFile: no file path (the file may be over 20 MB)', 400);
+  let res: Response;
+  try {
+    res = await fetch(`${apiBase('telegram')}/file/bot${token}/${file.file_path}`, { signal: AbortSignal.timeout(60_000) });
+  } catch (err) {
+    throw new BotApiError(redactToken(`telegram file download: ${(err as Error).message}`, token), 0);
+  }
+  if (!res.ok) throw new BotApiError(`telegram file download: HTTP ${res.status}`, res.status);
+  return { data: Buffer.from(await res.arrayBuffer()), filePath: file.file_path };
+}
+
 // --- Messages ---
 
 /** A button under a message. Only Telegram draws them. */

@@ -29,3 +29,9 @@ The Dashboard's "Today's plan" card shows it with live task chips: tick one ther
 ## End-of-day wrap-up
 
 > Wrap up my day in jota. Call get_today, and get_task_summary for tasks done today. Draft a short journal entry for today: what got done (as [[task id]] links), what moved, and what carries over to tomorrow. Show me the draft, and only after I approve it, add it to today's journal with upsert_journal_entry, keeping the existing body, including the ## Plan section, exactly as it is.
+
+## Sort the inbox
+
+> Sort my jota inbox. Call get_project for "inbox" and list_projects, and suggest where each item belongs: a project (with a due date, priority or tags if obvious), a note, or a memory. Ask me about anything unclear. After I approve, use move_task for each task (and update_task for dates or tags); for an item that is not a task, create the note or memory first, then delete_task.
+
+Captures reach the inbox from the quick-add, from your paired Telegram bot, and from assistants when the project isn't clear. The Dashboard's Inbox card lets you sort them yourself too.

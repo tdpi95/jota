@@ -6,7 +6,7 @@ import { useNavigate } from 'react-router-dom';
 import * as api from '../api/client';
 import { lastActivity } from '../lib/projects';
 import { useUnsavedChanges } from '../lib/unsavedChanges';
-import type { Task } from '../types';
+import { INBOX_SLUG, type Task } from '../types';
 import Modal from './Modal';
 import TaskDetailView from './TaskDetailView';
 import TaskForm from './TaskForm';
@@ -30,9 +30,9 @@ type Step = { kind: 'quick' } | { kind: 'full' } | { kind: 'created'; slug: stri
  * pulled out here so the global "quick add task" keyboard shortcut
  * (`KeyboardShortcuts`) can open the exact same flow from any page, without
  * duplicating the mutation/invalidate logic. Defaults the project select to
- * whichever project was most recently active (`lastActivity`, same sort
- * Dashboard's own "Recent projects" section uses) — "the project I was just
- * working in" is the most likely target for a task jotted down in passing.
+ * the Inbox (milestone 47), with the other projects listed most recently
+ * active first (`lastActivity`, the sort the Dashboard's "Recent projects"
+ * uses).
  * After a successful create it stays open on the new task (see `Step`)
  * instead of closing, so a follow-up edit/status change/jump to its project
  * doesn't mean hunting the task down again.
@@ -48,9 +48,14 @@ export default function QuickAddTaskModal({ onClose }: { onClose: () => void }) 
   const [slug, setSlug] = useState('');
 
   const projects = projectsQuery.data?.projects ?? [];
-  const selectableProjects = projects.filter((p) => !p.frontmatter.archived);
-  const mostRecentSlug = [...selectableProjects].sort((a, b) => lastActivity(b) - lastActivity(a))[0]?.slug;
-  const selectedSlug = slug || mostRecentSlug || selectableProjects[0]?.slug || '';
+  // Inbox first and chosen by default (milestone 47): a task jotted down in
+  // passing lands there to be sorted later; the other projects follow, most
+  // recently active first. The inbox is created by its first task.
+  const inboxName = projects.find((p) => p.slug === INBOX_SLUG)?.frontmatter.name || t('inbox.title');
+  const selectableProjects = projects
+    .filter((p) => !p.frontmatter.archived && p.slug !== INBOX_SLUG)
+    .sort((a, b) => lastActivity(b) - lastActivity(a));
+  const selectedSlug = slug || INBOX_SLUG;
 
   // `full`/`editing` register their own dirty state via `TaskForm`.
   useUnsavedChanges(step.kind === 'quick' && text.trim().length > 0);
@@ -60,6 +65,8 @@ export default function QuickAddTaskModal({ onClose }: { onClose: () => void }) 
     queryClient.invalidateQueries({ queryKey: ['projects'] });
     queryClient.invalidateQueries({ queryKey: ['project', projectSlug] });
     queryClient.invalidateQueries({ queryKey: ['calendar'] });
+    queryClient.invalidateQueries({ queryKey: ['inbox'] });
+    queryClient.invalidateQueries({ queryKey: ['today'] });
   }
 
   const createMutation = useMutation({
@@ -87,6 +94,7 @@ export default function QuickAddTaskModal({ onClose }: { onClose: () => void }) 
 
   const projectSelect = (
     <select className="quick-add-select" value={selectedSlug} onChange={(e) => setSlug(e.target.value)}>
+      <option value={INBOX_SLUG}>{inboxName}</option>
       {selectableProjects.map((p) => (
         <option key={p.slug} value={p.slug}>
           {p.frontmatter.name}
@@ -97,7 +105,7 @@ export default function QuickAddTaskModal({ onClose }: { onClose: () => void }) 
 
   if (step.kind === 'created') {
     const { slug: taskSlug, task } = step;
-    const projectName = projects.find((p) => p.slug === taskSlug)?.frontmatter.name ?? taskSlug;
+    const projectName = taskSlug === INBOX_SLUG ? inboxName : (projects.find((p) => p.slug === taskSlug)?.frontmatter.name ?? taskSlug);
     const update = (input: api.UpdateTaskInput) => updateMutation.mutate({ slug: taskSlug, taskId: task.id, input });
     return (
       <Modal title={task.text} onClose={onClose}>

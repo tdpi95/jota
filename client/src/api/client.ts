@@ -39,6 +39,7 @@ import type {
   WebDavTestResult,
   Workspace,
   WorkspaceSyncConfig,
+  Inbox,
 } from '../types';
 import type { LinkRef, ResolvedLink } from '../lib/wikilinks';
 import type { AccentPalette, ThemeMode } from '../lib/theme';
@@ -184,6 +185,19 @@ export function updateTask(slug: string, taskId: string, input: UpdateTaskInput)
     method: 'PATCH',
     body: JSON.stringify(input),
   });
+}
+
+/** Moves a task to another project (milestone 47, sorting the inbox). */
+export function moveTask(slug: string, taskId: string, toProject: string): Promise<{ task: Task; projectSlug: string }> {
+  return request(`/projects/${encodeURIComponent(slug)}/tasks/${encodeURIComponent(taskId)}/move`, {
+    method: 'POST',
+    body: JSON.stringify({ toProject }),
+  });
+}
+
+/** The inbox's open tasks (milestone 47); empty before the first capture. */
+export function getInbox(): Promise<Inbox> {
+  return request('/inbox');
 }
 
 export function deleteTask(slug: string, taskId: string): Promise<void> {

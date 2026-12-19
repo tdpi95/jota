@@ -821,7 +821,8 @@
       "initial": "Started the history",
       "merge": "Merged changes from sync",
       "commit": "Committed",
-      "webdav": "Resolved a sync conflict"
+      "webdav": "Resolved a sync conflict",
+      "move_task": "Moved task"
     },
     "card": {
       "label": "Changes by assistants today",
@@ -901,5 +902,17 @@
     "expired": "This alert has expired.",
     "opening": "Opening the alert…",
     "home": "Go to the Dashboard"
+  },
+  "inbox": {
+    "title": "Inbox",
+    "waiting_one": "{{count}} waiting",
+    "waiting_other": "{{count}} waiting",
+    "open": "Open inbox",
+    "more_one": "{{count}} more in the inbox",
+    "more_other": "{{count}} more in the inbox",
+    "movePlaceholder": "Move to…",
+    "moveTo": "Move \"{{task}}\" to a project",
+    "hasDetails": "Has notes or attachments",
+    "hint": "Sort them here, or ask your assistant: “Sort my jota inbox.”"
   }
 }

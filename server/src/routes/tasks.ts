@@ -42,6 +42,17 @@ router.patch<{ slug: string; taskId: string }>('/:taskId', (req, res, next) => {
   }
 });
 
+/** Moves the task to another project (milestone 47): `{ toProject }`. */
+router.post<{ slug: string; taskId: string }>('/:taskId/move', (req, res, next) => {
+  try {
+    const workspace = workspaceService.getActiveWorkspaceOrThrow();
+    const task = taskService.moveTask(workspace.path, req.params.slug, req.params.taskId, req.body?.toProject, 'api');
+    res.json({ task, projectSlug: String(req.body.toProject).trim() });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.delete<{ slug: string; taskId: string }>('/:taskId', (req, res, next) => {
   try {
     const workspace = workspaceService.getActiveWorkspaceOrThrow();

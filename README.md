@@ -140,7 +140,7 @@ nothing stops you from opening it in other tools too.
   on both sides since the last sync) rather than silently overwriting either
   side. WebDAV sync works even on a machine with no git installed at all —
   only local undo history and the git-remote option need it.
-- **MCP server** for agent access — 30 read/write tools over the same
+- **MCP server** for agent access — 31 read/write tools over the same
   service layer the app itself uses (projects, tasks, journal entries and
   links, notes, memory, and a cross-type `search_everything`), so any
   MCP-capable agent (Claude Code, Claude Desktop, etc.) can manage and
@@ -155,6 +155,10 @@ nothing stops you from opening it in other tools too.
   `private` (or hide whole projects in Settings) to keep it from every
   assistant; give an assistant read-only or "propose" access so its memory
   changes wait for your approval.
+- **Inbox**: jot something down with the quick-add (it goes to the Inbox by
+  default), send it to your paired Telegram bot (text, photos and files), or
+  tell your assistant; sort the Inbox later from the Dashboard's card, or ask
+  your assistant to sort it.
 - **Plan your day with an assistant**: ask it to plan your day and it reads
   what's overdue, due and in progress with `get_today`, then saves the plan
   as a `## Plan` section at the top of today's journal with

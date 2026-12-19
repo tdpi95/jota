@@ -29,7 +29,7 @@ See PLAN.md for full detail; quick pointers:
 - `client/src/` — Vite/React/TanStack Query/React Router frontend.
 - `server/src/cli/jota.ts` — the `jota` launcher (open/serve/stop/status/install/mcp); `lib/loginService.ts` the login service; `scripts/build-local-dist.mjs` the portable download (`npm run package`).
 - `server/src/services/alerts.ts` + `alertBot.ts` — the alert scheduler and the Telegram/Zalo bot connection (milestone 42).
-- `server/src/services/today.ts` + `lib/markdown/planSection.ts` — the day briefing (`get_today`) and the journal's `## Plan` section (milestone 45); `services/activity.ts` — the activity feed parsed from the git log (milestone 46).
+- `server/src/services/today.ts` + `lib/markdown/planSection.ts` — the day briefing (`get_today`) and the journal's `## Plan` section (milestone 45); `services/activity.ts` — the activity feed parsed from the git log (milestone 46); `services/inbox.ts` + `moveTask` in `services/tasks.ts` — the reserved `inbox` project and sorting it (milestone 47).
 - `design/` — the UI prototype canvas (source `.dc.html` files + a live editable link); see `design/README.md` before touching it.
 
 ## Working conventions for this project

@@ -8,13 +8,20 @@
 // returned to the browser, and are cut out of every logged message.
 
 import crypto from 'node:crypto';
+import path from 'node:path';
 
-import { BotApiError, callBot, isPublicHttpsUrl, redactToken, sendBotText } from '../lib/alerts/bots.js';
+import { BotApiError, callBot, downloadTelegramFile, isPublicHttpsUrl, redactToken, sendBotText } from '../lib/alerts/bots.js';
 import { alertStrings } from '../lib/alerts/strings.js';
 import { getPublicUrl } from '../lib/jotaHome.js';
 import { readRegistry, writeRegistry, type AlertBotConfig, type AlertChannelName } from '../lib/workspaces.js';
 import { AlertServiceError, completeAlert, snoozeAlert } from './alerts.js';
-import { getLanguagePreference } from './workspaces.js';
+import { saveAttachment } from './attachments.js';
+import { captureToInbox, captureToTask } from './inbox.js';
+import { getActiveWorkspace, getLanguagePreference } from './workspaces.js';
+
+/** Commit origin of a capture from the bot: it's the user writing, so the
+ * activity feed shows it as "You". */
+const CAPTURE_ORIGIN = 'telegram';
 
 const PAIRING_MINUTES = 30;
 const LONG_POLL_SECONDS = 25;
@@ -220,9 +227,24 @@ function firstTime(updateId: number): boolean {
   return true;
 }
 
+interface TelegramPhotoSize {
+  file_id: string;
+  file_size?: number;
+  width?: number;
+  height?: number;
+}
+
+interface TelegramMessage {
+  chat?: { id?: number | string };
+  text?: string;
+  caption?: string;
+  photo?: TelegramPhotoSize[];
+  document?: { file_id: string; file_name?: string; mime_type?: string };
+}
+
 interface TelegramUpdate {
   update_id: number;
-  message?: { chat?: { id?: number | string }; text?: string };
+  message?: TelegramMessage;
   callback_query?: { id: string; data?: string; message?: { chat?: { id?: number | string } } };
 }
 
@@ -234,7 +256,8 @@ export async function handleTelegramUpdate(update: TelegramUpdate, homeDir?: str
   if (update.message?.chat?.id !== undefined) {
     const chatId = String(update.message.chat.id);
     if (!bot.chatId) await tryPair(chatId, update.message.text, homeDir);
-    // Anything else, from any chat, is ignored (capture comes in 5.3).
+    // Only the paired chat can capture; any other chat is ignored.
+    else if (chatId === bot.chatId) await captureMessage(bot, update.message, homeDir);
     return;
   }
 
@@ -259,6 +282,52 @@ export async function handleTelegramUpdate(update: TelegramUpdate, homeDir?: str
     await callBot('telegram', bot.token, 'answerCallbackQuery', { callback_query_id: query.id, text: answer });
   } catch (err) {
     console.error(`[alert-bot] answerCallbackQuery failed: ${(err as Error).message}`);
+  }
+}
+
+/**
+ * A message from the paired Telegram chat becomes an inbox task in the
+ * workspace jota has open (milestone 47): the first line is the task, the
+ * rest its description; a photo or file is saved as a task attachment and
+ * embedded in the description. Commands (`/start` …) are ignored. The bot
+ * replies with what it added, or why it couldn't.
+ */
+async function captureMessage(bot: AlertBotConfig, message: TelegramMessage, homeDir?: string): Promise<void> {
+  const strings = alertStrings(getLanguagePreference(homeDir));
+  const text = message.text ?? message.caption ?? '';
+  if (message.text?.trim().startsWith('/')) return;
+  const photo = message.photo?.length ? [...message.photo].sort((a, b) => (b.file_size ?? 0) - (a.file_size ?? 0))[0] : null;
+  const document = message.document ?? null;
+
+  let reply: string;
+  const workspace = getActiveWorkspace(homeDir);
+  if (!text.trim() && !photo && !document) reply = strings.captureUnsupported;
+  else if (!workspace) reply = strings.captureNoWorkspace;
+  else {
+    try {
+      const embeds: string[] = [];
+      let fallback = strings.capturePhoto;
+      if (photo || document) {
+        const fileId = (photo ?? document)!.file_id;
+        const { data, filePath } = await downloadTelegramFile(bot.token, fileId);
+        const original = document?.file_name || path.basename(filePath) || 'telegram-file';
+        const saved = saveAttachment(workspace.path, 'tasks', original, data, CAPTURE_ORIGIN);
+        const isImage = Boolean(photo) || /^image\//.test(document?.mime_type ?? '');
+        const dest = `<../attachments/tasks/${saved.filename}>`;
+        embeds.push(isImage ? `![${saved.filename}](${dest})` : `[${saved.filename}](${dest})`);
+        if (!photo) fallback = strings.captureFile(original);
+      }
+      const task = captureToInbox(workspace.path, captureToTask(text, embeds, fallback), CAPTURE_ORIGIN);
+      reply = strings.captured(task.text);
+    } catch (err) {
+      reply = strings.captureFailed(redactToken((err as Error).message, bot.token));
+      console.error(`[alert-bot] capture failed: ${redactToken((err as Error).message, bot.token)}`);
+    }
+  }
+  try {
+    await sendBotText(bot.channel, bot.token, bot.chatId!, reply);
+  } catch (err) {
+    console.error(`[alert-bot] capture reply failed: ${(err as Error).message}`);
   }
 }
 

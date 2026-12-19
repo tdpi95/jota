@@ -39,9 +39,11 @@ import { setRemote } from './sync.js';
 import { getJournalEntry, putJournalEntry } from './journal.js';
 import { getProject, createProject } from './projects.js';
 import { createTask, updateTask } from './tasks.js';
+import { getInbox } from './inbox.js';
 import { addWorkspace } from './workspaces.js';
 
 const TOKEN = '123456:SECRET-token_abc';
+const FILE_BYTES = Buffer.from('fake image bytes');
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'jota-alerts-'));
 
 // --- Fake bot API ---
@@ -66,6 +68,12 @@ before(async () => {
     let raw = '';
     req.on('data', (c) => (raw += c));
     req.on('end', () => {
+      const download = req.url?.match(/^\/file\/bot([^/]+)\/(.+)$/);
+      if (download) {
+        calls.push({ token: decodeURIComponent(download[1]), method: 'file', body: { path: download[2] } });
+        res.writeHead(decodeURIComponent(download[1]) === TOKEN ? 200 : 401, { 'Content-Type': 'application/octet-stream' });
+        return res.end(FILE_BYTES);
+      }
       const match = req.url?.match(/^\/bot([^/]+)\/(\w+)$/);
       const body = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
       const reply = (result: unknown, status = 200, ok = true) => {
@@ -81,6 +89,8 @@ before(async () => {
           return reply({ id: 1, username: 'jota_test_bot', account_name: 'Bot Jota' });
         case 'sendMessage':
           return reply({ message_id: messageId++, date: 0 });
+        case 'getFile':
+          return reply({ file_id: body.file_id, file_path: body.file_id === 'doc1' ? 'documents/file_7.pdf' : 'photos/file_3.jpg' });
         case 'getUpdates': {
           const next = updatesQueue.shift() ?? [];
           return setTimeout(() => reply(next), 30);
@@ -530,5 +540,72 @@ describe('rendering', () => {
     const pub = renderTelegram({ title: 't', lines: [], link: 'https://jota.example.com/a/1', buttons: [{ text: 'Open', url: 'https://jota.example.com/a/1' }] });
     assert.deepEqual(pub.reply_markup?.inline_keyboard, [[{ text: 'Open', url: 'https://jota.example.com/a/1' }]]);
     assert.equal(redactToken(`https://api/bot${TOKEN}/getMe failed`, TOKEN), 'https://api/bot<token>/getMe failed');
+  });
+});
+
+describe('capture into the inbox (milestone 47)', () => {
+  test('a message from the paired chat becomes an inbox task; other chats and commands are ignored', async () => {
+    const f = setup();
+    pairTelegram(f);
+    await handleTelegramUpdate({ update_id: 900, message: { chat: { id: 555 }, text: 'not from the paired chat' } }, f.home);
+    await handleTelegramUpdate({ update_id: 901, message: { chat: { id: 777 }, text: '/start' } }, f.home);
+    assert.equal(getInbox(f.ws).count, 0);
+    assert.equal(callsTo('sendMessage').length, 0, 'no reply to a stranger or a command');
+
+    await handleTelegramUpdate(
+      { update_id: 902, message: { chat: { id: 777 }, text: 'Buy a birthday gift for Mai\nShe likes tea\n\nunder 500k' } },
+      f.home,
+    );
+    const inbox = getInbox(f.ws);
+    assert.equal(inbox.count, 1);
+    assert.equal(inbox.tasks[0].text, 'Buy a birthday gift for Mai');
+    assert.equal(inbox.tasks[0].description, 'She likes tea\n\nunder 500k');
+    assert.match(fs.readFileSync(path.join(f.ws, 'projects', 'inbox.md'), 'utf8'), /^name: Inbox$/m);
+    const reply = callsTo('sendMessage').at(-1)!.body;
+    assert.equal(reply.chat_id, '777');
+    assert.equal(reply.text, 'Added to Inbox: Buy a birthday gift for Mai');
+    const log = execFileSync('git', ['log', '-1', '--format=%s'], { cwd: f.ws, encoding: 'utf8' }).trim();
+    assert.match(log, /^\[telegram\] create_task t_\w+ \(inbox\)$/);
+
+    // The same update delivered twice (polling, then webhook) captures once.
+    await handleTelegramUpdate({ update_id: 902, message: { chat: { id: 777 }, text: 'Buy a birthday gift for Mai' } }, f.home);
+    assert.equal(getInbox(f.ws).count, 1);
+  });
+
+  test('a photo is saved as a task attachment; a file is linked; a sticker gets a hint', async () => {
+    const f = setup();
+    pairTelegram(f);
+    await handleTelegramUpdate(
+      {
+        update_id: 910,
+        message: {
+          chat: { id: 777 },
+          caption: 'Receipt for the bike repair',
+          photo: [
+            { file_id: 'small', file_size: 10 },
+            { file_id: 'big', file_size: 900 },
+          ],
+        },
+      },
+      f.home,
+    );
+    assert.equal(callsTo('getFile')[0].body.file_id, 'big', 'the largest size is downloaded');
+    const photoTask = getInbox(f.ws).tasks[0];
+    assert.equal(photoTask.text, 'Receipt for the bike repair');
+    assert.equal(photoTask.description, '![file_3.jpg](<../attachments/tasks/file_3.jpg>)');
+    assert.deepEqual(fs.readFileSync(path.join(f.ws, 'attachments', 'tasks', 'file_3.jpg')), FILE_BYTES);
+
+    await handleTelegramUpdate(
+      { update_id: 911, message: { chat: { id: 777 }, document: { file_id: 'doc1', file_name: 'Lease.pdf', mime_type: 'application/pdf' } } },
+      f.home,
+    );
+    const fileTask = getInbox(f.ws).tasks[1];
+    assert.equal(fileTask.text, 'File: Lease.pdf');
+    assert.equal(fileTask.description, '[Lease.pdf](<../attachments/tasks/Lease.pdf>)');
+
+    await handleTelegramUpdate({ update_id: 912, message: { chat: { id: 777 } } }, f.home);
+    assert.equal(getInbox(f.ws).count, 2);
+    assert.equal(callsTo('sendMessage').at(-1)!.body.text, 'Only text, photos and files go into the Inbox.');
+    for (const c of calls) assert.equal(JSON.stringify(c.body).includes(TOKEN), false, 'the token is never in a message');
   });
 });
