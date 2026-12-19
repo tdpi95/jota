@@ -74,8 +74,7 @@ export function listWorkspaces(): Promise<{ workspaces: Workspace[] }> {
 }
 
 /** Registers (or, if already registered, just re-activates) a folder as a
- * workspace — `path` comes from `window.jota.pickFolder()` in the Electron
- * shell. */
+ * workspace — `path` is typed or comes from the in-app folder browser. */
 export function addWorkspace(input: { path: string; name?: string }): Promise<{ workspace: Workspace }> {
   return request('/workspaces', { method: 'POST', body: JSON.stringify(input) });
 }
@@ -433,9 +432,7 @@ export function clearSyncProvider(): Promise<{ sync: WorkspaceSyncConfig }> {
 // --- Preferences ---
 
 // App-wide UI language (PLAN.md "Localization") — a plain preference, not
-// an OS-level API, so (unlike launch-at-login/reminder settings) this goes
-// straight over HTTP rather than through the Electron preload bridge; it
-// works identically in a plain browser tab.
+// an OS-level API.
 export function getLanguagePreference(): Promise<{ language: 'en' | 'vi' }> {
   return request('/preferences/language');
 }
@@ -445,7 +442,7 @@ export function setLanguagePreference(language: 'en' | 'vi'): Promise<{ language
 }
 
 // App-wide UI theme + accent palette (PLAN.md "Theming") — same reasoning
-// as language above: plain preferences, no Electron bridge needed.
+// as language above: plain preferences.
 export function getThemePreference(): Promise<{ theme: ThemeMode }> {
   return request('/preferences/theme');
 }
@@ -463,7 +460,7 @@ export function setAccentPalettePreference(accentPalette: AccentPalette): Promis
 }
 
 // CalendarPage's due/journal toggle — same reasoning as language/theme
-// above: a plain preference, no Electron bridge needed.
+// above: a plain preference.
 export function getCalendarModePreference(): Promise<{ calendarMode: 'due' | 'journal' }> {
   return request('/preferences/calendar-mode');
 }

@@ -1,5 +1,4 @@
-// Alert texts, en + vi (milestone 42). Moved from electron/src/i18n.ts with
-// the scheduler; the language is the app-wide UI language preference.
+// Alert texts, en + vi (milestone 42), in the app-wide UI language.
 
 export type AlertLang = 'en' | 'vi';
 

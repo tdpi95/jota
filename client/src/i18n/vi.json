@@ -195,17 +195,12 @@
     },
     "launchAtLogin": {
       "sectionTitle": "Ứng dụng desktop",
-      "label": "Khởi động cùng hệ thống",
       "localLabel": "Chạy khi đăng nhập",
       "localHint": "Khởi động jota chạy nền khi bạn đăng nhập, để nó vẫn chạy (kể cả tự động đồng bộ) sau khi đóng cửa sổ. Có hiệu lực từ lần đăng nhập tiếp theo.",
       "unavailable": "Không dùng được ở đây: {{reason}}.",
       "saveFailed": "Không đổi được tuỳ chọn Chạy khi đăng nhập."
     },
-    "desktopEntry": {
-      "label": "Thêm vào menu ứng dụng",
-      "saveFailed": "Không thể cập nhật mục trong menu ứng dụng."
-    },
-    "desktopOnlyNotice": "Tự khởi động khi đăng nhập chỉ có trong ứng dụng máy tính.",
+    "desktopOnlyNotice": "Chỉ có thể chạy khi đăng nhập khi jota chạy trên máy tính này.",
     "about": {
       "sectionTitle": "Giới thiệu",
       "version": "Phiên bản {{version}}"

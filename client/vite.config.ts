@@ -6,12 +6,11 @@ import { readFileSync } from 'node:fs';
 // the shipped bundle carries just the version string, not package.json.
 const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string };
 
-// Fixed dev port (5173, Vite's default) so electron/src/main.ts can point a
-// BrowserWindow at it without discovering it dynamically. /api is proxied to
-// the embedded server, which Electron also launches on a fixed dev port —
-// see electron/src/main.ts and PLAN.md "Desktop shell" ("in dev, at the Vite
-// dev server URL with the API proxied to the embedded server").
-const API_TARGET = 'http://127.0.0.1:4174';
+// Fixed dev port (5173, Vite's default). /api is proxied to the server,
+// which `npm run dev` starts with `tsx watch` on `JOTA_PORT`, default 4174
+// (PLAN.md "Project scaffold"). Set JOTA_PORT for both when an installed
+// jota already holds 4174.
+const API_TARGET = `http://127.0.0.1:${process.env.JOTA_PORT || 4174}`;
 
 export default defineConfig({
   plugins: [react()],

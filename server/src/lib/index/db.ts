@@ -172,7 +172,7 @@ export function openIndexDb(workspacePath: string): DatabaseSync {
   } catch {
     // already has the column
   }
-  // Same for `remind` (task reminders): the Electron scheduler finds due
+  // Same for `remind` (task reminders): the alert scheduler finds due
   // reminders through this column, so a pre-existing `@remind(...)` token
   // must be backfilled or it would never fire.
   try {

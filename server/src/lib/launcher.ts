@@ -74,7 +74,6 @@ export function serveInvocation(): Invocation {
 
 /** Why a login service can't be installed from this process, or null if it can. */
 export function loginServiceUnavailableReason(env: NodeJS.ProcessEnv = process.env): string | null {
-  if (env.ELECTRON_RUN_AS_NODE) return 'running inside the Electron app, which manages its own login item';
   if (!isCompiledBuild) return 'running from source (dev); build the server first';
   if (!['linux', 'darwin', 'win32'].includes(process.platform)) return `unsupported platform ${process.platform}`;
   return null;

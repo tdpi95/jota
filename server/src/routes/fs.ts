@@ -1,5 +1,5 @@
 // In-app folder browser (milestone 41, local mode only): lists and creates
-// folders so a workspace can be picked without Electron's native dialog.
+// folders so a workspace can be picked from the browser.
 // Thin: the logic is in services/localDesktop.ts.
 
 import { Router } from 'express';

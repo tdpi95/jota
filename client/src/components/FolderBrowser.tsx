@@ -5,8 +5,7 @@ import { useTranslation } from 'react-i18next';
 import * as api from '../api/client';
 
 /**
- * In-app folder browser (milestone 41, local mode): replaces Electron's
- * native folder picker. Lists subfolders only (`GET /api/fs/dirs`), starting
+ * In-app folder browser (milestone 41, local mode). Lists subfolders only (`GET /api/fs/dirs`), starting
  * at the home folder or `initialPath`, with Up / Home / drive roots and
  * "New folder here". Shown inline under the folder field rather than as a
  * second modal on top of the New-workspace one.

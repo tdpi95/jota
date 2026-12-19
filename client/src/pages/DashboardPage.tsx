@@ -19,7 +19,7 @@ import {
   yearOf,
 } from "../lib/date";
 import { usePinnedNotes, usePinnedProjects } from "../lib/pins";
-import { shortcutLabel } from "../lib/shortcuts";
+import { altShortcutLabel, shortcutLabel } from "../lib/shortcuts";
 import { byPriority, toTask } from "../lib/tasks";
 import type { IndexedTask, TaskStatus } from "../types";
 
@@ -366,7 +366,7 @@ export default function DashboardPage() {
           <button
             type="button"
             className="journal-cta"
-            title={`${t("dashboard.addTask")} (${shortcutLabel("T")})`}
+            title={`${t("dashboard.addTask")} (${altShortcutLabel("T")})`}
             onClick={() => setAddingTask(true)}
           >
             {t("dashboard.addTask")}

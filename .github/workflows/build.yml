@@ -14,12 +14,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # The portable local-mode download (PLAN.md "Local mode"), built
+          # on each OS with that runner's own Node.
           - os: ubuntu-latest
             target: linux
-            artifact-glob: release/*.AppImage
+            artifact-glob: release/local/*.tar.gz
           - os: windows-latest
             target: win
-            artifact-glob: release/*.exe
+            artifact-glob: release/local/*.zip
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -34,7 +36,7 @@ jobs:
       - run: npm test
 
       - if: startsWith(github.ref, 'refs/tags/v')
-        run: npm run package:${{ matrix.target }}
+        run: npm run package
 
       - if: startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@v4

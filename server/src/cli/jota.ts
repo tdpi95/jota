@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 // The `jota` launcher (milestone 41, PLAN.md "Local mode"). One entry point
-// for the desktop app without Electron:
+// for the desktop app:
 //
 //   jota [open]     start the server in the background if needed, open the UI
 //   jota serve      run the server in the foreground (what the login service runs)
 //   jota stop       stop the running server
 //   jota status     show whether it runs, where, and whether it starts at login
 //   jota logs [-f]  print (or follow) the server log
-//   jota install    start at login + app-menu entry (removes Electron's)
+//   jota install    start at login + app-menu entry
 //   jota uninstall  undo `install` and stop the server
 //   jota mcp        the stdio MCP server, for Claude Code / Claude Desktop configs
 //

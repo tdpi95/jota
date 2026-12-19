@@ -4,20 +4,14 @@
   "version": "0.6.1",
   "workspaces": [
     "server",
-    "client",
-    "electron"
+    "client"
   ],
   "scripts": {
-    "dev": "concurrently -n client,electron -c green,magenta -k \"npm run dev -w client\" \"wait-on http://localhost:5173 && npm run dev -w electron\"",
+    "dev": "concurrently -n server,client -c blue,green -k \"npm run dev -w server\" \"npm run dev -w client\"",
     "test": "npm run test -w server",
-    "package": "npm run package:linux",
-    "package:linux": "npm run build -w server && npm run build -w client && npm run package:linux -w electron",
-    "package:linux:latest": "npm run package:linux && node scripts/link-latest-appimage.mjs",
-    "package:win": "npm run build -w server && npm run build -w client && npm run package:win -w electron",
-    "package:local": "npm run build -w server && npm run build -w client && node scripts/build-local-dist.mjs"
+    "package": "npm run build -w server && npm run build -w client && node scripts/build-local-dist.mjs"
   },
   "devDependencies": {
-    "concurrently": "^9.1.0",
-    "wait-on": "^9.1.0"
+    "concurrently": "^9.1.0"
   }
 }

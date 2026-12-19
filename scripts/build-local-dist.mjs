@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Builds the portable local-mode download (milestone 41, PLAN.md "Local
-// mode"): a folder (plus a .tar.gz / .zip) that runs jota with no Electron
-// and no Node install:
+// mode"): a folder (plus a .tar.gz / .zip) that runs jota with no Node
+// install:
 //
 //   jota-<version>-<platform>-<arch>/
 //     bin/jota, bin/jota.cmd      launcher wrappers (run `bin/jota install` once)
@@ -11,7 +11,7 @@
 //     app/client/dist             the built client (PWA files included)
 //     README.txt
 //
-// Run `npm run package:local` (builds server + client first). Options:
+// Run `npm run package` (builds server + client first). Options:
 //   --target <platform>-<arch>   e.g. win32-x64; default: this machine
 //   --node <path>                Node binary to bundle; default: the one running
 //                                this script, which only fits the host target.
@@ -50,7 +50,7 @@ function fail(message) {
 if (!nodeBinary) fail(`--node <path> is required for target ${target} (this machine is ${hostTarget}). Download that target's Node 22.5+ from nodejs.org and point --node at its binary.`);
 if (!fs.existsSync(nodeBinary)) fail(`Node binary not found: ${nodeBinary}`);
 for (const required of ['server/dist/index.js', 'server/dist/cli/jota.js', 'client/dist/index.html']) {
-  if (!fs.existsSync(path.join(repoRoot, required))) fail(`missing ${required}: run \`npm run build -w server && npm run build -w client\` first (or use \`npm run package:local\`).`);
+  if (!fs.existsSync(path.join(repoRoot, required))) fail(`missing ${required}: run \`npm run build -w server && npm run build -w client\` first (or use \`npm run package\`).`);
 }
 if (target === hostTarget) {
   const version = execFileSync(nodeBinary, ['-p', 'process.versions.node'], { encoding: 'utf8' }).trim();
@@ -121,7 +121,7 @@ Everything runs on this machine; nothing is sent anywhere.
 First time:
   ${isWindows ? 'bin\\jota.cmd install' : 'bin/jota install'}
     Starts jota now and at every login, and adds "Jota" to your app menu.
-    It also removes the Electron Jota app's login item and menu entry.
+    It also removes the old Jota desktop app's login item and menu entry, if present.
 
 Then open "Jota" from the app menu, or run: ${isWindows ? 'bin\\jota.cmd' : 'bin/jota'}
 In Chrome, Edge or Firefox you can install it as an app (own window and icon).
@@ -140,7 +140,9 @@ try {
   if (isWindows) {
     archive = `${out}.zip`;
     fs.rmSync(archive, { force: true });
-    execFileSync('zip', ['-qr', archive, name], { cwd: outRoot });
+    // Windows' own tar (bsdtar) writes a zip with -a; elsewhere use zip.
+    if (process.platform === 'win32') execFileSync('tar', ['-a', '-cf', archive, name], { cwd: outRoot });
+    else execFileSync('zip', ['-qr', archive, name], { cwd: outRoot });
   } else {
     archive = `${out}.tar.gz`;
     execFileSync('tar', ['-czf', archive, name], { cwd: outRoot });

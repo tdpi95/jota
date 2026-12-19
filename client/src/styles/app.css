@@ -7,9 +7,8 @@
    the journal editor). Embedded so it renders identically regardless of
    what's installed on the machine: files live in
    client/public/fonts/jetbrains-mono/ (Vite copies `public/` verbatim into
-   `dist/`, which is exactly what both the dev server and the packaged
-   Electron app serve — see electron-builder.yml's client/dist
-   extraResource), served as static files, no bundler/webfont-loader
+   `dist/`, which is exactly what both the dev server and the built app
+   serve), served as static files, no bundler/webfont-loader
    involved. SIL Open Font License — OFL.txt ships alongside the .woff2
    files. Only the four weights/styles this app actually uses (regular/
    bold/italic/bold-italic) are included, not the full 16-weight family. */
@@ -4613,7 +4612,7 @@ a.wikilink:hover {
 }
 
 /* In-app folder browser (milestone 41, local mode) — inline under the
-   New-workspace folder field, in place of Electron's native picker. */
+   New-workspace folder field. */
 .folder-browser {
   margin-top: 10px;
   border: 1px solid var(--hairline);

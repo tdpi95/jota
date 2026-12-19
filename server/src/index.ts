@@ -1,7 +1,6 @@
 // Express app bootstrap. Exports `createApp`/`startServer` rather than just
-// running at import time, so the Electron main process can embed this same
-// server in-process (see electron/src/main.ts) instead of talking to it as
-// an opaque subprocess.
+// running at import time, so `jota serve` (cli/jota.ts) and the tests can
+// start it in-process.
 
 import express, { type ErrorRequestHandler } from 'express';
 import type { Server } from 'node:http';
@@ -81,15 +80,13 @@ export function createApp() {
   app.use('/api/preferences', preferencesRouter);
   app.use('/api/system', systemRouter);
 
-  // Packaged app only: the Electron main process points this at the built
-  // client (`client/dist`, copied into `resourcesPath/client/dist` by
-  // electron-builder — see electron/electron-builder.yml and main.ts's
-  // `spawnServer`). In dev, Vite's own dev server serves the client instead
-  // and this is unset, so none of this runs.
+  // Built app only: `jota serve` points this at the built client
+  // (`client/dist`, inside the portable download or the repo). In dev,
+  // Vite's own dev server serves the client instead and this is unset.
   const clientDistDir = process.env.CLIENT_DIST_DIR;
   if (clientDistDir) {
     app.use(express.static(clientDistDir));
-    // SPA fallback: a hard refresh (or the packaged window's initial load)
+    // SPA fallback: a hard refresh (or a window opened on a deep link)
     // on a client-side route like /projects/foo has no matching static
     // file — hand it index.html so react-router can take over, exactly
     // like Vite's dev server already does for the same paths.
@@ -132,8 +129,7 @@ export function startServer(port = 0, host = '127.0.0.1'): Promise<{ server: Ser
       server.once('close', stopAutoSync);
       const address = server.address();
       const actualPort = typeof address === 'object' && address !== null ? address.port : port;
-      // Alerts (milestone 42): the scheduler that used to run in Electron,
-      // and the bot's receive loop.
+      // Alerts (milestone 42): the scheduler and the bot's receive loop.
       setAlertLinkPort(actualPort);
       const stopAlerts = startAlertScheduler();
       const stopAlertBot = startAlertBot();

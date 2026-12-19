@@ -13,7 +13,7 @@ function complete(text: string, final: boolean): string {
 
 /**
  * A 24-hour `hh:mm` field. A native `<input type="time">` shows 12-hour AM/PM
- * or 24-hour depending on the OS/Electron locale and can't be forced either
+ * or 24-hour depending on the OS/browser locale and can't be forced either
  * way, so this is a plain text input: typing `2030` becomes `20:30`, and
  * `onChange` only fires with a complete, valid time — a half-typed value never
  * reaches the caller, and on blur an invalid text snaps back to the last valid

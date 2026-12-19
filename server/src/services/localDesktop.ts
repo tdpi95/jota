@@ -1,7 +1,6 @@
 // Local-mode-only desktop features (milestone 41, PLAN.md "Local mode"):
 // the in-app folder browser, opening a workspace folder or an attachment in
-// the OS's own apps, and the "Run at login" toggle. They replace what the
-// Electron preload bridge did. Every function refuses with 404 outside local
+// the OS's own apps, and the "Run at login" toggle. Every function refuses with 404 outside local
 // mode: on a self-hosted server the user and the server don't share a
 // machine, so browsing its disk or opening files on it would be wrong.
 
@@ -156,7 +155,7 @@ export async function openWorkspaceFolder(folderPath: unknown, homeDir?: string)
 }
 
 /** Opens `attachments/<folder>/<file>` of the active workspace with the OS's
- * default app for its type. Same checks Electron's main process made. */
+ * default app for its type. */
 export async function openAttachment(relPath: unknown, homeDir?: string): Promise<{ opened: boolean }> {
   requireLocalMode();
   if (typeof relPath !== 'string') throw new LocalDesktopError('path is required', 400);
@@ -184,7 +183,7 @@ export async function openAttachment(relPath: unknown, homeDir?: string): Promis
 export interface LoginServiceState {
   available: boolean;
   installed: boolean;
-  /** Why it isn't available (dev build, Electron, platform). */
+  /** Why it isn't available (dev build, platform). */
   reason: string | null;
 }
 

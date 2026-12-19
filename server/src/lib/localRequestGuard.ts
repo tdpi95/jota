@@ -13,7 +13,7 @@
 //   attach `Origin` to those, so any `Origin` other than our own is refused.
 //
 // The port to match is the socket's local port, not a configured value, so
-// this works on a random port (packaged Electron) and in tests.
+// this works on any port, including the random ones tests use.
 
 import type { RequestHandler } from 'express';
 

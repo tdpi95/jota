@@ -1,8 +1,7 @@
 // Local wall-clock time for alerts (milestone 42, PLAN.md "Alerts").
 //
 // Reverses the old "the server never decides local time" rule, because the
-// server now sends the alerts. Local mode uses the OS's time zone (what
-// Electron effectively did); server mode uses the `timeZone` preference,
+// server now sends the alerts. Local mode uses the OS's time zone; server mode uses the `timeZone` preference,
 // default `TZ`, else UTC. `@remind(YYYY-MM-DDTHH:MM)` and `reminderTime`
 // stay zone-less on disk and are read in that zone.
 

@@ -20,7 +20,7 @@ const toValue = (text: string) => text.replace(' ', 'T');
 /**
  * A date (or, with `withTime`, date + 24h time) field that always reads and
  * writes `yyyy-mm-dd` / `yyyy-mm-dd hh:mm`. A native `<input type="date">` or
- * `datetime-local` displays in the OS/Electron locale and that can't be
+ * `datetime-local` displays in the OS/browser locale and that can't be
  * overridden from the page, so this is a plain text input instead, with a
  * calendar button that opens the native picker (via a hidden input) for
  * point-and-click entry. `onChange` only fires with a complete, real value or

@@ -20,15 +20,6 @@ router.get('/open', (_req, res, next) => {
   }
 });
 
-router.get('/reminders/due', (req, res, next) => {
-  try {
-    const workspace = workspaceService.getActiveWorkspaceOrThrow();
-    res.json({ tasks: taskService.listDueReminders(workspace.path, req.query.now) });
-  } catch (err) {
-    next(err);
-  }
-});
-
 router.get('/search', (req, res, next) => {
   try {
     const workspace = workspaceService.getActiveWorkspaceOrThrow();

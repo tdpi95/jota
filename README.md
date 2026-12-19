@@ -2,7 +2,8 @@
 
 **Journal + Tasks, in plain markdown**
 
-A local-first desktop app for your daily tasks, journal, and notes.
+A local-first app for your daily tasks, journal, and notes. It runs on your
+own computer (or a server you host) and opens in its own browser window.
 Everything is saved as plain `.md` files in a folder you choose. There's no
 account, no cloud backend, and no lock-in: you can read, edit, `grep`,
 sync, or back up your vault with tools you already use.
@@ -30,10 +31,21 @@ agents like Claude can work with your tasks too.
 
 ## Download
 
-Grab the installer for your OS from the
-[latest release](https://github.com/tdpi95/jota/releases/latest). No
-Node.js or build step needed. On first launch, pick any folder to use as
-your workspace (an empty one is fine).
+Grab the download for your OS from the
+[latest release](https://github.com/tdpi95/jota/releases/latest) (a
+`.tar.gz` for Linux, a `.zip` for Windows) and unpack it anywhere. It
+bundles its own Node runtime, so nothing else is needed. Then, once:
+
+```bash
+bin/jota install      # Windows: bin\jota.cmd install
+```
+
+jota now starts at login, keeps running after its window closes, and "Jota"
+appears in your app menu. Open it from there (or run `bin/jota`); it opens in
+a Chrome/Edge app window when one is installed, and Chrome, Edge and Firefox
+can also install it as an app. On first launch, pick any folder to use as
+your workspace (an empty one is fine). `bin/jota uninstall` undoes the
+install and keeps your data.
 
 Optional: install [git](https://git-scm.com/) to get per-edit undo history
 and git-remote sync. Everything else, including WebDAV sync, works without
@@ -117,7 +129,7 @@ nothing stops you from opening it in other tools too.
 - **Keyboard shortcuts**: app-wide shortcuts (quick search, quick add) plus
   find/replace inside the journal and note editors.
 - **Multiple workspaces**, Obsidian-style — point the app at any folder via
-  a native folder picker, switch between registered workspaces anytime.
+  the in-app folder browser, switch between registered workspaces anytime.
 - **Git-backed history**: every workspace is its own git repo, auto-committed
   on every write, tagged by origin (`[api]` vs `[mcp:<tool>]`) — any unwanted
   change (yours or an AI agent's) is a one-click revert away, with a diff
@@ -135,10 +147,11 @@ nothing stops you from opening it in other tools too.
   tasks, journal, and notes directly. Targets an explicit workspace via
   `JOTA_WORKSPACE`, independent of whatever workspace the app itself has
   open.
-- **Daily reminder**: a native OS notification if you haven't journaled yet
-  today, from a tray-resident background app (the app stays running in the
-  tray after the window closes; only "Quit" actually quits). Launch-at-login
-  and reminder time are configurable in Settings.
+- **Alerts**: a daily nudge if you haven't journaled yet, task reminders,
+  and sync-conflict alerts, sent to a Telegram or Zalo bot you pair in
+  Settings (Telegram gets Snooze and Done buttons), or shown as a browser
+  notification in an open jota window. They keep coming with the window
+  closed, because jota runs in the background.
 
 ## Encryption
 
@@ -243,7 +256,7 @@ npm install
 ```
 
 This is an [npm workspaces](https://docs.npmjs.com/cli/v10/using-npm/workspaces)
-monorepo (`server/`, `client/`, `electron/`) — one `npm install` at the root
+monorepo (`server/`, `client/`) — one `npm install` at the root
 installs everything.
 
 ### Run the app
@@ -252,23 +265,14 @@ installs everything.
 npm run dev
 ```
 
-Launches the Vite client and the Electron shell together (the Electron main
-process embeds the Express server and points a `BrowserWindow` at it — the
-renderer talks to `/api/...` over plain HTTP, same as a web app would).
-First run prompts you to pick a workspace folder.
+Runs the server (`tsx watch`, port 4174) and the Vite client (port 5173,
+with `/api` proxied to the server) together. Open http://localhost:5173. If
+an installed jota already holds port 4174, give dev its own port and config
+folder:
 
-> **Linux: `npm run dev` fails with a SUID sandbox error from a system
-> terminal, but works from VS Code's integrated terminal?** On Ubuntu
-> 23.10+/24.04 (`kernel.apparmor_restrict_unprivileged_userns=1`), Electron's
-> sandbox needs the setuid-root helper `npm install` ships, but strips the
-> permissions off of. VS Code's own AppArmor profile grants its process tree
-> an exemption, which is why its integrated terminal is unaffected. Fix it
-> (re-run after every `npm install`, which strips it again):
->
-> ```bash
-> sudo chown root:root node_modules/electron/dist/chrome-sandbox
-> sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
-> ```
+```bash
+JOTA_PORT=4180 JOTA_HOME=/tmp/jota-dev npm run dev
+```
 
 ### Run the tests
 
@@ -284,9 +288,8 @@ registry, git-backed history/revert, sync, and more.
 ### Typecheck
 
 ```bash
-npx tsc --noEmit -w server
-npx tsc --noEmit -w client
-npx tsc --noEmit -w electron
+npx tsc --noEmit -p server
+npx tsc --noEmit -p client
 ```
 
 ### Run the MCP server standalone
@@ -303,52 +306,25 @@ over stdio to any MCP host (Claude Code, Claude Desktop, ...). See
 [PLAN.md](PLAN.md) for the full tool list and [PROGRESS.md](PROGRESS.md)'s
 "Milestone 10 notes" for how workspace targeting works.
 
-### Build a standalone desktop app
+### Build the download
 
 ```bash
 npm run package
 ```
 
-Builds the server, the client, and the Electron shell, then runs
-`electron-builder` to produce a standalone Linux `AppImage` in `release/`
-(`release/Jota-<version>.AppImage`) — a single executable file, no install
-step, no Node/npm required on the machine running it. Double-click it (or
-`chmod +x` and run it from a terminal) like any other desktop app; it still
-prompts for a workspace folder on first run, same as `npm run dev`.
-
-For local builds, `npm run package:linux:latest` does the same and then points
-`release/Jota-latest.AppImage` at the AppImage it just built. The versioned
-file's name changes on every version bump, so anything with a fixed path to it
-(an MCP client config launching the packaged server, a desktop launcher, a
-symlink on your `$PATH`) can target the `Jota-latest` name instead.
-
-On Windows, `npm run package:win` produces an NSIS installer
-(`release/*.exe`) instead. CI ([.github/workflows/build.yml](.github/workflows/build.yml))
-builds both natively on their own runners and attaches them to a GitHub
-Release on every `v*` tag. Targets are configured in
-[electron/electron-builder.yml](electron/electron-builder.yml). If you need
-an unpacked build to poke at (no bundling step), run
-`npm run build -w electron && npx electron-builder --dir` from
-[electron/](electron/) instead.
-
-### Build the local-mode download (no Electron)
-
-```bash
-npm run package:local
-```
-
 Builds the server and client, then writes `release/local/jota-<version>-<os>-<arch>/`
 plus an archive: a `bin/jota` launcher, a bundled Node runtime, the built
-server and client, and the server's production dependencies. Run
-`bin/jota install` once: jota then starts at login, keeps running after its
-window closes, and "Jota" appears in the app menu (Settings has the same
-"Run at login" toggle). `bin/jota` opens it, in a Chrome/Edge app window when
-one is installed; Chrome, Edge and Firefox can also install it as an app.
-`jota status`, `stop`, `logs -f`, `uninstall` and `mcp` (the MCP server) cover
-the rest. Port 4174 by default (`JOTA_PORT`), config in `~/.jota`
-(`JOTA_HOME`). The bundled Node is the one running the build; for another OS
-pass `--target <os>-<arch> --node <that OS's node binary>` to
-`scripts/build-local-dist.mjs`. Only the Linux build has been tried so far.
+server and client, and the server's production dependencies (see
+[Download](#download) for how it's used). `jota status`, `stop`,
+`logs -f`, `uninstall` and `mcp` (the MCP server) cover the rest. Port 4174
+by default (`JOTA_PORT`), config in `~/.jota` (`JOTA_HOME`). The bundled
+Node is the one running the build; for another OS pass
+`--target <os>-<arch> --node <that OS's node binary>` to
+`scripts/build-local-dist.mjs`. CI
+([.github/workflows/build.yml](.github/workflows/build.yml)) builds the
+Linux and Windows downloads on their own runners and attaches them to a
+GitHub Release on every `v*` tag. Only the Linux build has been tried so
+far.
 
 ## Project structure
 
@@ -356,7 +332,7 @@ pass `--target <os>-<arch> --node <that OS's node binary>` to
 jota/
   server/     # Express + TypeScript backend, markdown core, SQLite index, MCP server
   client/     # Vite + React + TypeScript frontend (i18n: en/vi)
-  electron/   # Electron desktop shell — main process, tray, daily reminder
+  scripts/    # the download builder, the standalone decryptor
 ```
 
 ## License

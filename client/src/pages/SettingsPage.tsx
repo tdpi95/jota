@@ -6,7 +6,6 @@ import * as api from '../api/client';
 import type { SupportedLanguage } from '../i18n';
 import { formatTimestamp } from '../lib/date';
 import { canOpenInOs, hasLocalFeatures, openWorkspaceFolder } from '../lib/desktop';
-import { getJotaBridge } from '../lib/jotaBridge';
 import { searchLocations, TEMPERATURE_UNITS, type LocationSearchResult, type TemperatureUnit, type WeatherLocation } from '../lib/weather';
 import { ACCENT_PALETTE_SWATCH, ACCENT_PALETTES, applyAccentPalette, applyTheme, THEMES, type AccentPalette, type ThemeMode } from '../lib/theme';
 import AutoSyncField from '../components/AutoSyncField';
@@ -20,33 +19,18 @@ const SYNC_PROVIDERS = ['none', 'git-remote', 'webdav'] as const;
 type SyncProviderTab = (typeof SYNC_PROVIDERS)[number];
 
 
-/** "Electron 38.1.0 · Chromium 140.0.7339.80" for the About section, read
- * from the user agent (Electron's default one carries both) rather than a
- * new preload-bridge call; `null` in a plain browser tab, which has no
- * Electron token. */
-const runtimeVersions = (() => {
-  const electron = navigator.userAgent.match(/Electron\/([\d.]+)/)?.[1];
-  if (!electron) return null;
-  const chromium = navigator.userAgent.match(/Chrome\/([\d.]+)/)?.[1];
-  return chromium ? `Electron ${electron} · Chromium ${chromium}` : `Electron ${electron}`;
-})();
-
 /**
- * Workspace list/management, the active workspace's remote-sync panel, and
- * the desktop-only reminder-time/launch-at-login fields (PLAN.md `/settings`,
- * milestone 16). The last two only do anything inside the Electron shell —
- * `getJotaBridge()` is `null` on a plain browser page, in which case those
- * controls are hidden rather than shown non-functional.
+ * Workspace list/management, the active workspace's remote-sync panel,
+ * alerts, preferences, and (local mode only) "Run at login" (PLAN.md
+ * `/settings`).
  */
 export default function SettingsPage() {
   const queryClient = useQueryClient();
-  const bridge = getJotaBridge();
   const { t, i18n } = useTranslation();
 
   // --- Language (PLAN.md "Localization") ---
-  // A plain app-wide preference (persisted via the REST API, not the
-  // Electron bridge — it works identically in a browser tab), unlike the
-  // reminder/launch-at-login section below. `i18n.language` is already the
+  // A plain app-wide preference, persisted via the REST API.
+  // `i18n.language` is already the
   // correct value on first render (main.tsx resolves it before the app
   // ever mounts), so there's no separate loading state to track here.
   const setLanguageMutation = useMutation({
@@ -82,8 +66,7 @@ export default function SettingsPage() {
   });
 
   // --- Autosave interval (PLAN.md "Journal editor") ---
-  // Same plain-app-wide-preference pattern as language/theme above (no
-  // Electron bridge — a debounce duration touches no OS-level API), but
+  // Same plain-app-wide-preference pattern as language/theme above, but
   // unlike those, this one needs real client-side bounds validation before
   // ever hitting the API (a bare number input has no built-in "must be an
   // integer in range" enforcement the way a radiogroup of fixed options
@@ -185,9 +168,9 @@ export default function SettingsPage() {
 
   // Reveals a registered workspace's folder in the OS file manager — a
   // convenience for finding/hand-editing the markdown files directly, per
-  // this app's own "portable outside the app" principle. Electron's bridge
-  // or, in local mode, the server itself (milestone 41); hidden entirely
-  // (not shown disabled) when neither can do it (a self-hosted server).
+  // this app's own "portable outside the app" principle. Local mode only
+  // (milestone 41); hidden entirely (not shown disabled) on a self-hosted
+  // server.
   const [folderOpenError, setFolderOpenError] = useState<string | null>(null);
   async function handleRevealWorkspaceFolder(path: string) {
     setFolderOpenError(null);
@@ -349,31 +332,9 @@ export default function SettingsPage() {
     };
   }
 
-  // --- Launch-at-login (Electron only) ---
-
-  const [launchAtLogin, setLaunchAtLoginValue] = useState<boolean | null>(null);
-
-  // --- "Add to applications menu" (Electron, Linux AppImage only) ---
-  // `canAddDesktopEntry` starts `false` (not `null`) specifically so the
-  // whole section stays hidden — rather than flashing in, then out — for
-  // the common case (macOS, Windows, dev, or a non-AppImage Linux build)
-  // where the bridge resolves `false`.
-  const [canAddDesktopEntry, setCanAddDesktopEntry] = useState(false);
-  const [desktopEntryInstalled, setDesktopEntryInstalledValue] = useState<boolean | null>(null);
-  const [desktopEntryError, setDesktopEntryError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!bridge) return;
-    bridge.getLaunchAtLogin().then(setLaunchAtLoginValue).catch(() => setLaunchAtLoginValue(null));
-    bridge.canCreateDesktopEntry().then((canAdd) => {
-      setCanAddDesktopEntry(canAdd);
-      if (canAdd) bridge.isDesktopEntryInstalled().then(setDesktopEntryInstalledValue).catch(() => setDesktopEntryInstalledValue(false));
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Local mode (milestone 41): "Run at login" installs/removes the login
-  // service (`jota install`'s service half) through the server instead.
+  // --- Run at login (local mode, milestone 41) ---
+  // Installs/removes the login service (`jota install`'s service half)
+  // through the server.
   const localFeatures = hasLocalFeatures();
   const loginServiceQuery = useQuery({ queryKey: ['loginService'], queryFn: api.getLoginService, enabled: localFeatures });
   const [loginServiceError, setLoginServiceError] = useState<string | null>(null);
@@ -387,22 +348,7 @@ export default function SettingsPage() {
   });
 
   function commitLaunchAtLogin(enabled: boolean) {
-    if (!bridge) {
-      if (localFeatures) setLoginServiceMutation.mutate(enabled);
-      return;
-    }
-    setLaunchAtLoginValue(enabled);
-    bridge.setLaunchAtLogin(enabled).catch(() => setLaunchAtLoginValue((prev) => !prev));
-  }
-
-  function commitDesktopEntryInstalled(enabled: boolean) {
-    if (!bridge) return;
-    setDesktopEntryInstalledValue(enabled);
-    setDesktopEntryError(null);
-    bridge.setDesktopEntryInstalled(enabled).catch(() => {
-      setDesktopEntryInstalledValue((prev) => !prev);
-      setDesktopEntryError(t('settings.desktopEntry.saveFailed'));
-    });
+    if (localFeatures) setLoginServiceMutation.mutate(enabled);
   }
 
   const syncStatus = statusQuery.data;
@@ -1010,23 +956,23 @@ export default function SettingsPage() {
         </div>
       </div>
 
-      {(bridge || localFeatures) && (
+      {localFeatures && (
         <div className="settings-section">
           <div className="section-title">{t('settings.launchAtLogin.sectionTitle')}</div>
           <div className="form-field" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <input
               type="checkbox"
               id="launch-at-login"
-              checked={(bridge ? launchAtLogin : loginServiceQuery.data?.installed) ?? false}
-              disabled={!bridge && (!loginServiceQuery.data?.available || setLoginServiceMutation.isPending)}
+              checked={loginServiceQuery.data?.installed ?? false}
+              disabled={!loginServiceQuery.data?.available || setLoginServiceMutation.isPending}
               onChange={(e) => commitLaunchAtLogin(e.target.checked)}
               style={{ width: 'auto' }}
             />
             <label htmlFor="launch-at-login" style={{ textTransform: 'none', fontSize: 12.5, letterSpacing: 0 }}>
-              {t(bridge ? 'settings.launchAtLogin.label' : 'settings.launchAtLogin.localLabel')}
+              {t('settings.launchAtLogin.localLabel')}
             </label>
           </div>
-          {!bridge && loginServiceQuery.data && (
+          {loginServiceQuery.data && (
             <p className="empty-note" style={{ marginTop: 8 }}>
               {loginServiceQuery.data.available
                 ? t('settings.launchAtLogin.localHint')
@@ -1035,31 +981,14 @@ export default function SettingsPage() {
           )}
           {loginServiceError && <div className="field-error">{loginServiceError}</div>}
 
-          {canAddDesktopEntry && (
-            <div className="form-field" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12 }}>
-              <input
-                type="checkbox"
-                id="desktop-entry-installed"
-                checked={desktopEntryInstalled ?? false}
-                disabled={desktopEntryInstalled === null}
-                onChange={(e) => commitDesktopEntryInstalled(e.target.checked)}
-                style={{ width: 'auto' }}
-              />
-              <label htmlFor="desktop-entry-installed" style={{ textTransform: 'none', fontSize: 12.5, letterSpacing: 0 }}>
-                {t('settings.desktopEntry.label')}
-              </label>
-            </div>
-          )}
-          {desktopEntryError && <div className="field-error">{desktopEntryError}</div>}
         </div>
       )}
 
-      {!bridge && !localFeatures && <p className="placeholder-page">{t('settings.desktopOnlyNotice')}</p>}
+      {!localFeatures && <p className="placeholder-page">{t('settings.desktopOnlyNotice')}</p>}
 
       <div className="settings-section">
         <div className="section-title">{t('settings.about.sectionTitle')}</div>
         <p style={{ margin: 0 }}>{t('settings.about.version', { version: __APP_VERSION__ })}</p>
-        {runtimeVersions && <p className="empty-note" style={{ marginTop: 4 }}>{runtimeVersions}</p>}
       </div>
     </div>
   );

@@ -10,3 +10,9 @@ export const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test
 export function shortcutLabel(key: string): string {
   return IS_MAC ? `⌘${key}` : `Ctrl+${key}`;
 }
+
+/** Same, for the Alt/Option-based shortcuts that work in a regular browser
+ * tab too (milestone 43): "⌥W" / "Alt+W". */
+export function altShortcutLabel(key: string): string {
+  return IS_MAC ? `⌥${key}` : `Alt+${key}`;
+}

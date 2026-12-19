@@ -1,7 +1,6 @@
 // Dashboard weather widget — location search via Nominatim (OpenStreetMap)
 // and current conditions via Open-Meteo. Both are free, keyless, and
-// CORS-enabled, so they're called straight from the renderer (which, inside
-// Electron, also picks up the OS proxy settings) rather than through the
+// CORS-enabled, so they're called straight from the browser rather than through the
 // Express server. Nothing here touches the vault: the chosen location is an
 // app-wide preference (`GET/PUT /api/preferences/weather-location`), and the
 // weather itself is never persisted anywhere.

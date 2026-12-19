@@ -46,9 +46,8 @@ export interface WorkspaceEntry {
   reminderTime?: string | null;
   /** YYYY-MM-DD, local, the last day the daily reminder actually fired for
    * this workspace (set only when it fires, never on a skip) — `undefined`
-   * means "never fired yet". Supplied by `electron/src/reminder.ts`, which
-   * owns all the wall-clock/local-date logic; the server never computes
-   * "today" itself for this field, only stores what it's told. */
+   * means "never fired yet". The date is in the alert time zone
+   * (services/alerts.ts). */
   lastReminderFiredDate?: string | null;
   /** Auto sync interval in minutes for this workspace's active sync provider
    * (PLAN.md "Auto sync"), or `null`/`undefined` for off — the default, so
@@ -74,22 +73,11 @@ export interface DailyQuotePick {
 export interface WorkspaceRegistry {
   workspaces: WorkspaceEntry[];
   activeWorkspaceId: string | null;
-  /** Whether the app should launch at OS login — app-wide, not
-   * per-workspace (PLAN.md "Daily reminder": "on by default but user-
-   * toggleable"). `undefined` means the one-time "on by default for a new
-   * install" logic hasn't run yet; `electron/src/main.ts` applies it once at
-   * startup and then always writes an explicit value afterward (including
-   * when the user later opts out), so this stays `undefined` only until the
-   * very first app start ever sees this registry. */
-  launchAtLogin?: boolean;
   /** UI language — app-wide, not per-workspace (PLAN.md "Localization":
-   * a personal display preference, not vault content, so it lives beside
-   * `launchAtLogin` rather than on a workspace entry). `undefined` (a
+   * a personal display preference, not vault content, so it lives here
+   * rather than on a workspace entry). `undefined` (a
    * registry written before this field existed, or a fresh install) is
-   * read by `services/workspaces.ts`'s `getLanguagePreference` as `'en'` —
-   * unlike `launchAtLogin`, there's no "hasn't been decided yet" one-time
-   * default to apply, so this always normalizes to a concrete value rather
-   * than staying `null`. */
+   * read by `services/workspaces.ts`'s `getLanguagePreference` as `'en'`. */
   language?: 'en' | 'vi';
   /** UI color theme — app-wide, not per-workspace, same reasoning as
    * `language` above (PLAN.md "Theming": a personal display preference, not

@@ -195,17 +195,12 @@
     },
     "launchAtLogin": {
       "sectionTitle": "Desktop app",
-      "label": "Launch at login",
       "localLabel": "Run at login",
       "localHint": "Starts jota in the background when you log in, so it keeps running (auto sync included) after its window closes. Takes effect at your next login.",
       "unavailable": "Not available here: {{reason}}.",
       "saveFailed": "Couldn't change Run at login."
     },
-    "desktopEntry": {
-      "label": "Add to applications menu",
-      "saveFailed": "Couldn't update the applications menu entry."
-    },
-    "desktopOnlyNotice": "Starting at login is only available in the desktop app.",
+    "desktopOnlyNotice": "Run at login is only available when jota runs on this computer.",
     "about": {
       "sectionTitle": "About",
       "version": "Version {{version}}"

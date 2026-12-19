@@ -314,14 +314,13 @@ export function clearSyncProvider(homeDir?: string): WorkspaceSyncConfig {
   return entry.sync;
 }
 
-/** `window.jota.getReminderSettings()` (via `electron/src/main.ts`'s IPC
- * handler, over HTTP) — the active workspace's daily-reminder time, PLAN.md
- * "Daily reminder". */
+/** `GET /api/workspaces/active/reminder` — the active workspace's
+ * daily-reminder time, PLAN.md "Daily reminder". */
 export function getReminderSettings(homeDir?: string): ReminderSettings {
   return reminderSettingsOf(getActiveWorkspaceOrThrow(homeDir));
 }
 
-/** `window.jota.setReminderSettings(...)`. `enabled: false` persists as
+/** `PUT /api/workspaces/active/reminder`. `enabled: false` persists as
  * `reminderTime: null`; `enabled: true` with no `time` falls back to the
  * same default a newly-added workspace gets. */
 export function setReminderSettings(settings: ReminderSettings, homeDir?: string): ReminderSettings {
@@ -333,21 +332,10 @@ export function setReminderSettings(settings: ReminderSettings, homeDir?: string
   return reminderSettingsOf(entry);
 }
 
-/**
- * Records that the daily reminder actually fired for the active workspace
- * today — called once by `electron/src/reminder.ts` right after it shows
- * the notification (never on a skip), so a later tick the same day doesn't
- * refire (PLAN.md "Daily reminder"). `date` is supplied by the caller
- * (local YYYY-MM-DD) rather than computed here — all wall-clock/local-date
- * logic for the reminder lives in the Electron scheduler; the server only
- * ever stores what it's told.
- */
-export function markReminderFired(date: string, homeDir?: string): string {
-  return markReminderFiredFor(getActiveWorkspaceOrThrow(homeDir).id, date, homeDir);
-}
-
-/** Same, for any workspace: the server's alert scheduler (milestone 42)
- * covers every workspace with alerts on, not just the active one. */
+/** Records that the daily reminder fired for a workspace on `date` (the
+ * alert zone's YYYY-MM-DD), so a later tick the same day doesn't refire
+ * (PLAN.md "Daily reminder"). Called by the alert scheduler on an actual
+ * fire only, never on a skip. */
 export function markReminderFiredFor(workspaceId: string, date: string, homeDir?: string): string {
   const registry = readRegistry(homeDir);
   const entry = findEntryOrThrow(workspaceId, registry);
@@ -357,34 +345,11 @@ export function markReminderFiredFor(workspaceId: string, date: string, homeDir?
 }
 
 /**
- * The app-wide launch-at-login *preference record* — not the live OS
- * truth (that's `electron/src/loginItem.ts`, which reads/writes it
- * directly via `app.getLoginItemSettings`/`setLoginItemSettings`, the only
- * process with access to that API). This is purely the breadcrumb
- * `electron/src/main.ts` uses to know whether the one-time "on by default
- * for a new install" logic (PLAN.md "Daily reminder") has already run —
- * `null` means it hasn't.
- */
-export function getLaunchAtLoginPreference(homeDir?: string): boolean | null {
-  return readRegistry(homeDir).launchAtLogin ?? null;
-}
-
-export function setLaunchAtLoginPreference(enabled: boolean, homeDir?: string): boolean {
-  const registry = readRegistry(homeDir);
-  registry.launchAtLogin = enabled;
-  writeRegistry(registry, homeDir);
-  return enabled;
-}
-
-/**
  * The app-wide UI language (PLAN.md "Localization") — one value for the
- * whole app, independent of which workspace is open, read by both the
- * client (via `GET/PUT /api/preferences/language`) and the Electron main
- * process (tray menu + daily-reminder notification text). `undefined` on
- * the registry (never set, or a registry written before this field
- * existed) normalizes to `'en'` here rather than staying unset — unlike
- * `launchAtLogin`, there's no OS-level default-application step that needs
- * to distinguish "never decided" from "explicitly en".
+ * whole app, independent of which workspace is open, read by the client
+ * (via `GET/PUT /api/preferences/language`) and by the alert texts.
+ * `undefined` on the registry (never set, or a registry written before this
+ * field existed) normalizes to `'en'`.
  */
 export function getLanguagePreference(homeDir?: string): 'en' | 'vi' {
   return readRegistry(homeDir).language ?? 'en';
@@ -399,10 +364,8 @@ export function setLanguagePreference(language: 'en' | 'vi', homeDir?: string): 
 
 /**
  * The app-wide UI color theme (PLAN.md "Theming") — same shape and reasoning
- * as `getLanguagePreference` above: one value for the whole app, no
- * Electron-side consumer (the tray icon and OS notifications aren't styled
- * by this app's CSS), so unlike `language` there's nothing else that needs
- * to read this outside the client itself. `undefined` normalizes to
+ * as `getLanguagePreference` above: one value for the whole app, read only
+ * by the client. `undefined` normalizes to
  * `'light'`.
  */
 export function getThemePreference(homeDir?: string): 'light' | 'dark' {
@@ -439,7 +402,7 @@ export function setAccentPalettePreference(
 /**
  * CalendarPage's due/journal toggle (see PLAN.md "Frontend Calendar page")
  * — same shape and reasoning as `getAccentPalettePreference` above: one
- * value for the whole app, no Electron-side consumer. `undefined` normalizes
+ * value for the whole app, read only by the client. `undefined` normalizes
  * to `'due'`, the toggle's original default before this preference existed.
  */
 export function getCalendarModePreference(homeDir?: string): 'due' | 'journal' {

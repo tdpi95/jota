@@ -6,11 +6,10 @@
 // conflicted files are left alone on both sides and reported. Nothing is
 // ever auto-resolved.
 //
-// Runs inside the Express server process, so it keeps going while the
-// Electron window is closed and the app sits in the tray. Only the active
-// workspace is synced, the same scope as the daily reminder. Run results are
-// kept in memory; the Electron main process polls them to show a native
-// notification when a run finds a conflict it hasn't reported before.
+// Runs inside the server process, so it keeps going with no window open.
+// Only the active workspace is synced. Run results are kept in memory; a run
+// that finds a conflict it hasn't reported before raises an alert
+// (`onAutoSyncRun`, services/alerts.ts).
 
 
 import { HttpError } from '../lib/httpError.js';

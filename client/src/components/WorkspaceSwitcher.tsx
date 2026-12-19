@@ -9,12 +9,8 @@ import NewWorkspaceModal from './NewWorkspaceModal';
  * Sidebar workspace control (PLAN.md "Frontend" — `AppShell`'s
  * `WorkspaceSwitcher`): the active workspace's name, a dropdown listing
  * every registered workspace to switch among, and "+ Open folder" to
- * register a new one. `window.jota.pickFolder()` (the native OS picker,
- * milestone 3) is the primary way to supply a path — the plain text-input
- * fallback below only appears when `window.jota` isn't present at all
- * (e.g. the client opened as a bare page outside the Electron shell), which
- * isn't the app's real supported path but keeps this usable for a quick
- * check.
+ * register a new one through `NewWorkspaceModal` (typed path, or the in-app
+ * folder browser in local mode).
  *
  * A workspace switch (or add, which also activates) can change literally
  * everything on screen — every project/task/journal/calendar query is

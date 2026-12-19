@@ -96,7 +96,7 @@ export function parseAttachmentRefs(body: string, folder: AttachmentBodyFolder):
 }
 
 /** Extracts "attachments/<folder>/<file>" (the workspace-relative form
- * `window.jota.openAttachment` expects) from an `/api/attachments/...` URL —
+ * `POST /api/system/open` expects) from an `/api/attachments/...` URL —
  * the shape every attachment `<a href>`/`<img src>` in this app resolves to,
  * whether from `AttachmentField`'s own chip list or a rendered markdown link/
  * image (`renderMarkdown.ts`). */
@@ -107,21 +107,12 @@ function workspaceRelativePath(url: string): string | null {
 
 /**
  * Click handler for an attachment link/image (milestone 27 follow-up: "open
- * image, file by system apps"). Inside Electron, hands off to the native
- * `shell.openPath` bridge and prevents the anchor's own default action —
- * relying on a plain `target="_blank"` click's default browser behavior
- * turned out to be unreliable there: for a file Electron's `BrowserWindow`
- * can't render inline (e.g. a PDF, since it has no PDF viewer plugin
- * enabled), Chromium silently downloads it instead of opening a new window,
- * which never reaches `setWindowOpenHandler`'s main-process fallback at all
- * — intercepting the click here, before the browser gets to make that
- * navigate-or-download decision, sidesteps it entirely. Outside Electron (no
- * bridge and not local mode, e.g. a self-hosted server in a browser tab),
- * this does nothing and the anchor's
- * normal `target="_blank"` click proceeds exactly as before.
+ * image, file by system apps"). In local mode, opens the file with the OS's
+ * default app through the server and prevents the anchor's own default
+ * action. Otherwise (a self-hosted server in a browser tab) this does
+ * nothing and the anchor's normal `target="_blank"` click proceeds.
  */
 export function openAttachmentIfPossible(event: { preventDefault(): void }, url: string): void {
-  // Electron's bridge, or the local server in local mode (milestone 41).
   if (!canOpenInOs()) return;
   const relPath = workspaceRelativePath(url);
   if (!relPath) return;

@@ -19,7 +19,6 @@ import {
   getDashboardPinnedOpenPreference,
   getProjectSortByPriorityPreference,
   getLanguagePreference,
-  getLaunchAtLoginPreference,
   getNoteViewModePreference,
   getPinnedNotesPreference,
   getTabsPreference,
@@ -27,7 +26,7 @@ import {
   getReminderSettings,
   getThemePreference,
   listWorkspaces,
-  markReminderFired,
+  markReminderFiredFor,
   openWorkspace,
   removeWorkspace,
   renameWorkspace,
@@ -44,7 +43,6 @@ import {
   setPinnedNotesPreference,
   setTabsPreference,
   setPinnedProjectsPreference,
-  setLaunchAtLoginPreference,
   setReminderSettings,
   setThemePreference,
 } from './workspaces.js';
@@ -221,29 +219,18 @@ test('setReminderSettings persists a custom time and disabling clears it to null
   assert.deepEqual(getReminderSettings(homeDir), { enabled: false, time: null });
 });
 
-test('markReminderFired records the given local date on the active workspace only', () => {
+test('markReminderFiredFor records the date on the named workspace only', () => {
   const homeDir = scratchDir('jota-home-');
   const vaultA = scratchDir('jota-vault-a-');
   const vaultB = scratchDir('jota-vault-b-');
   const a = addWorkspace({ path: vaultA }, homeDir);
   addWorkspace({ path: vaultB }, homeDir); // B is now active
 
-  markReminderFired('2026-09-11', homeDir);
+  markReminderFiredFor(a.id, '2026-09-11', homeDir);
 
   const registry = readRegistry(homeDir);
-  assert.equal(registry.workspaces.find((w) => w.id === a.id)?.lastReminderFiredDate, null);
-  assert.equal(getActiveWorkspace(homeDir)?.lastReminderFiredDate, '2026-09-11');
-});
-
-test('launch-at-login preference is null until explicitly set, then persists the exact value', () => {
-  const homeDir = scratchDir('jota-home-');
-  assert.equal(getLaunchAtLoginPreference(homeDir), null);
-
-  setLaunchAtLoginPreference(true, homeDir);
-  assert.equal(getLaunchAtLoginPreference(homeDir), true);
-
-  setLaunchAtLoginPreference(false, homeDir);
-  assert.equal(getLaunchAtLoginPreference(homeDir), false);
+  assert.equal(registry.workspaces.find((w) => w.id === a.id)?.lastReminderFiredDate, '2026-09-11');
+  assert.equal(getActiveWorkspace(homeDir)?.lastReminderFiredDate, null);
 });
 
 test('language preference defaults to en and persists an explicit choice', () => {

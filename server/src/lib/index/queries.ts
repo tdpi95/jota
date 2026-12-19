@@ -98,7 +98,7 @@ export function queryOpenTasks(workspacePath: string): IndexedTask[] {
 
 /** Not-done tasks whose `@remind(...)` is at or before `now` (both local
  * `YYYY-MM-DDTHH:MM`, so a plain string compare orders them correctly),
- * oldest first — backs the Electron task-reminder scheduler. */
+ * oldest first — backs the alert scheduler (services/alerts.ts). */
 export function queryDueReminders(workspacePath: string, now: string): IndexedTask[] {
   const db = openIndexDb(workspacePath);
   try {

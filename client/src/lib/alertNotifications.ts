@@ -1,11 +1,9 @@
 // In-app notifications for alerts (milestone 42, PLAN.md "Alerts"): while a
 // jota window is open, any alert the bot couldn't deliver, or every alert
 // when no bot is set up, also shows as a browser notification (works
-// offline on localhost). Inside Electron the main process shows them
-// natively instead, so this stays off there.
+// offline on localhost).
 
 import * as api from '../api/client';
-import { getJotaBridge } from './jotaBridge';
 
 const LAST_SEEN_KEY = 'jota.alerts.lastSeq';
 /** Alerts older than this when first seen are not shown (a window opened
@@ -14,7 +12,7 @@ const FRESH_MS = 30 * 60_000;
 const POLL_MS = 30_000;
 
 export function browserNotificationsSupported(): boolean {
-  return typeof window !== 'undefined' && 'Notification' in window && !getJotaBridge();
+  return typeof window !== 'undefined' && 'Notification' in window;
 }
 
 function lastSeen(): number {

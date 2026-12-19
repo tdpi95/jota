@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next';
 
 import * as api from '../api/client';
 import { hasLocalFeatures } from '../lib/desktop';
-import { getJotaBridge } from '../lib/jotaBridge';
 import FolderBrowser from './FolderBrowser';
 import Modal from './Modal';
 
@@ -17,20 +16,19 @@ function baseName(fullPath: string): string {
 /**
  * "New workspace" — a name plus a folder (`POST /api/workspaces`), shared by
  * Settings and the sidebar's `WorkspaceSwitcher`. The folder comes from the
- * native picker (`window.jota.pickFolder()`) when running in Electron, the
- * in-app `FolderBrowser` in local mode (milestone 41), or is typed; a folder that doesn't exist yet is created by the server. Until the
+ * in-app `FolderBrowser` in local mode (milestone 41), or is typed; a folder
+ * that doesn't exist yet is created by the server. Until the
  * user types a name of their own, the name follows the folder's basename —
  * the same default the server applies to a blank name.
  */
 export default function NewWorkspaceModal({ onClose, onCreated }: { onClose: () => void; onCreated?: () => void }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const bridge = getJotaBridge();
   const [name, setName] = useState('');
   const [nameEdited, setNameEdited] = useState(false);
   const [folder, setFolder] = useState('');
   const [browsing, setBrowsing] = useState(false);
-  const canBrowse = !!bridge || hasLocalFeatures();
+  const canBrowse = hasLocalFeatures();
 
   const workspacesQuery = useQuery({ queryKey: ['workspaces'], queryFn: api.listWorkspaces });
   const trimmedFolder = folder.trim();
@@ -43,15 +41,6 @@ export default function NewWorkspaceModal({ onClose, onCreated }: { onClose: () 
   function setFolderAndDefaultName(path: string) {
     setFolder(path);
     if (!nameEdited) setName(baseName(path.trim()));
-  }
-
-  async function browse() {
-    if (!bridge) {
-      setBrowsing((b) => !b);
-      return;
-    }
-    const picked = await bridge.pickFolder();
-    if (picked) setFolderAndDefaultName(picked);
   }
 
   const mutation = useMutation({
@@ -99,7 +88,7 @@ export default function NewWorkspaceModal({ onClose, onCreated }: { onClose: () 
               onChange={(e) => setFolderAndDefaultName(e.target.value)}
             />
             {canBrowse && (
-              <button type="button" className="btn-secondary" onClick={browse} aria-expanded={bridge ? undefined : browsing}>
+              <button type="button" className="btn-secondary" onClick={() => setBrowsing((b) => !b)} aria-expanded={browsing}>
                 {t('newWorkspace.browse')}
               </button>
             )}

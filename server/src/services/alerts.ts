@@ -1,7 +1,7 @@
-// Alerts (milestone 42, PLAN.md "Alerts"): the once-a-minute scheduler that
-// used to live in electron/src/reminder.ts, now in the server, plus the
+// Alerts (milestone 42, PLAN.md "Alerts"): the once-a-minute scheduler for
+// the daily journal reminder, task reminders and sync conflicts, plus the
 // alert records, the outbox, and the Snooze/Done actions shared by the
-// Telegram buttons, the alert bar and the Electron shell.
+// Telegram buttons and the alert bar.
 //
 // Same rules as before: the daily journal reminder fires once a day at or
 // after `reminderTime` if today's entry is still empty; a task's one-shot
@@ -151,8 +151,8 @@ export function setTimeZone(zone: unknown, homeDir?: string): TimeZoneSettings {
 
 let listeningPort: number | null = null;
 
-/** The server's real port, for alert links (Electron's embedded server
- * listens on a random one). Set by `startServer`. */
+/** The server's real port, for alert links (it can differ from `getPort()`
+ * when started on port 0). Set by `startServer`. */
 export function setAlertLinkPort(port: number): void {
   listeningPort = port;
 }

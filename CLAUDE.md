@@ -1,6 +1,6 @@
 # jota
 
-A personal, local-first daily-tasks + journal app backed entirely by plain markdown files: tasks grouped by project, journal/daily notes bucketed by year. Node/Express + TypeScript backend, Vite/React + TypeScript frontend, shipped as an **Electron desktop app** (not a browser-opened web app) — the Electron main process launches the same Express server locally and points a `BrowserWindow` at it, adding a native folder picker and a tray-resident daily reminder (native OS notification) that a browser tab couldn't provide. No hosted backend, no accounts — this runs on the user's own machine.
+A personal, local-first daily-tasks + journal app backed entirely by plain markdown files: tasks grouped by project, journal/daily notes bucketed by year. Node/Express + TypeScript backend, Vite/React + TypeScript frontend. **The server is the app**: in local mode (the default) the `jota` launcher runs it on the user's own machine as a login service and opens it in a Chromium `--app` window or an installed PWA; the same server can also be self-hosted (`JOTA_MODE=server`, see [docs/proposals/self-hosted.md](docs/proposals/self-hosted.md)). There is no Electron any more (retired in milestone 43) — don't bring it back. No hosted backend, no accounts.
 
 **Before doing anything else in this project, read [PLAN.md](PLAN.md) (the full design) and [PROGRESS.md](PROGRESS.md) (what's actually built vs. not).** PROGRESS.md itself is just the milestone checklist + a "Key decisions log" — each milestone's detailed build notes (design rationale, gotchas, "Verified live" narratives) live one-per-milestone under [docs/progress-notes/](docs/progress-notes/), linked from PROGRESS.md's checklist; open a specific note file only when picking that milestone back up or checking why a past decision was made, rather than reading them all up front. Do not re-derive or re-litigate decisions already made there — treat them as settled unless the user says otherwise. If a change touches the design, update PLAN.md itself (it's the living doc, not a snapshot); update PROGRESS.md's checklist whenever a milestone starts or a Verify step actually passes, and append that milestone's detail to its own file under `docs/progress-notes/` (a new file for a new milestone).
 
@@ -13,8 +13,8 @@ A personal, local-first daily-tasks + journal app backed entirely by plain markd
 - **Agent access is via MCP**, not a custom chat feature — a local stdio MCP server (`server/src/mcp/`) exposes full read+write tools over the same service layer the REST API uses, targeting an explicit workspace via `JOTA_WORKSPACE`.
 - **Every workspace is its own git repo**, auto-committed on every write, tagged by origin (`[api]` vs `[mcp:<tool>]`) — this is the undo mechanism for unwanted agent edits, independent of the REST API's SQLite index.
 - **Business logic lives in `server/src/services/*.ts`**, not in Express route handlers — both the REST routes and the MCP tools must call these same functions. Don't duplicate logic between the two front doors.
-- **Electron is a thin wrap, not an IPC rewrite**: the main process launches the Express server locally and points a `BrowserWindow` at it — the renderer still talks to `/api/...` over HTTP exactly as if it were a web app. The only things that go through the `electron/src/preload.ts` bridge are what a browser genuinely can't do: the native folder picker and launch-at-login.
-- **Alerts** (daily journal reminder, task reminders, sync conflicts) are scheduled by the server (`server/src/services/alerts.ts`, milestone 42) and sent to a Telegram or Zalo bot, with an open jota window (or Electron's native notifications) as the fallback. The server decides local time: the OS zone in local mode, a `timeZone` preference in server mode.
+- **Everything goes over HTTP**: the client only talks to `/api/...`. What a browser can't do itself goes through local-mode-only server routes (`services/localDesktop.ts`: folder browser, open in the OS, Run at login), which 404 in server mode.
+- **Alerts** (daily journal reminder, task reminders, sync conflicts) are scheduled by the server (`server/src/services/alerts.ts`, milestone 42) and sent to a Telegram or Zalo bot, with an open jota window (browser notifications) as the fallback. The server decides local time: the OS zone in local mode, a `timeZone` preference in server mode.
 
 ## Architecture map
 
@@ -26,7 +26,7 @@ See PLAN.md for full detail; quick pointers:
 - `server/src/services/*.ts` — the one implementation of business logic, called by both `routes/` and `mcp/`.
 - `server/src/mcp/` — the MCP server (separate process, stdio transport).
 - `client/src/` — Vite/React/TanStack Query/React Router frontend.
-- `electron/src/main.ts` — app lifecycle, embeds the server, owns the `BrowserWindow`.
+- `server/src/cli/jota.ts` — the `jota` launcher (open/serve/stop/status/install/mcp); `lib/loginService.ts` the login service; `scripts/build-local-dist.mjs` the portable download (`npm run package`).
 - `server/src/services/alerts.ts` + `alertBot.ts` — the alert scheduler and the Telegram/Zalo bot connection (milestone 42).
 - `design/` — the UI prototype canvas (source `.dc.html` files + a live editable link); see `design/README.md` before touching it.
 
@@ -40,8 +40,8 @@ See PLAN.md for full detail; quick pointers:
 
 ## Commands
 
-Nothing is implemented yet beyond scaffold (see PROGRESS.md). Once the backend/frontend exist:
 ```bash
-npm run dev     # runs server + client concurrently (from repo root)
+npm run dev     # server (tsx watch, port JOTA_PORT or 4174) + Vite on 5173; set JOTA_PORT (and JOTA_HOME) if an installed jota holds 4174
 npm test        # server unit tests (node's built-in test runner via tsx)
+npm run package # the portable local-mode download, into release/local/
 ```

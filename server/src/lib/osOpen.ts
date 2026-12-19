@@ -1,6 +1,5 @@
 // Opens a file or folder with the OS's default app (milestone 41, local mode
-// only): the server and the user share the machine there, so this does what
-// Electron's `shell.openPath` did.
+// only): the server and the user share the machine there.
 
 import { spawn } from 'node:child_process';
 

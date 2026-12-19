@@ -31,8 +31,7 @@ export function getJotaHome(homeDir?: string, env: NodeJS.ProcessEnv = process.e
   return path.join(os.homedir(), '.jota');
 }
 
-/** The port the server listens on: `JOTA_PORT`, then `PORT` (what Electron
- * and the dev scripts set), then 4174. Fixed rather than random in local
+/** The port the server listens on: `JOTA_PORT`, then `PORT`, then 4174. Fixed rather than random in local
  * mode, so the browser origin (an installed PWA, `localStorage`) survives
  * restarts. */
 export function getPort(env: NodeJS.ProcessEnv = process.env): number {

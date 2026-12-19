@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import * as api from '../api/client';
 import { formatDueShort } from '../lib/date';
-import { shortcutLabel } from '../lib/shortcuts';
+import { altShortcutLabel } from '../lib/shortcuts';
 import { useTabs } from '../lib/tabs';
 import type { Tab } from '../types';
 import { NAV_ICONS } from './navIcons';
@@ -123,7 +123,7 @@ function TabItem({
         type="button"
         className="tab-close"
         tabIndex={-1}
-        title={`${t('tabs.close')} (${shortcutLabel('W')})`}
+        title={`${t('tabs.close')} (${altShortcutLabel('W')})`}
         aria-label={t('tabs.close')}
         onMouseDownCapture={(e) => e.stopPropagation()}
         onClick={(e) => {
@@ -176,7 +176,7 @@ export default function TabStrip() {
       <button
         type="button"
         className="tab-new"
-        title={`${t('tabs.new')} (${shortcutLabel('N')})`}
+        title={`${t('tabs.new')} (${altShortcutLabel('N')})`}
         aria-label={t('tabs.new')}
         onMouseDownCapture={markEditorFocus}
         onClick={newTab}

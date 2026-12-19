@@ -1,10 +1,5 @@
-// App-wide preferences (PLAN.md "Daily reminder" — milestone 17), not
-// scoped to any workspace. Currently just the launch-at-login *preference
-// record*: `electron/src/main.ts` uses this to know whether it's already
-// applied the one-time "on by default for a new install" logic, and to
-// persist the user's explicit choice afterward — the live OS truth is
-// always read straight from `app.getLoginItemSettings()` in the Electron
-// main process, never from here (see services/workspaces.ts).
+// App-wide preferences, not scoped to any workspace: display and editing
+// choices, the alert time zone. All in JOTA_HOME/config.json.
 
 import { Router } from 'express';
 
@@ -13,27 +8,6 @@ import * as workspaceService from '../services/workspaces.js';
 
 const router = Router();
 
-router.get('/launch-at-login', (_req, res) => {
-  res.json({ enabled: workspaceService.getLaunchAtLoginPreference() });
-});
-
-router.put('/launch-at-login', (req, res, next) => {
-  try {
-    const { enabled } = req.body ?? {};
-    if (typeof enabled !== 'boolean') {
-      res.status(400).json({ error: 'enabled (boolean) is required' });
-      return;
-    }
-    res.json({ enabled: workspaceService.setLaunchAtLoginPreference(enabled) });
-  } catch (err) {
-    next(err);
-  }
-});
-
-// App-wide UI language (PLAN.md "Localization") — read by the client
-// directly (no Electron bridge needed, unlike launch-at-login/reminder:
-// there's no OS-level API involved) and polled by the Electron main
-// process for the tray menu and daily-reminder notification text.
 // Alerts' time zone (milestone 42): editable in server mode only.
 router.get('/time-zone', (_req, res, next) => {
   try {
@@ -51,6 +25,8 @@ router.put('/time-zone', (req, res, next) => {
   }
 });
 
+// App-wide UI language (PLAN.md "Localization"): the client's, and the
+// language alert texts are rendered in.
 router.get('/language', (_req, res) => {
   res.json({ language: workspaceService.getLanguagePreference() });
 });
@@ -69,8 +45,7 @@ router.put('/language', (req, res, next) => {
 });
 
 // App-wide UI theme + accent palette (PLAN.md "Theming") — same shape as
-// /language above; read/written directly over HTTP, no Electron bridge
-// needed (a color theme touches no OS-level API either).
+// /language above.
 router.get('/theme', (_req, res) => {
   res.json({ theme: workspaceService.getThemePreference() });
 });
@@ -106,7 +81,7 @@ router.put('/accent-palette', (req, res, next) => {
 });
 
 // CalendarPage's due/journal toggle (PLAN.md "Frontend Calendar page") —
-// same shape as /theme and /accent-palette above, no Electron bridge needed.
+// same shape as /theme and /accent-palette above.
 router.get('/calendar-mode', (_req, res) => {
   res.json({ calendarMode: workspaceService.getCalendarModePreference() });
 });
@@ -144,7 +119,7 @@ router.put('/calendar-granularity', (req, res, next) => {
 });
 
 // Journal editor's autosave debounce, in seconds (PLAN.md "Journal editor")
-// — same shape as /calendar-mode above, no Electron bridge needed. Bounds
+// — same shape as /calendar-mode above. Bounds
 // come from services/workspaces.ts so the route and the preference itself
 // never drift out of sync.
 router.get('/autosave-interval', (_req, res) => {

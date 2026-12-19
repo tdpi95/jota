@@ -1,10 +1,10 @@
 # Proposal: self-hosted jota (web UI from anywhere + remote AI assistants)
 
-> **Status: draft. Phases 0, 1 and 2 are adopted** (in [PLAN.md](../../PLAN.md) as milestones 40, 41 and 42); the rest is not in PLAN.md yet. Several points below reverse or extend settled decisions (marked **⚠ reverses a settled decision**) and need an explicit yes before they go in. Once agreed, the adopted parts move into PLAN.md as milestones 40+ and this file is deleted or kept as history.
+> **Status: draft. Phases 0, 1, 2 and 3 are adopted** (in [PLAN.md](../../PLAN.md) as milestones 40, 41, 42 and 43); the rest is not in PLAN.md yet. Several points below reverse or extend settled decisions (marked **⚠ reverses a settled decision**) and need an explicit yes before they go in. Once agreed, the adopted parts move into PLAN.md as milestones 40+ and this file is deleted or kept as history.
 >
 > **Decided 2026-12-18:** retire Electron (decision 1). Alerts go through a Telegram or Zalo bot (decision 12). Offline desktop use is covered by running the same server locally (Phase 1). Also decided the same day: local mode has no password by default (13), the server alone sends alerts when a laptop and a server share a vault (14), the desktop download ships a portable Node runtime (15), Zalo alerts carry a link instead of reply actions and Zalo polling is used only for pairing (Phase 2), Git isn't bundled on Windows, and Firefox can install the app. The rest is still open.
 >
-> **Adopted 2026-12-19:** Phase 0 is built as milestone 40 (PLAN.md "Local server hardening — milestone 40"). Phase 1 is built as milestone 41 (PLAN.md "Local mode — milestone 41"), verified on Linux; macOS/Windows and a reboot test are still open.
+> **Adopted 2026-12-19:** Phase 0 is built as milestone 40 (PLAN.md "Local server hardening — milestone 40"). Phase 1 is built as milestone 41 (PLAN.md "Local mode — milestone 41"), verified on Linux; macOS/Windows and a reboot test are still open. Phase 2 is built as milestone 42 (PLAN.md "Alerts — milestone 42"). Phase 3 is built as milestone 43 (PLAN.md "Desktop shell"): Electron is gone from the repo.
 
 ## Goal
 

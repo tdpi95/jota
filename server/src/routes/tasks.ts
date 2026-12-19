@@ -42,33 +42,6 @@ router.patch<{ slug: string; taskId: string }>('/:taskId', (req, res, next) => {
   }
 });
 
-// Task reminders (PLAN.md "Task reminders") — called only by the Electron
-// scheduler, committed as `[reminder]` rather than `[api]` so the vault
-// history shows which writes were the scheduler's own.
-router.post<{ slug: string; taskId: string }>('/:taskId/reminder/fired', (req, res, next) => {
-  try {
-    const workspace = workspaceService.getActiveWorkspaceOrThrow();
-    const { remind } = req.body ?? {};
-    if (typeof remind !== 'string') throw new taskService.TaskServiceError('remind is required', 400);
-    const cleared = taskService.markTaskReminderFired(workspace.path, req.params.slug, req.params.taskId, remind, 'reminder');
-    res.json({ cleared });
-  } catch (err) {
-    next(err);
-  }
-});
-
-router.post<{ slug: string; taskId: string }>('/:taskId/reminder/snooze', (req, res, next) => {
-  try {
-    const workspace = workspaceService.getActiveWorkspaceOrThrow();
-    const { remind } = req.body ?? {};
-    if (typeof remind !== 'string') throw new taskService.TaskServiceError('remind is required', 400);
-    const task = taskService.updateTask(workspace.path, req.params.slug, req.params.taskId, { remind }, 'reminder');
-    res.json({ task });
-  } catch (err) {
-    next(err);
-  }
-});
-
 router.delete<{ slug: string; taskId: string }>('/:taskId', (req, res, next) => {
   try {
     const workspace = workspaceService.getActiveWorkspaceOrThrow();
