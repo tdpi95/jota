@@ -9,6 +9,7 @@ import { useWikilinkPreview } from '../lib/useWikilinks';
 import type { Task, TaskStatus } from '../types';
 import Backlinks from './Backlinks';
 import DueDateBadge from './DueDateBadge';
+import EveryBadge from './EveryBadge';
 import PriorityBadge from './PriorityBadge';
 import ReminderBadge from './ReminderBadge';
 import TaskStatusButton from './TaskStatusButton';
@@ -63,6 +64,7 @@ export default function TaskDetailView({
       <div className="task-meta-row">
         <PriorityBadge priority={task.priority} />
         <DueDateBadge due={task.due} />
+        <EveryBadge every={task.every} />
         {task.status !== 'done' && <ReminderBadge remind={task.remind} />}
         {hasChecklist && (
           <span className="checklist-badge">

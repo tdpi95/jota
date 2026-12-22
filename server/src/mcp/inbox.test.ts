@@ -104,3 +104,16 @@ test('move_task respects MCP privacy and scope; the instructions explain the inb
   assert.match(MCP_INSTRUCTIONS, /`inbox`/);
   assert.match(MCP_INSTRUCTIONS, /move_task/);
 });
+
+test('recurring tasks over MCP: create with a rule, complete, one next occurrence (milestone 48)', async () => {
+  const s = setup();
+  createProject(s.ws, { name: 'Home' });
+  const client = await connect(s);
+  const task = await call<{ id: string }>(client, 'create_task', { projectSlug: 'home', text: 'Water plants', due: '2026-01-05', every: '3 days!', tags: ['habit'] });
+  await call(client, 'update_task', { projectSlug: 'home', taskId: task.id, status: 'done' });
+  const [next, done] = getProject(s.ws, 'home').tasks;
+  assert.equal(getProject(s.ws, 'home').tasks.length, 2);
+  assert.deepEqual([done.id, done.status, next.status, next.every], [task.id, 'done', 'todo', '3 days!']);
+  assert.ok(next.series && next.series === done.series);
+  assert.match(await callError(client, 'update_task', { projectSlug: 'home', taskId: next.id, every: 'fortnight' }), /every must be a rule/);
+});

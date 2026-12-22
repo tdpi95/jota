@@ -6,7 +6,8 @@ import { Link } from 'react-router-dom';
 import * as api from '../api/client';
 import JournalEntriesList from '../components/JournalEntriesList';
 import { formatDateLong, monthShortLabel, todayStr } from '../lib/date';
-import type { CalendarDay, CalendarTaskMark } from '../types';
+import { eventTime, isOnDay } from '../lib/schedule';
+import type { CalendarDay, CalendarTaskMark, ScheduleEvent } from '../types';
 
 type ViewMode = 'due' | 'journal';
 type Granularity = 'month' | 'year';
@@ -19,6 +20,7 @@ interface Cell {
   isToday?: boolean;
   hasJournalEntry?: boolean;
   tasks?: CalendarTaskMark[];
+  events?: ScheduleEvent[];
 }
 
 interface YearDayCell {
@@ -152,6 +154,14 @@ export default function CalendarPage() {
     queryFn: () => api.getCalendarMonth(yearStr, monthStr),
     enabled: granularity === 'month',
   });
+  // Calendar feed events (milestone 49), in either mode. A failure here never
+  // hides the tasks: the month just shows no events.
+  const lastDay = String(new Date(view.year, view.month + 1, 0).getDate()).padStart(2, '0');
+  const { data: schedule } = useQuery({
+    queryKey: ['schedule', yearStr, monthStr],
+    queryFn: () => api.getSchedule(`${yearStr}-${monthStr}-01`, `${yearStr}-${monthStr}-${lastDay}`),
+    enabled: granularity === 'month',
+  });
   const daysByDate = new Map((data?.days ?? []).map((d: CalendarDay) => [d.date, d]));
 
   // Year overview's journal highlight: one cheap year-wide call (already
@@ -211,6 +221,7 @@ export default function CalendarPage() {
       isToday: date === today,
       hasJournalEntry: day?.hasJournalEntry ?? false,
       tasks: (day?.tasks ?? []).filter((mark) => mark.reason === reasonForMode[mode]),
+      events: (schedule?.events ?? []).filter((event) => isOnDay(event, date)),
     });
   }
   while (cells.length % 7 !== 0) cells.push({ key: `trail-${cells.length}`, blank: true });
@@ -340,8 +351,12 @@ export default function CalendarPage() {
               if (cell.blank) return <div key={cell.key} className="cp-day blank" />;
               const tasks = cell.tasks ?? [];
               const expanded = expandedDays[cell.date!] ?? false;
-              const visibleTasks = expanded ? tasks : tasks.slice(0, VISIBLE_TASKS_PER_DAY);
-              const hiddenCount = tasks.length - visibleTasks.length;
+              // Events and tasks share the day's few rows, events first.
+              const events = cell.events ?? [];
+              const total = events.length + tasks.length;
+              const visibleEvents = expanded ? events : events.slice(0, VISIBLE_TASKS_PER_DAY);
+              const visibleTasks = expanded ? tasks : tasks.slice(0, VISIBLE_TASKS_PER_DAY - visibleEvents.length);
+              const hiddenCount = total - visibleEvents.length - visibleTasks.length;
               return (
                 <div key={cell.key} className={`cp-day ${cell.isToday ? 'today' : ''} ${cell.hasJournalEntry ? 'has-journal' : ''}`}>
                   <div className="cp-day-head">
@@ -354,6 +369,22 @@ export default function CalendarPage() {
                     </Link>
                   </div>
                   <div className="cp-tasks">
+                    {visibleEvents.map((event, i) => {
+                      const time = eventTime(event, cell.date!, '');
+                      const title = event.title || t('schedule.untitled');
+                      return (
+                        <div
+                          key={`event-${event.start}-${i}`}
+                          className="cp-task cp-event"
+                          title={[`${eventTime(event, cell.date!, t('schedule.allDay'))} ${title}`, event.location, event.calendar].filter(Boolean).join(' · ')}
+                        >
+                          <span className="cp-task-text">
+                            {time && <span className="cp-event-time">{time.split('–')[0] || time} </span>}
+                            {title}
+                          </span>
+                        </div>
+                      );
+                    })}
                     {visibleTasks.map((mark) => (
                       <Link
                         key={mark.taskId}
@@ -370,7 +401,7 @@ export default function CalendarPage() {
                         {t('calendarPage.showMore', { count: hiddenCount })}
                       </button>
                     )}
-                    {expanded && tasks.length > VISIBLE_TASKS_PER_DAY && (
+                    {expanded && total > VISIBLE_TASKS_PER_DAY && (
                       <button type="button" className="cp-more-btn" onClick={() => setExpandedDays((m) => ({ ...m, [cell.date!]: false }))}>
                         {t('calendarPage.showFewer')}
                       </button>

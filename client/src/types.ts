@@ -27,6 +27,10 @@ export interface Task {
   /** One-shot reminder, `YYYY-MM-DDTHH:MM` local time (the format a
    * `datetime-local` input uses); removed from the file once it fires. */
   remind: string | null;
+  /** Recurrence rule (lib/every.ts), or null. */
+  every: string | null;
+  /** Links a habit's occurrences for its streak. */
+  series: string | null;
   /** ISO8601 UTC, set once at creation and never rewritten. */
   created: string;
   /** ISO8601 UTC, present only while status === 'doing'. */
@@ -109,6 +113,10 @@ export interface IndexedTask {
   due: string | null;
   priority: TaskPriority | null;
   remind: string | null;
+  /** Recurrence rule (lib/every.ts), or null. */
+  every: string | null;
+  /** Links a habit's occurrences for its streak. */
+  series: string | null;
   createdAt: string;
   doingSince: string | null;
   spentMinutes: number;
@@ -441,6 +449,35 @@ export interface TodayTask {
   status: TaskStatus;
   due: string | null;
   priority: TaskPriority | null;
+  every: string | null;
+}
+
+/** A calendar event (milestone 49). Times are local, `YYYY-MM-DDTHH:MM`; an
+ * all-day event has days, `end` being its last. */
+export interface ScheduleEvent {
+  calendar: string;
+  title: string;
+  location: string | null;
+  allDay: boolean;
+  start: string;
+  end: string;
+}
+
+export interface Schedule {
+  from: string;
+  to: string;
+  timeZone: string;
+  events: ScheduleEvent[];
+  total: number;
+  calendars: { name: string; fetchedAt: string | null; error: string | null }[];
+}
+
+export interface CalendarFeed {
+  id: string;
+  name: string;
+  host: string;
+  fetchedAt: string | null;
+  error: string | null;
 }
 
 export interface Today {
@@ -448,7 +485,21 @@ export interface Today {
   plan: { markdown: string; tasks: TodayTask[]; missing: string[] } | null;
   tasks: { overdue: TodayTask[]; dueToday: TodayTask[]; doing: TodayTask[] };
   counts: { overdue: number; dueToday: number; doing: number; open: number; inbox: number };
+  events: ScheduleEvent[];
   previousDay: { date: string; firstLines: string[]; plan: string | null } | null;
+}
+
+/** `GET /api/habits` (milestone 48): a recurring `#habit` task. */
+export interface Habit {
+  taskId: string;
+  projectSlug: string;
+  projectName: string;
+  text: string;
+  every: string;
+  due: string | null;
+  state: 'due' | 'done' | 'upcoming';
+  streak: number;
+  recent: { date: string; state: 'done' | 'missed' | 'pending' }[];
 }
 
 /** `GET /api/inbox` (milestone 47): captures waiting to be sorted — open

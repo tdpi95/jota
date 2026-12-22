@@ -28,6 +28,8 @@ export function toTask(t: IndexedTask): Task {
     due: t.due,
     priority: t.priority,
     remind: t.remind,
+    every: t.every,
+    series: t.series,
     created: t.createdAt,
     doingSince: t.doingSince,
     spentMinutes: t.spentMinutes,

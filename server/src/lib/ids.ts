@@ -10,3 +10,8 @@ export function generateTaskId(): string {
   const hex = randomUUID().replace(/-/g, '');
   return `t_${hex.slice(0, 6)}`;
 }
+
+/** A habit's `@series(s_xxxxxx)` id (milestone 48). */
+export function generateSeriesId(): string {
+  return `s_${randomUUID().replace(/-/g, '').slice(0, 6)}`;
+}

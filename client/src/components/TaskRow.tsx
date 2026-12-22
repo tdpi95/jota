@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import type { UpdateTaskInput } from '../api/client';
 import type { Task, TaskStatus } from '../types';
 import DueDateBadge from './DueDateBadge';
+import EveryBadge from './EveryBadge';
 import PriorityBadge from './PriorityBadge';
 import ReminderBadge from './ReminderBadge';
 import Modal from './Modal';
@@ -73,6 +74,7 @@ export default function TaskRow({
           )}
           <PriorityBadge priority={task.priority} />
           <DueDateBadge due={task.due} />
+          <EveryBadge every={task.every} />
           {task.status !== 'done' && <ReminderBadge remind={task.remind} />}
           {hasChecklist && (
             <span className="checklist-badge">

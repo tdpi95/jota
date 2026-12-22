@@ -32,6 +32,12 @@ export interface Task {
    * zone), or null. One-shot: the alert scheduler removes it from the file
    * when the alert fires. */
   remind: string | null;
+  /** `@every(...)` token (milestone 48): the canonical recurrence rule (see
+   * lib/every.ts), or null. Completing the task adds the next occurrence. */
+  every: string | null;
+  /** `@series(...)` token: what links a habit's occurrences for its streak,
+   * `s_xxxxxx`. Only recurring tasks tagged `#habit` get one. */
+  series: string | null;
   /** ISO8601 UTC, set once at creation and never rewritten. */
   created: string;
   /** ISO8601 UTC, present only while status === 'doing'. */

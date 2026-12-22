@@ -5,8 +5,9 @@
 
 import { differenceInMinutes } from 'date-fns';
 
+import { firstDue, isRealDate, nextOccurrence, normalizeEveryValue } from '../lib/every.js';
 import { HttpError } from '../lib/httpError.js';
-import { generateTaskId } from '../lib/ids.js';
+import { generateSeriesId, generateTaskId } from '../lib/ids.js';
 import {
   queryAllTasksForReport,
   queryDueReminders,
@@ -22,6 +23,7 @@ import { TASK_PRIORITIES } from '../types.js';
 import type { ChecklistItem, Task, TaskPriority, TaskStatus } from '../types.js';
 import { getProject, loadProjectFile, loadProjectFileForWrite, saveProjectFile, saveProjectFiles } from './projects.js';
 import { refreshLinkedTaskTitles } from './journal.js';
+import { memoryToday } from './memory.js';
 
 export class TaskServiceError extends HttpError {
   constructor(message: string, statusCode: number) {
@@ -36,6 +38,8 @@ export interface CreateTaskInput {
   priority?: TaskPriority | null;
   /** `YYYY-MM-DDTHH:MM`, local time. */
   remind?: string | null;
+  /** Recurrence rule (lib/every.ts), e.g. `day`, `2 weeks`, `mon,thu`. */
+  every?: string | null;
   tags?: string[];
   description?: string | null;
   checklist?: ChecklistItem[];
@@ -49,6 +53,8 @@ export interface UpdateTaskInput {
   priority?: TaskPriority | null;
   /** `YYYY-MM-DDTHH:MM` local time; `null` clears, `undefined` leaves it. */
   remind?: string | null;
+  /** Recurrence rule; `null` stops it, `undefined` leaves it. */
+  every?: string | null;
   tags?: string[];
   /**
    * Full replacement of the task's checklist (sub-tasks), same
@@ -87,7 +93,7 @@ function findTaskBlock(blocks: ProjectBodyBlock[], taskId: string): TaskBlock {
  * and tracks `doneAt`. A same-status "change" is a no-op guard against
  * double-counting.
  */
-function applyStatusTransition(task: Task, newStatus: TaskStatus, now: Date): void {
+function applyStatusTransition(task: Task, newStatus: TaskStatus, now: Date, today: string): void {
   if (newStatus === task.status) return;
 
   if (task.status === 'doing' && task.doingSince) {
@@ -95,7 +101,7 @@ function applyStatusTransition(task: Task, newStatus: TaskStatus, now: Date): vo
     task.doingSince = null;
   }
   if (newStatus === 'doing') task.doingSince = now.toISOString();
-  if (newStatus === 'done') task.doneAt = now.toISOString().slice(0, 10);
+  if (newStatus === 'done') task.doneAt = today;
   else if (task.status === 'done') task.doneAt = null;
   task.status = newStatus;
 }
@@ -118,6 +124,61 @@ function normalizeRemind(value: unknown): string | null {
   return normalized;
 }
 
+/** Validates a caller-supplied recurrence rule; blank/null means none. */
+function normalizeEvery(value: unknown): string | null {
+  if (value === undefined || value === null || value === '') return null;
+  const normalized = typeof value === 'string' ? normalizeEveryValue(value) : null;
+  if (!normalized) {
+    throw new TaskServiceError(
+      'every must be a rule like day, weekday, week, 2 weeks, mon,thu, month, month on 15 or year, optionally ending in ! to count from completion',
+      400,
+    );
+  }
+  return normalized;
+}
+
+/** What a recurring task always has: a due date, and a series id once it's
+ * tagged `#habit` (its streak needs one that survives a rename). */
+function completeRecurrence(task: Task, today: string): void {
+  if (!task.every) return;
+  if (!task.due && task.status !== 'done') task.due = firstDue(task.every, today);
+  if (!task.series && task.tags.some((tag) => tag.toLowerCase() === 'habit')) task.series = generateSeriesId();
+}
+
+/** The occurrence that follows a completed recurring task, or null. */
+function buildNextOccurrence(done: Task, now: Date): Task | null {
+  if (!done.every || !done.doneAt) return null;
+  const next = nextOccurrence(done.every, done.due, isRealDate(done.doneAt) ? done.doneAt : memoryToday());
+  if (!next) return null;
+  return {
+    id: generateTaskId(),
+    status: 'todo',
+    text: done.text,
+    due: next.due,
+    priority: done.priority,
+    remind: null,
+    every: next.every,
+    series: done.series,
+    created: now.toISOString(),
+    doingSince: null,
+    spentMinutes: 0,
+    doneAt: null,
+    tags: [...done.tags],
+    description: done.description,
+    checklist: done.checklist.map((item) => ({ ...item, done: false })),
+  };
+}
+
+/** Finds the next occurrence a completed task created, if nobody has
+ * touched it since: reopening the task takes it back out, so a mis-click on
+ * "done" never leaves a duplicate. */
+function findUntouchedNext(blocks: ProjectBodyBlock[], done: Task): number {
+  const expected = buildNextOccurrence(done, new Date());
+  if (!expected) return -1;
+  const shape = (task: Task) => JSON.stringify({ ...task, id: '', created: '' });
+  return blocks.findIndex((b) => b.type === 'task' && b.task.id !== done.id && shape(b.task) === shape(expected));
+}
+
 export function createTask(workspacePath: string, slug: string, input: CreateTaskInput, origin = 'api'): Task {
   const text = input.text?.trim();
   if (!text) throw new TaskServiceError('text is required', 400);
@@ -130,6 +191,8 @@ export function createTask(workspacePath: string, slug: string, input: CreateTas
     due: input.due ?? null,
     priority: normalizePriority(input.priority),
     remind: normalizeRemind(input.remind),
+    every: normalizeEvery(input.every),
+    series: null,
     created: new Date().toISOString(),
     doingSince: null,
     spentMinutes: 0,
@@ -138,6 +201,7 @@ export function createTask(workspacePath: string, slug: string, input: CreateTas
     description: input.description ?? null,
     checklist: input.checklist ?? [],
   };
+  completeRecurrence(task, memoryToday());
   parsed.blocks.push({ type: 'task', task });
 
   saveProjectFile(workspacePath, slug, parsed, origin, `create_task ${task.id} (${slug})`);
@@ -156,14 +220,23 @@ export function updateTask(
   const task = block.task;
   const fromStatus = task.status;
 
-  if (input.status !== undefined) applyStatusTransition(task, input.status, new Date());
+  const now = new Date();
+  const today = memoryToday();
+  // Before anything changes: the next occurrence a reopened task created.
+  const reopening = fromStatus === 'done' && input.status !== undefined && input.status !== 'done';
+  const takeBack = reopening ? findUntouchedNext(parsed.blocks, task) : -1;
+  if (takeBack !== -1) parsed.blocks.splice(takeBack, 1);
+
+  if (input.status !== undefined) applyStatusTransition(task, input.status, now, today);
   if (input.text !== undefined) task.text = input.text;
   if (input.description !== undefined) task.description = input.description;
   if (input.due !== undefined) task.due = input.due;
   if (input.priority !== undefined) task.priority = normalizePriority(input.priority);
   if (input.remind !== undefined) task.remind = normalizeRemind(input.remind);
+  if (input.every !== undefined) task.every = normalizeEvery(input.every);
   if (input.tags !== undefined) task.tags = input.tags;
   if (input.checklist !== undefined) task.checklist = input.checklist;
+  completeRecurrence(task, today);
 
   let reordered = false;
   if (input.afterTaskId !== undefined) {
@@ -179,8 +252,14 @@ export function updateTask(
     }
   }
 
+  // Completing a recurring task adds the next occurrence right above it, in
+  // the same write and commit (so undoing the commit removes both).
+  const next = fromStatus !== 'done' && task.status === 'done' ? buildNextOccurrence(task, now) : null;
+  if (next) parsed.blocks.splice(parsed.blocks.indexOf(block), 0, { type: 'task', task: next });
+
   const notes: string[] = [];
   if (input.status !== undefined && input.status !== fromStatus) notes.push(`status ${fromStatus}→${task.status}`);
+  if (next) notes.push(`next due ${next.due}`);
   if (reordered) notes.push('reordered');
   const message = notes.length > 0 ? `update_task ${taskId} ${notes.join(', ')} (${slug})` : `update_task ${taskId} (${slug})`;
   saveProjectFile(workspacePath, slug, parsed, origin, message);

@@ -14,6 +14,7 @@ import DashboardGreeting from "../components/DashboardGreeting";
 import DailyPlanCard from "../components/DailyPlanCard";
 import ActivityCard from "../components/ActivityCard";
 import InboxCard from "../components/InboxCard";
+import HabitsCard from "../components/HabitsCard";
 import {
   daysBetween,
   formatDateLong,
@@ -144,6 +145,7 @@ export default function DashboardPage() {
     queryClient.invalidateQueries({ queryKey: ["wikilinks"] });
     queryClient.invalidateQueries({ queryKey: ["activity"] });
     queryClient.invalidateQueries({ queryKey: ["inbox"] });
+    queryClient.invalidateQueries({ queryKey: ["habits"] });
   }
 
   const updateTaskMutation = useMutation({
@@ -385,6 +387,8 @@ export default function DashboardPage() {
       <DashboardGreeting />
 
       <DailyPlanCard date={today} />
+
+      <HabitsCard date={today} />
 
       <InboxCard />
 

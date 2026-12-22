@@ -189,6 +189,7 @@ export function removeWorkspace(id: string, homeDir?: string): void {
   registry.workspaces.splice(index, 1);
   if (registry.activeWorkspaceId === id) registry.activeWorkspaceId = null;
   if (registry.tabsByWorkspace) delete registry.tabsByWorkspace[id];
+  if (registry.calendarFeeds) delete registry.calendarFeeds[id];
   writeRegistry(registry, homeDir);
 }
 

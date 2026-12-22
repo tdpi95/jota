@@ -13,6 +13,7 @@ import NewWorkspaceModal from '../components/NewWorkspaceModal';
 import RenameWorkspaceModal from '../components/RenameWorkspaceModal';
 import AgentPrivacySettings from '../components/AgentPrivacySettings';
 import AlertSettings from '../components/AlertSettings';
+import CalendarFeedSettings from '../components/CalendarFeedSettings';
 import WebdavConflictModal from '../components/WebdavConflictModal';
 import type { PullResult, Workspace, WorkspaceSyncConfig } from '../types';
 
@@ -862,6 +863,8 @@ export default function SettingsPage() {
       </div>
 
       <AlertSettings />
+
+      {active && <CalendarFeedSettings />}
 
       <div className="settings-section">
         <div className="section-title">{t('settings.weather.sectionTitle')}</div>

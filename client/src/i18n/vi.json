@@ -295,6 +295,19 @@
         "on": "Đang bật: thông báo bot không nhận được sẽ hiện ở đây khi jota đang mở.",
         "blocked": "Đã bị chặn trong cài đặt trang của trình duyệt."
       }
+    },
+    "calendars": {
+      "sectionTitle": "Lịch",
+      "intro": "Hiển thị sự kiện từ Google Calendar, Outlook hoặc bất kỳ lịch nào có liên kết iCal bên cạnh kế hoạch và trên trang Lịch, để trợ lý sắp xếp công việc quanh các sự kiện đó. Chỉ đọc: jota không bao giờ thay đổi lịch của bạn.",
+      "urlLabel": "Liên kết iCal bí mật",
+      "urlHint": "Trong Google Calendar: Cài đặt, chọn lịch, Tích hợp lịch, “Địa chỉ bí mật ở định dạng iCal”. Ai có liên kết này đều đọc được lịch, nên jota chỉ lưu trên máy này và không hiển thị lại.",
+      "nameLabel": "Tên (không bắt buộc)",
+      "add": "Thêm lịch",
+      "adding": "Đang kiểm tra…",
+      "refresh": "Cập nhật ngay",
+      "remove": "Xóa",
+      "updated": "cập nhật {{time}}",
+      "lastError": "Lần cập nhật gần nhất thất bại: {{error}}"
     }
   },
   "appShell": {
@@ -423,7 +436,11 @@
     "save": "Lưu",
     "reminderLabel": "Nhắc nhở",
     "clearReminder": "Xóa",
-    "reminderHint": "Thông báo trên máy tính vào thời điểm này. Tự xóa sau khi đã nhắc."
+    "reminderHint": "Thông báo trên máy tính vào thời điểm này. Tự xóa sau khi đã nhắc.",
+    "everyLabel": "Lặp lại",
+    "everyFromDone": "Tính từ ngày hoàn thành",
+    "everyHint": "Đánh dấu xong sẽ thêm lần tiếp theo. Gắn thẻ “habit” để theo dõi chuỗi.",
+    "everyCustomHint": "Ví dụ: mon,thu · 3 days · 6 weeks · month on 15"
   },
   "taskRow": {
     "markAs": "Đánh dấu là {{status}}",
@@ -914,5 +931,38 @@
     "moveTo": "Chuyển \"{{task}}\" sang một dự án",
     "hasDetails": "Có ghi chú hoặc tệp đính kèm",
     "hint": "Sắp xếp ngay tại đây, hoặc nhờ trợ lý: “Sắp xếp hộp thư đến jota của tôi.”"
+  },
+  "every": {
+    "never": "Không lặp lại",
+    "custom": "Tùy chỉnh…",
+    "weekday": "Mỗi ngày trong tuần (T2–T6)",
+    "day_one": "Hằng ngày",
+    "day_other": "Mỗi {{count}} ngày",
+    "week_one": "Hằng tuần",
+    "week_other": "Mỗi {{count}} tuần",
+    "month_one": "Hằng tháng",
+    "month_other": "Mỗi {{count}} tháng",
+    "year_one": "Hằng năm",
+    "year_other": "Mỗi {{count}} năm",
+    "onDay": "{{rule}} vào ngày {{day}}",
+    "days": "Mỗi {{days}}",
+    "fromDone": "{{rule}} sau khi xong"
+  },
+  "habits": {
+    "title": "Thói quen",
+    "done": "Đã xong {{done}}/{{total}}",
+    "streak_one": "{{count}} lần liên tiếp",
+    "streak_other": "{{count}} lần liên tiếp",
+    "recent": "Đã làm {{done}} trong {{total}} lần gần đây",
+    "state": {
+      "done": "đã làm",
+      "missed": "bỏ lỡ",
+      "pending": "đang chờ"
+    }
+  },
+  "schedule": {
+    "today": "Sự kiện hôm nay",
+    "allDay": "Cả ngày",
+    "untitled": "(Không có tiêu đề)"
   }
 }

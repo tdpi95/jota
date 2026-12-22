@@ -12,11 +12,11 @@ const router = Router({ mergeParams: true });
 router.post<{ slug: string }>('/', (req, res, next) => {
   try {
     const workspace = workspaceService.getActiveWorkspaceOrThrow();
-    const { text, due, priority, remind, tags, description, checklist } = req.body ?? {};
+    const { text, due, priority, remind, every, tags, description, checklist } = req.body ?? {};
     const task = taskService.createTask(
       workspace.path,
       req.params.slug,
-      { text, due, priority, remind, tags, description, checklist },
+      { text, due, priority, remind, every, tags, description, checklist },
       'api',
     );
     res.status(201).json({ task });
@@ -28,12 +28,12 @@ router.post<{ slug: string }>('/', (req, res, next) => {
 router.patch<{ slug: string; taskId: string }>('/:taskId', (req, res, next) => {
   try {
     const workspace = workspaceService.getActiveWorkspaceOrThrow();
-    const { text, description, due, priority, remind, tags, checklist, status, afterTaskId } = req.body ?? {};
+    const { text, description, due, priority, remind, every, tags, checklist, status, afterTaskId } = req.body ?? {};
     const task = taskService.updateTask(
       workspace.path,
       req.params.slug,
       req.params.taskId,
-      { text, description, due, priority, remind, tags, checklist, status, afterTaskId },
+      { text, description, due, priority, remind, every, tags, checklist, status, afterTaskId },
       'api',
     );
     res.json({ task });

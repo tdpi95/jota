@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom';
 
 import * as api from '../api/client';
 import { yearOf } from '../lib/date';
+import { eventTime } from '../lib/schedule';
 import { renderMarkdownToHtml } from '../lib/renderMarkdown';
 import { useWikilinkPreview } from '../lib/useWikilinks';
 import type { TaskStatus } from '../types';
@@ -24,7 +25,7 @@ export default function DailyPlanCard({ date }: { date: string }) {
   const [showPrompt, setShowPrompt] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  const { data } = useQuery({ queryKey: ['today', date], queryFn: () => api.getToday(date) });
+  const { data } = useQuery({ queryKey: ['today', date], queryFn: () => api.getToday(date), refetchInterval: 5 * 60_000 });
   const plan = data?.plan?.markdown ?? '';
   const wikilinks = useWikilinkPreview(plan, { checkboxes: true });
   const journalPath = `/journal/${yearOf(date)}/${date}`;
@@ -33,6 +34,7 @@ export default function DailyPlanCard({ date }: { date: string }) {
     mutationFn: ({ slug, taskId, status }: { slug: string; taskId: string; status: TaskStatus }) => api.updateTask(slug, taskId, { status }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['today'] });
+      queryClient.invalidateQueries({ queryKey: ['habits'] });
       queryClient.invalidateQueries({ queryKey: ['wikilinks'] });
       queryClient.invalidateQueries({ queryKey: ['tasks', 'open'] });
       queryClient.invalidateQueries({ queryKey: ['projects'] });
@@ -71,7 +73,7 @@ export default function DailyPlanCard({ date }: { date: string }) {
   }
 
   if (!data) return null;
-  const { counts } = data;
+  const { counts, events } = data;
   const dueParts = [
     counts.overdue > 0 ? t('dashboard.plan.overdue', { count: counts.overdue }) : null,
     counts.dueToday > 0 ? t('dashboard.plan.dueToday', { count: counts.dueToday }) : null,
@@ -113,6 +115,20 @@ export default function DailyPlanCard({ date }: { date: string }) {
             </div>
           )}
         </div>
+      )}
+
+      {events.length > 0 && (
+        <ul className="day-events" aria-label={t('schedule.today')}>
+          {events.map((event, i) => (
+            <li className="day-event" key={`${event.start}-${i}`} title={event.calendar}>
+              <span className="day-event-time">{eventTime(event, date, t('schedule.allDay'))}</span>
+              <span className="day-event-title">
+                {event.title || t('schedule.untitled')}
+                {event.location && <span className="day-event-place"> · {event.location}</span>}
+              </span>
+            </li>
+          ))}
+        </ul>
       )}
     </section>
   );

@@ -40,6 +40,9 @@ import type {
   Workspace,
   WorkspaceSyncConfig,
   Inbox,
+  Habit,
+  Schedule,
+  CalendarFeed,
 } from '../types';
 import type { LinkRef, ResolvedLink } from '../lib/wikilinks';
 import type { AccentPalette, ThemeMode } from '../lib/theme';
@@ -152,6 +155,8 @@ export interface CreateTaskInput {
   priority?: TaskPriority | null;
   /** `YYYY-MM-DDTHH:MM`, local time. */
   remind?: string | null;
+  /** Recurrence rule, e.g. `2 weeks`; `null` stops it. */
+  every?: string | null;
   tags?: string[];
   description?: string | null;
   checklist?: ChecklistItem[];
@@ -169,6 +174,8 @@ export interface UpdateTaskInput {
   priority?: TaskPriority | null;
   /** `null` clears the reminder. */
   remind?: string | null;
+  /** Recurrence rule, e.g. `2 weeks`; `null` stops it. */
+  every?: string | null;
   tags?: string[];
   /** Full replacement of the task's checklist (sub-tasks), same
    * full-replace-on-provide convention as `tags`. */
@@ -193,6 +200,32 @@ export function moveTask(slug: string, taskId: string, toProject: string): Promi
     method: 'POST',
     body: JSON.stringify({ toProject }),
   });
+}
+
+/** Calendar events between two days, inclusive (milestone 49). */
+export function getSchedule(from: string, to: string): Promise<Schedule> {
+  return request(`/schedule?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
+}
+
+export function listCalendarFeeds(): Promise<{ feeds: CalendarFeed[] }> {
+  return request('/schedule/feeds');
+}
+
+export function addCalendarFeed(input: { url: string; name?: string }): Promise<{ feed: CalendarFeed }> {
+  return request('/schedule/feeds', { method: 'POST', body: JSON.stringify(input) });
+}
+
+export function refreshCalendarFeeds(): Promise<{ feeds: CalendarFeed[] }> {
+  return request('/schedule/feeds/refresh', { method: 'POST' });
+}
+
+export function removeCalendarFeed(id: string): Promise<void> {
+  return request(`/schedule/feeds/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+/** Habits with their streaks as of `date` (milestone 48). */
+export function getHabits(date: string): Promise<{ habits: Habit[] }> {
+  return request(`/habits?date=${encodeURIComponent(date)}`);
 }
 
 /** The inbox's open tasks (milestone 47); empty before the first capture. */

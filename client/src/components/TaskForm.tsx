@@ -7,7 +7,9 @@ import { TASK_PRIORITIES } from '../types';
 import type { ChecklistItem, Task, TaskPriority } from '../types';
 import AttachmentField, { useAttachmentField } from './AttachmentField';
 import ChecklistEditor from './ChecklistEditor';
+import { isValidEvery } from '../lib/every';
 import DateInput from './DateInput';
+import EveryField from './EveryField';
 import MarkdownEditor from './MarkdownEditor';
 import TagInput from './TagInput';
 
@@ -16,6 +18,7 @@ export interface TaskFormValues {
   due: string | null;
   priority: TaskPriority | null;
   remind: string | null;
+  every: string | null;
   tags: string[];
   description: string | null;
   checklist: ChecklistItem[];
@@ -27,6 +30,7 @@ function initialValues(task?: Task, initialText?: string): TaskFormValues {
     due: task?.due ?? null,
     priority: task?.priority ?? null,
     remind: task?.remind ?? null,
+    every: task?.every ?? null,
     tags: task?.tags ?? [],
     description: task?.description ?? null,
     checklist: task?.checklist ?? [],
@@ -79,15 +83,18 @@ export default function TaskForm({
   const initialValuesRef = useRef(initialValues(task, initialText));
   useUnsavedChanges(JSON.stringify(values) !== JSON.stringify(initialValuesRef.current));
 
+  const badEvery = Boolean(values.every?.trim()) && !isValidEvery(values.every!);
+
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const text = values.text.trim();
-    if (!text) return;
+    if (!text || badEvery) return;
     onSubmit({
       text,
       due: values.due || null,
       priority: values.priority,
       remind: values.remind || null,
+      every: values.every?.trim() || null,
       tags: values.tags,
       description: values.description?.trim() ? values.description : null,
       checklist: values.checklist,
@@ -140,6 +147,7 @@ export default function TaskForm({
         <label>{t('taskForm.dueDateLabel')}</label>
         <DateInput value={values.due} onChange={(due) => setValues((v) => ({ ...v, due }))} pickerLabel={t('taskForm.pickDate')} />
       </div>
+      <EveryField value={values.every} onChange={(every) => setValues((v) => ({ ...v, every }))} />
       <div className="form-field">
         <label>{t('taskForm.priorityLabel')}</label>
         <select
@@ -187,7 +195,7 @@ export default function TaskForm({
         <AttachmentField state={attachmentState} />
       </div>
       <div className="form-actions">
-        <button type="submit" className="btn-primary" disabled={!values.text.trim() || pending}>
+        <button type="submit" className="btn-primary" disabled={!values.text.trim() || badEvery || pending}>
           {submitLabel}
         </button>
         {onCancel && (

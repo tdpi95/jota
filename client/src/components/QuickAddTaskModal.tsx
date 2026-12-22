@@ -66,6 +66,7 @@ export default function QuickAddTaskModal({ onClose }: { onClose: () => void }) 
     queryClient.invalidateQueries({ queryKey: ['project', projectSlug] });
     queryClient.invalidateQueries({ queryKey: ['calendar'] });
     queryClient.invalidateQueries({ queryKey: ['inbox'] });
+    queryClient.invalidateQueries({ queryKey: ['habits'] });
     queryClient.invalidateQueries({ queryKey: ['today'] });
   }
 

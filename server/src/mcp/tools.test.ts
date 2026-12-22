@@ -78,6 +78,7 @@ test('the tool list matches PLAN.md\'s MCP tool set', async () => {
       'get_note',
       'get_project',
       'get_task_summary',
+      'get_schedule',
       'get_today',
       'link_task_to_journal',
       'list_memories',

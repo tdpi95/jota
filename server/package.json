@@ -19,6 +19,7 @@
     "date-fns": "^4.1.0",
     "express": "^4.21.1",
     "gray-matter": "^4.0.3",
+    "ical.js": "^2.2.1",
     "multer": "^2.4.0",
     "webdav": "^5.11.0",
     "zod": "^4.6.2"

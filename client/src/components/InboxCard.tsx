@@ -26,7 +26,7 @@ export default function InboxCard() {
   const [error, setError] = useState<string | null>(null);
 
   function invalidate(...slugs: string[]) {
-    for (const key of [['inbox'], ['tasks', 'open'], ['projects'], ['calendar'], ['today'], ['wikilinks'], ['activity']]) {
+    for (const key of [['inbox'], ['habits'], ['tasks', 'open'], ['projects'], ['calendar'], ['today'], ['wikilinks'], ['activity']]) {
       queryClient.invalidateQueries({ queryKey: key });
     }
     for (const slug of slugs) queryClient.invalidateQueries({ queryKey: ['project', slug] });

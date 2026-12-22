@@ -295,6 +295,19 @@
         "on": "On: alerts the bot didn't get show here while jota is open.",
         "blocked": "Blocked in this browser's site settings."
       }
+    },
+    "calendars": {
+      "sectionTitle": "Calendars",
+      "intro": "Show events from Google Calendar, Outlook or any calendar with an iCal link next to your plan and on the Calendar page, and let your assistants plan around them. Read-only: jota never changes your calendar.",
+      "urlLabel": "Secret iCal link",
+      "urlHint": "In Google Calendar: Settings, your calendar, Integrate calendar, “Secret address in iCal format”. Anyone with this link can read the calendar, so jota keeps it on this machine and never shows it again.",
+      "nameLabel": "Name (optional)",
+      "add": "Add calendar",
+      "adding": "Checking…",
+      "refresh": "Refresh now",
+      "remove": "Remove",
+      "updated": "updated {{time}}",
+      "lastError": "Last update failed: {{error}}"
     }
   },
   "appShell": {
@@ -423,7 +436,11 @@
     "save": "Save",
     "reminderLabel": "Reminder",
     "clearReminder": "Clear",
-    "reminderHint": "A desktop notification at this time. Removed once it fires."
+    "reminderHint": "A desktop notification at this time. Removed once it fires.",
+    "everyLabel": "Repeats",
+    "everyFromDone": "Count from the day it's done",
+    "everyHint": "Marking it done adds the next one. Tag it “habit” to track a streak.",
+    "everyCustomHint": "For example: mon,thu · 3 days · 6 weeks · month on 15"
   },
   "taskRow": {
     "markAs": "Mark as {{status}}",
@@ -914,5 +931,38 @@
     "moveTo": "Move \"{{task}}\" to a project",
     "hasDetails": "Has notes or attachments",
     "hint": "Sort them here, or ask your assistant: “Sort my jota inbox.”"
+  },
+  "every": {
+    "never": "Never",
+    "custom": "Custom…",
+    "weekday": "Every weekday",
+    "day_one": "Every day",
+    "day_other": "Every {{count}} days",
+    "week_one": "Every week",
+    "week_other": "Every {{count}} weeks",
+    "month_one": "Every month",
+    "month_other": "Every {{count}} months",
+    "year_one": "Every year",
+    "year_other": "Every {{count}} years",
+    "onDay": "{{rule}} on day {{day}}",
+    "days": "Every {{days}}",
+    "fromDone": "{{rule}} after it's done"
+  },
+  "habits": {
+    "title": "Habits",
+    "done": "{{done}} of {{total}} done",
+    "streak_one": "{{count}} in a row",
+    "streak_other": "{{count}} in a row",
+    "recent": "Done {{done}} of the last {{total}}",
+    "state": {
+      "done": "done",
+      "missed": "missed",
+      "pending": "waiting"
+    }
+  },
+  "schedule": {
+    "today": "Today's events",
+    "allDay": "All day",
+    "untitled": "(No title)"
   }
 }

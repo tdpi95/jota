@@ -23,6 +23,8 @@ export interface IndexedTask {
   due: string | null;
   priority: TaskPriority | null;
   remind: string | null;
+  every: string | null;
+  series: string | null;
   createdAt: string;
   doingSince: string | null;
   spentMinutes: number;
@@ -40,6 +42,8 @@ interface TaskJoinRow {
   due: string | null;
   priority: TaskPriority | null;
   remind: string | null;
+  every_rule: string | null;
+  series: string | null;
   created_at: string;
   doing_since: string | null;
   spent_minutes: number;
@@ -64,6 +68,8 @@ function mapTaskRow(row: TaskJoinRow): IndexedTask {
     due: row.due,
     priority: row.priority,
     remind: row.remind,
+    every: row.every_rule,
+    series: row.series,
     createdAt: row.created_at,
     doingSince: row.doing_since,
     spentMinutes: row.spent_minutes,
@@ -75,7 +81,7 @@ function mapTaskRow(row: TaskJoinRow): IndexedTask {
 }
 
 const TASK_JOIN_SELECT = `
-  SELECT t.id, t.project_slug, t.text, t.status, t.due, t.priority, t.remind, t.created_at, t.doing_since,
+  SELECT t.id, t.project_slug, t.text, t.status, t.due, t.priority, t.remind, t.every_rule, t.series, t.created_at, t.doing_since,
          t.spent_minutes, t.done_at, t.tags, t.description, t.checklist,
          p.name AS project_name, p.color AS project_color, p.group_name AS project_group
   FROM tasks t
@@ -91,6 +97,18 @@ export function queryOpenTasks(workspacePath: string): IndexedTask[] {
       .prepare(`${TASK_JOIN_SELECT} WHERE t.status != 'done' ORDER BY (t.due IS NULL), t.due ASC, t.created_at ASC`)
       .all() as unknown as TaskJoinRow[];
     return rows.map(mapTaskRow);
+  } finally {
+    db.close();
+  }
+}
+
+/** Every recurring task tagged `#habit`, done occurrences included — what
+ * streaks are worked out from (services/habits.ts, milestone 48). */
+export function queryHabitTasks(workspacePath: string): IndexedTask[] {
+  const db = openIndexDb(workspacePath);
+  try {
+    const rows = db.prepare(`${TASK_JOIN_SELECT} WHERE t.every_rule IS NOT NULL ORDER BY t.due ASC, t.created_at ASC`).all() as unknown as TaskJoinRow[];
+    return rows.map(mapTaskRow).filter((t) => t.tags.some((tag) => tag.toLowerCase() === 'habit'));
   } finally {
     db.close();
   }
@@ -480,7 +498,7 @@ export function queryFullTextSearch(workspacePath: string, input: SearchInput): 
     if (types.has('task')) {
       const rows = db
         .prepare(
-          `SELECT t.id, t.project_slug, t.text, t.status, t.due, t.priority, t.remind, t.created_at, t.doing_since,
+          `SELECT t.id, t.project_slug, t.text, t.status, t.due, t.priority, t.remind, t.every_rule, t.series, t.created_at, t.doing_since,
                   t.spent_minutes, t.done_at, t.tags, t.description, t.checklist,
                   p.name AS project_name, p.color AS project_color, p.group_name AS project_group, ${SNIPPET_EXPR('tasks_fts')} AS snippet
            FROM tasks_fts

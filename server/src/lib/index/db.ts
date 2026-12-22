@@ -47,6 +47,8 @@ CREATE TABLE IF NOT EXISTS tasks (
   due TEXT,
   priority TEXT,
   remind TEXT,
+  every_rule TEXT,
+  series TEXT,
   created_at TEXT NOT NULL,
   doing_since TEXT,
   spent_minutes INTEGER NOT NULL,
@@ -201,6 +203,14 @@ export function openIndexDb(workspacePath: string): DatabaseSync {
     db.exec('UPDATE projects SET source_mtime = 0');
   } catch {
     // already has the column
+  }
+  // Same for recurrence (milestone 48): `@every(...)` and `@series(...)`.
+  try {
+    db.exec('ALTER TABLE tasks ADD COLUMN every_rule TEXT');
+    db.exec('ALTER TABLE tasks ADD COLUMN series TEXT');
+    db.exec('UPDATE projects SET source_mtime = 0');
+  } catch {
+    // already has the columns
   }
   // Same lightweight migration for an index created before `body` was cached
   // on journal_entries/notes (milestone 25). Unlike the `checklist` migration

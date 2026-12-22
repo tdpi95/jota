@@ -23,6 +23,8 @@ import linksRouter from './routes/links.js';
 import memoryRouter from './routes/memory.js';
 import todayRouter from './routes/today.js';
 import inboxRouter from './routes/inbox.js';
+import habitsRouter from './routes/habits.js';
+import scheduleRouter from './routes/schedule.js';
 import notesRouter from './routes/notes.js';
 import preferencesRouter from './routes/preferences.js';
 import projectsRouter from './routes/projects.js';
@@ -38,6 +40,7 @@ import workspacesRouter from './routes/workspaces.js';
 import { startAlertBot } from './services/alertBot.js';
 import { setAlertLinkPort, startAlertScheduler } from './services/alerts.js';
 import { startAutoSyncScheduler } from './services/autoSync.js';
+import { startCalendarScheduler } from './services/schedule.js';
 import * as workspaceService from './services/workspaces.js';
 
 const handleServiceError: ErrorRequestHandler = (err, _req, res, _next) => {
@@ -79,6 +82,8 @@ export function createApp() {
   app.use('/api/memory', memoryRouter);
   app.use('/api/today', todayRouter);
   app.use('/api/inbox', inboxRouter);
+  app.use('/api/habits', habitsRouter);
+  app.use('/api/schedule', scheduleRouter);
   app.use('/api/links', linksRouter);
   app.use('/api/calendar', calendarRouter);
   app.use('/api/reports', reportsRouter);
@@ -133,6 +138,8 @@ export function startServer(port = 0, host = '127.0.0.1'): Promise<{ server: Ser
       // createApp, so tests that build an app never start a timer.
       const stopAutoSync = startAutoSyncScheduler();
       server.once('close', stopAutoSync);
+      // Calendar feeds (milestone 49): fetched now and every 15 minutes.
+      server.once('close', startCalendarScheduler());
       const address = server.address();
       const actualPort = typeof address === 'object' && address !== null ? address.port : port;
       // Alerts (milestone 42): the scheduler and the bot's receive loop.

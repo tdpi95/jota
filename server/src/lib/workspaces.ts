@@ -67,6 +67,14 @@ export interface WorkspaceEntry {
   mcpExcludedProjects?: string[];
 }
 
+/** A read-only calendar feed (milestone 49). `url` is a secret: whoever has
+ * it can read the calendar. */
+export interface CalendarFeedConfig {
+  id: string;
+  name: string;
+  url: string;
+}
+
 export interface DailyQuotePick {
   /** YYYY-MM-DD, local time. */
   date: string;
@@ -76,6 +84,9 @@ export interface DailyQuotePick {
 
 export interface WorkspaceRegistry {
   workspaces: WorkspaceEntry[];
+  /** Calendar feeds by workspace id. Not on `WorkspaceEntry`, which the
+   * workspace endpoints return whole: the links are secrets. */
+  calendarFeeds?: Record<string, CalendarFeedConfig[]>;
   activeWorkspaceId: string | null;
   /** UI language — app-wide, not per-workspace (PLAN.md "Localization":
    * a personal display preference, not vault content, so it lives here

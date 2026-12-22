@@ -32,6 +32,8 @@ function makeTask(id: string, overrides: Partial<Task> = {}): Task {
     due: null,
     priority: null,
     remind: null,
+    every: null,
+    series: null,
     created: '2026-01-01T00:00:00.000Z',
     doingSince: null,
     spentMinutes: 0,

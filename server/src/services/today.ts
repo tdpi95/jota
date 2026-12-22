@@ -14,10 +14,12 @@ import { queryTaskById, type IndexedTask } from '../lib/index/queries.js';
 import { stripEncryptedTokens } from '../lib/markdown/encrypted.js';
 import { extractPlan, planTaskIds, withoutPlan } from '../lib/markdown/planSection.js';
 import type { TaskPriority, TaskStatus } from '../types.js';
+import { getHabits } from './habits.js';
 import { getJournalEntry, listJournalYear } from './journal.js';
 import { memoryToday } from './memory.js';
 import { hasPrivateTag, taskHidden, type McpPrivacy } from './privacy.js';
 import { INBOX_SLUG } from './projects.js';
+import { getSchedule, type ScheduleEvent } from './schedule.js';
 import { listOpenTasks } from './tasks.js';
 
 /** Each task list is cut to this many, highest priority first; `counts`
@@ -35,6 +37,8 @@ export interface TodayTask {
   status: TaskStatus;
   due: string | null;
   priority: TaskPriority | null;
+  /** Recurrence rule, for a recurring task (milestone 48). */
+  every: string | null;
 }
 
 export interface Today {
@@ -46,6 +50,10 @@ export interface Today {
   tasks: { overdue: TodayTask[]; dueToday: TodayTask[]; doing: TodayTask[] };
   /** `inbox`: open tasks in the inbox, waiting to be sorted (milestone 47). */
   counts: { overdue: number; dueToday: number; doing: number; open: number; inbox: number };
+  /** The day's calendar events (milestone 49), all-day ones first. */
+  events: ScheduleEvent[];
+  /** Habits due or done today, with their streaks (milestone 48). */
+  habits: { taskId: string; projectSlug: string; text: string; state: 'due' | 'done'; streak: number }[];
   /** The last journal day before `date` with something written: its first
    * lines (the plan left out) and its plan. */
   previousDay: { date: string; firstLines: string[]; plan: string | null } | null;
@@ -56,10 +64,11 @@ export interface TodayOptions {
   date?: string;
   /** MCP only: hide private and excluded-project items. */
   privacy?: McpPrivacy;
+  homeDir?: string;
 }
 
 function toTodayTask(t: IndexedTask): TodayTask {
-  return { id: t.id, projectSlug: t.projectSlug, projectName: t.projectName, text: t.text, status: t.status, due: t.due, priority: t.priority };
+  return { id: t.id, projectSlug: t.projectSlug, projectName: t.projectName, text: t.text, status: t.status, due: t.due, priority: t.priority, every: t.every };
 }
 
 function byPriorityThenDue(a: IndexedTask, b: IndexedTask): number {
@@ -139,6 +148,10 @@ export function getToday(workspacePath: string, opts: TodayOptions = {}): Today 
     plan,
     tasks: { overdue: cut(overdue), dueToday: cut(dueToday), doing: cut(doing) },
     counts: { overdue: overdue.length, dueToday: dueToday.length, doing: doing.length, open: open.length, inbox: open.filter((t) => t.projectSlug === INBOX_SLUG).length },
+    events: getSchedule(workspacePath, { from: date, forAgent: privacy !== undefined, homeDir: opts.homeDir }).events,
+    habits: getHabits(workspacePath, { date, privacy }).flatMap((h) =>
+      h.state === 'upcoming' ? [] : [{ taskId: h.taskId, projectSlug: h.projectSlug, text: h.text, state: h.state, streak: h.streak }],
+    ),
     previousDay: previousDay(workspacePath, date, privacy),
   };
 }
