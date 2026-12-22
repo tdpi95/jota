@@ -343,6 +343,8 @@ Verify: the whole existing suite passes with local mode unchanged; reading confi
 
 #### 6.2 Accounts, login and isolation (milestone 51)
 
+> **Built 2026-12-22, not yet tried on a real server.** PLAN.md "Accounts — milestone 51" is the current design; this is the original proposal.
+
 - **Settings:** `JOTA_MODE=server`, `JOTA_WORKSPACES_ROOT`, `JOTA_HOST`, `JOTA_PORT`, `JOTA_PUBLIC_URL`, `TZ` (the default zone; each user can set their own). Login is required whenever the server binds to anything other than loopback.
 - **First run:** creates the first admin. The page asks for a one-time setup code printed in the server log, so a stranger who finds the address first can't claim it. `JOTA_ADMIN_USER` + `JOTA_ADMIN_PASSWORD_HASH` skip the page.
 - **Accounts:** two roles, `admin` and `user`. No sign-up, invites or emails. In Settings → Users an admin enters a **username and/or email** and a role; jota shows a random temporary password once, which the admin passes on. The person signs in with either name and must choose their own password before anything else opens. Resetting a forgotten password works the same way: a new temporary one. Temporary passwords expire after 7 days unused.

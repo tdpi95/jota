@@ -12,8 +12,12 @@ router.get('/', (_req, res) => {
   res.json({ workspaces: workspaceService.listWorkspaces() });
 });
 
-router.get('/active', (_req, res) => {
-  res.json({ workspace: workspaceService.getActiveWorkspace() });
+router.get('/active', (_req, res, next) => {
+  try {
+    res.json({ workspace: workspaceService.getActiveWorkspace() });
+  } catch (err) {
+    next(err);
+  }
 });
 
 // What agents may see over MCP (milestone 44): the excluded-project list.
@@ -59,8 +63,8 @@ router.put('/active/reminder', (req, res, next) => {
 router.post('/', (req, res, next) => {
   try {
     const { path: workspacePath, name } = req.body ?? {};
-    if (typeof workspacePath !== 'string' || workspacePath.trim() === '') {
-      res.status(400).json({ error: 'path is required' });
+    if ((workspacePath !== undefined && typeof workspacePath !== 'string') || (name !== undefined && typeof name !== 'string')) {
+      res.status(400).json({ error: 'path and name must be text' });
       return;
     }
     const workspace = workspaceService.addWorkspace({ path: workspacePath, name });

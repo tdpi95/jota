@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { markdownFile } from '../lib/vaultPaths.js';
 import { didYouMean } from '../lib/didYouMean.js';
 import { HttpError } from '../lib/httpError.js';
 import { reconcileWorkspace } from '../lib/index/reindex.js';
@@ -81,7 +82,7 @@ function projectsDir(workspacePath: string): string {
 }
 
 function projectFilePath(workspacePath: string, slug: string): string {
-  return path.join(projectsDir(workspacePath), `${slug}.md`);
+  return markdownFile(projectsDir(workspacePath), slug);
 }
 
 function projectRelPath(slug: string): string {

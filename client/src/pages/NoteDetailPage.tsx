@@ -68,7 +68,7 @@ function NoteDetailPageInner({ slug }: { slug: string }) {
   latestRef.current = { title, tags, body };
 
   useEffect(() => {
-    if (noteQuery.data) {
+    if (noteQuery.data && !dirtyRef.current) {
       setTitle(noteQuery.data.note.frontmatter.title);
       setTags(noteQuery.data.note.frontmatter.tags);
       setBody(noteQuery.data.note.body);
@@ -81,6 +81,12 @@ function NoteDetailPageInner({ slug }: { slug: string }) {
       setSaveState('saved');
       queryClient.setQueryData(['note', slug], result);
       queryClient.invalidateQueries({ queryKey: ['notes'] });
+    },
+    // Still unsaved, so a reload of the data can't replace it, and signing
+    // in again (or the next edit) saves it.
+    onError: () => {
+      dirtyRef.current = true;
+      setSaveState('unsaved');
     },
   });
 
@@ -121,7 +127,9 @@ function NoteDetailPageInner({ slug }: { slug: string }) {
       if (!trimmedTitle) return; // never flush a blank title; the last valid one stands
       await api.updateNote(slug, { title: trimmedTitle, tags: latest.tags, body: latest.body }).catch((err) => {
         console.error('failed to flush note autosave on navigation:', err);
+        dirtyRef.current = true;
       });
+      setSaveState(dirtyRef.current ? 'unsaved' : 'saved');
     };
     const unregister = registerPendingSave(flush);
     return () => {
@@ -176,6 +184,10 @@ function NoteDetailPageInner({ slug }: { slug: string }) {
     // A revert changes the file out from under local state without handing
     // back the new shape — refetch rather than setQueryData (HistoryPanel's
     // own convention).
+    // A pending edit would otherwise hide the reverted text, then overwrite it.
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    dirtyRef.current = false;
+    setSaveState('idle');
     queryClient.invalidateQueries({ queryKey: ['note', slug] });
     queryClient.invalidateQueries({ queryKey: ['notes'] });
   }

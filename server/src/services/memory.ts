@@ -11,6 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { markdownFile } from '../lib/vaultPaths.js';
 import { didYouMean } from '../lib/didYouMean.js';
 import { HttpError } from '../lib/httpError.js';
 import { getAlertTimeZone, zonedNow } from '../lib/alerts/clock.js';
@@ -75,7 +76,7 @@ function memoryDir(workspacePath: string): string {
 }
 
 function memoryFilePath(workspacePath: string, slug: string): string {
-  return path.join(memoryDir(workspacePath), `${slug}.md`);
+  return markdownFile(memoryDir(workspacePath), slug);
 }
 
 function memoryRelPath(slug: string): string {

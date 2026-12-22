@@ -12,6 +12,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { gitEnv } from './gitEnv.js';
 import { getJotaHome } from './jotaHome.js';
 
 /** A workspace's remote-sync configuration (PLAN.md "Remote & cloud sync").
@@ -306,7 +307,7 @@ function ensureGitignoreEntry(workspacePath: string, entry: string): void {
 export function ensureGitRepo(workspacePath: string): void {
   try {
     if (!fs.existsSync(path.join(workspacePath, '.git'))) {
-      execFileSync('git', ['init'], { cwd: workspacePath, stdio: 'ignore' });
+      execFileSync('git', ['init'], { env: gitEnv(), cwd: workspacePath, stdio: 'ignore' });
     }
     ensureGitIdentity(workspacePath);
     // Forced on every call (not just at init), overriding whatever a
@@ -317,7 +318,7 @@ export function ensureGitRepo(workspacePath: string): void {
     // on Windows, corrupting the byte-for-byte round-trip this app's own
     // parser/serializer promise (and mismatching every other platform's
     // copy of the same file over sync).
-    execFileSync('git', ['config', 'core.autocrlf', 'false'], { cwd: workspacePath, stdio: 'ignore' });
+    execFileSync('git', ['config', 'core.autocrlf', 'false'], { env: gitEnv(), cwd: workspacePath, stdio: 'ignore' });
   } catch (err) {
     console.error(`[workspaces] git init failed for ${workspacePath}:`, (err as Error).message);
   }
@@ -327,9 +328,9 @@ export function ensureGitRepo(workspacePath: string): void {
  * already resolves — never overrides a real one the user has configured. */
 function ensureGitIdentity(workspacePath: string): void {
   try {
-    execFileSync('git', ['config', 'user.email'], { cwd: workspacePath, stdio: 'ignore' });
+    execFileSync('git', ['config', 'user.email'], { env: gitEnv(), cwd: workspacePath, stdio: 'ignore' });
   } catch {
-    execFileSync('git', ['config', 'user.name', 'jota'], { cwd: workspacePath, stdio: 'ignore' });
-    execFileSync('git', ['config', 'user.email', 'jota@localhost'], { cwd: workspacePath, stdio: 'ignore' });
+    execFileSync('git', ['config', 'user.name', 'jota'], { env: gitEnv(), cwd: workspacePath, stdio: 'ignore' });
+    execFileSync('git', ['config', 'user.email', 'jota@localhost'], { env: gitEnv(), cwd: workspacePath, stdio: 'ignore' });
   }
 }

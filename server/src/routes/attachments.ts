@@ -61,6 +61,8 @@ router.get('/:folder/:filename', (req, res, next) => {
     }
     const workspace = workspaceService.getActiveWorkspaceOrThrow();
     const dir = attachmentService.attachmentsDirPath(workspace.path, folder);
+    // A page or drawing can carry scripts, which would run as jota.
+    if (/\.(x?html?|svgz?|xml|xsl)$/i.test(filename)) res.set('Content-Security-Policy', "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:");
     res.sendFile(filename, { root: dir }, (err) => {
       if (err) next(attachmentService.attachmentNotFoundError(folder, filename));
     });

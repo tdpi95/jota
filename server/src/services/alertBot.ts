@@ -16,6 +16,7 @@ import { currentContext, runAsUser, userKey } from '../lib/context.js';
 import { getJotaMode, getPublicUrl } from '../lib/jotaHome.js';
 import { forEachUser, listActiveUserIds } from '../lib/users.js';
 import { readRegistry, writeRegistry, type AlertBotConfig, type AlertChannelName } from '../lib/workspaces.js';
+import { someOtherAccount } from './accounts.js';
 import { AlertServiceError, completeAlert, snoozeAlert } from './alerts.js';
 import { saveAttachment } from './attachments.js';
 import { captureToInbox, captureToTask } from './inbox.js';
@@ -143,6 +144,19 @@ export async function getAlertBotStatus(homeDir?: string): Promise<AlertBotStatu
 
 // --- Connecting and pairing ---
 
+/** Server mode: one account per bot. Only one reader gets a bot's messages,
+ * so a second one could receive the first's. Compared by the bot's number,
+ * which stays the same when its token is renewed. */
+function assertBotUnused(channel: AlertChannelName, token: string): void {
+  if (getJotaMode() !== 'server') return;
+  const number = token.split(':')[0];
+  const taken = someOtherAccount(() => {
+    const other = readBot();
+    return other?.channel === channel && other.token.split(':')[0] === number;
+  });
+  if (taken) throw new AlertServiceError('this bot is already connected to another account; create your own bot', 409);
+}
+
 /** `PUT /api/alerts/bot`: checks the token with `getMe`, saves it, and
  * starts pairing. Replaces any bot connected before. */
 export async function connectAlertBot(channel: unknown, token: unknown, homeDir?: string): Promise<AlertBotStatus> {
@@ -161,6 +175,7 @@ export async function connectAlertBot(channel: unknown, token: unknown, homeDir?
     throw new AlertServiceError(`couldn't reach the bot API: ${e.message}`, 502);
   }
 
+  assertBotUnused(channel, cleanToken);
   await disconnectAlertBot(homeDir);
   // A bot with a webhook set elsewhere refuses getUpdates: clear it. Keep
   // its pending updates; the pairing message may be among them.
@@ -169,6 +184,7 @@ export async function connectAlertBot(channel: unknown, token: unknown, homeDir?
   } catch {
     /* best effort */
   }
+  assertBotUnused(channel, cleanToken); // again: the calls above took a while
   writeBot(
     {
       channel,
@@ -397,6 +413,8 @@ function sleep(ms: number): Promise<void> {
 async function receiveLoop(state: ReceiverState, gen: number, homeDir?: string): Promise<void> {
   let backoff = 5_000;
   while (gen === state.generation) {
+    // Disabled meanwhile, perhaps by `jota users` in another process.
+    if (homeDir === undefined && !listActiveUserIds().includes(currentContext().userId)) return;
     const bot = readBot(homeDir);
     if (!bot) return;
     const wanted =
@@ -543,6 +561,11 @@ export function acceptTelegramWebhookFor(userId: string | null, secretHeader: un
 export function startAlertBot(homeDir?: string): () => void {
   void forEachUser('alert-bot', homeDir, () => restartReceiver(homeDir));
   return stopAllReceivers;
+}
+
+/** Stops the current user's bot (their account was disabled or deleted). */
+export function stopAlertBot(): void {
+  stopReceiver(receiver());
 }
 
 function stopAllReceivers(): void {

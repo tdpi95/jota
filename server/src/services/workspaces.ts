@@ -6,6 +6,9 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { assertWithinQuota } from '../lib/diskUsage.js';
+import { getJotaMode } from '../lib/jotaHome.js';
+import { assertNoLinks, assertOwnWorkspacePath, userWorkspacesDir } from '../lib/vaultPaths.js';
 import { currentContext } from '../lib/context.js';
 import { didYouMean } from '../lib/didYouMean.js';
 import { HttpError } from '../lib/httpError.js';
@@ -44,7 +47,8 @@ export class WorkspaceServiceError extends HttpError {
 }
 
 export interface AddWorkspaceInput {
-  path: string;
+  /** Local mode only; on a server the folder is made from the name. */
+  path?: string;
   name?: string;
 }
 
@@ -72,11 +76,12 @@ export function getActiveWorkspace(homeDir?: string): WorkspaceEntry | null {
   const { workspaceId } = currentContext();
   if (workspaceId !== null) {
     const wanted = registry.workspaces.find((w) => w.id === workspaceId);
-    if (!wanted) throw new WorkspaceServiceError('this workspace is no longer in your list', 404, 'unknown-workspace');
-    return wanted;
+    if (!wanted) throw unknownWorkspace();
+    return usable(wanted);
   }
   if (!registry.activeWorkspaceId) return null;
-  return registry.workspaces.find((w) => w.id === registry.activeWorkspaceId) ?? null;
+  const active = registry.workspaces.find((w) => w.id === registry.activeWorkspaceId);
+  return active ? usable(active) : null;
 }
 
 /** How long after a window's last request its workspace still counts as in
@@ -86,7 +91,48 @@ const lastUsed = new Map<string, number>();
 /** Folders scaffolded and indexed since this process started. */
 const prepared = new Set<string>();
 
+const unknownWorkspace = () => new WorkspaceServiceError('this workspace is no longer in your list', 404, 'unknown-workspace');
+
+export function requireKnownWorkspace(id: string): void {
+  if (!listWorkspaces().some((w) => w.id === id)) throw unknownWorkspace();
+}
+
+/** Server mode: a workspace is only used from inside its owner's folder and
+ * once it's known to contain no links. */
+function usable(entry: WorkspaceEntry): WorkspaceEntry {
+  if (getJotaMode() === 'server') {
+    assertOwnWorkspacePath(entry.path);
+    if (!prepared.has(entry.path) && fs.existsSync(entry.path)) prepareWorkspace(entry.path);
+  }
+  return entry;
+}
+
+/** After a pull, which may have brought in anything. */
+export function recheckLinks(workspacePath: string): void {
+  prepared.delete(workspacePath);
+  assertNoLinks(workspacePath);
+  prepared.add(workspacePath);
+}
+
+function localWorkspacePath(input: AddWorkspaceInput): string {
+  if (!input.path?.trim()) throw new WorkspaceServiceError('path is required', 400);
+  return path.resolve(input.path);
+}
+
+/** `<root>/<username>/<name>`. A folder already there is opened as it is,
+ * which is how an existing workspace is brought in. */
+function serverWorkspacePath(input: AddWorkspaceInput): string {
+  if (input.path !== undefined) throw new WorkspaceServiceError('on a server a workspace has a name, not a path', 400);
+  const folder = (input.name ?? '').replace(new RegExp(INVALID_FOLDER_CHARS, 'g'), '-').trim().replace(/^[. ]+|[. ]+$/g, '').slice(0, 100).trim();
+  if (folder === '') throw new WorkspaceServiceError('name is required', 400);
+  validateFolderName(folder);
+  assertWithinQuota();
+  return path.join(userWorkspacesDir(), folder);
+}
+
 function prepareWorkspace(workspacePath: string): void {
+  assertOwnWorkspacePath(workspacePath);
+  assertNoLinks(workspacePath);
   prepared.add(workspacePath);
   scaffoldWorkspaceDirs(workspacePath);
   ensureGitHistory(workspacePath);
@@ -168,7 +214,7 @@ export function resolveWorkspaceRef(ref: string, homeDir?: string): WorkspaceEnt
  * folder if needed; an existing folder with content is adopted as-is.
  */
 export function addWorkspace(input: AddWorkspaceInput, homeDir?: string): WorkspaceEntry {
-  const resolvedPath = path.resolve(input.path);
+  const resolvedPath = getJotaMode() === 'server' ? serverWorkspacePath(input) : localWorkspacePath(input);
   const registry = readRegistry(homeDir);
 
   const existing = registry.workspaces.find((w) => w.path === resolvedPath);

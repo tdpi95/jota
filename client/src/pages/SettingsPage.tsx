@@ -5,12 +5,15 @@ import { useTranslation } from 'react-i18next';
 import * as api from '../api/client';
 import type { SupportedLanguage } from '../i18n';
 import { formatTimestamp } from '../lib/date';
+import { isServerMode } from '../lib/auth';
 import { canOpenInOs, hasLocalFeatures, openWorkspaceFolder } from '../lib/desktop';
 import { searchLocations, TEMPERATURE_UNITS, type LocationSearchResult, type TemperatureUnit, type WeatherLocation } from '../lib/weather';
 import { ACCENT_PALETTE_SWATCH, ACCENT_PALETTES, applyAccentPalette, applyTheme, THEMES, type AccentPalette, type ThemeMode } from '../lib/theme';
 import AutoSyncField from '../components/AutoSyncField';
 import NewWorkspaceModal from '../components/NewWorkspaceModal';
 import RenameWorkspaceModal from '../components/RenameWorkspaceModal';
+import AccountSettings from '../components/AccountSettings';
+import UsersSettings from '../components/UsersSettings';
 import AgentPrivacySettings from '../components/AgentPrivacySettings';
 import AlertSettings from '../components/AlertSettings';
 import CalendarFeedSettings from '../components/CalendarFeedSettings';
@@ -338,6 +341,7 @@ export default function SettingsPage() {
   // Installs/removes the login service (`jota install`'s service half)
   // through the server.
   const localFeatures = hasLocalFeatures();
+  const server = isServerMode();
   const loginServiceQuery = useQuery({ queryKey: ['loginService'], queryFn: api.getLoginService, enabled: localFeatures });
   const [loginServiceError, setLoginServiceError] = useState<string | null>(null);
   const setLoginServiceMutation = useMutation({
@@ -365,7 +369,9 @@ export default function SettingsPage() {
   // host across restarts. The fallback below (shown only until the query
   // resolves) matches the dev shape, the more common case while this
   // section is actually being looked at.
-  const mcpInfoQuery = useQuery({ queryKey: ['system', 'mcp-info'], queryFn: api.getMcpInfo });
+  const mcpInfoQuery = useQuery({ queryKey: ['system', 'mcp-info'], queryFn: api.getMcpInfo, enabled: !server });
+  // Git sync on a server uses the account's own SSH key (milestone 51).
+  const gitKeyQuery = useQuery({ queryKey: ['git-key'], queryFn: api.getGitKey, enabled: server && selectedProvider === 'git-remote' });
   const mcpCommand = mcpInfoQuery.data?.command ?? 'npx';
   const mcpArgs = mcpInfoQuery.data?.args ?? ['tsx', '/path/to/jota/server/src/mcp/index.ts'];
   const mcpWorkspacePath = active?.path ?? '/path/to/your/workspace';
@@ -425,6 +431,9 @@ export default function SettingsPage() {
           </a>
         </div>
       )}
+
+      {server && <AccountSettings />}
+      {server && <UsersSettings />}
 
       <div className="settings-section">
         <div className="section-title">{t('settings.language.sectionTitle')}</div>
@@ -581,6 +590,11 @@ export default function SettingsPage() {
                   onKeyDown={(e) => e.key === 'Enter' && commitRemoteUrl()}
                   placeholder={t('settings.sync.remoteUrlPlaceholder')}
                 />
+                {gitKeyQuery.data && (
+                  <div className="reminder-field-hint" style={{ wordBreak: 'break-all' }}>
+                    {t('settings.sync.gitKeyHint')} <code>{gitKeyQuery.data.publicKey}</code>
+                  </div>
+                )}
               </div>
               <div className="sync-counts">
                 {statusQuery.isFetching ? (
@@ -795,6 +809,7 @@ export default function SettingsPage() {
         </div>
       )}
 
+      {!server && (
       <div className="settings-section">
         <div className="section-title">{t('settings.agentAccess.sectionTitle')}</div>
         <p className="mcp-intro">{t('settings.agentAccess.intro')}</p>
@@ -861,6 +876,7 @@ export default function SettingsPage() {
 
         {active && <AgentPrivacySettings />}
       </div>
+      )}
 
       <AlertSettings />
 

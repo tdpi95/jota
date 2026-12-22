@@ -7,6 +7,7 @@
 
 import { execFileSync } from 'node:child_process';
 
+import { gitEnv } from './gitEnv.js';
 import { currentContext } from './context.js';
 import { HttpError } from './httpError.js';
 import { ensureGitRepo } from './workspaces.js';
@@ -61,10 +62,9 @@ export const CLIENT_TRAILER = 'Jota-Client';
 export function commitChange(workspacePath: string, opts: CommitChangeOptions): void {
   try {
     const addArgs = opts.paths && opts.paths.length > 0 ? opts.paths : ['-A'];
-    execFileSync('git', ['add', ...addArgs], { cwd: workspacePath, stdio: 'ignore' });
+    execFileSync('git', ['add', ...addArgs], { env: gitEnv(), cwd: workspacePath, stdio: 'ignore' });
 
-    const staged = execFileSync('git', ['diff', '--cached', '--name-only'], {
-      cwd: workspacePath,
+    const staged = execFileSync('git', ['diff', '--cached', '--name-only'], { env: gitEnv(), cwd: workspacePath,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -73,8 +73,7 @@ export function commitChange(workspacePath: string, opts: CommitChangeOptions): 
     // Which assistant: set by the MCP server around each tool call.
     const { commitClient } = currentContext();
     const trailer = opts.origin.startsWith('mcp:') && commitClient ? ['-m', `${CLIENT_TRAILER}: ${commitClient}`] : [];
-    execFileSync('git', ['commit', '-m', `[${opts.origin}] ${opts.message}`, ...trailer], {
-      cwd: workspacePath,
+    execFileSync('git', ['commit', '-m', `[${opts.origin}] ${opts.message}`, ...trailer], { env: gitEnv(), cwd: workspacePath,
       stdio: 'ignore',
     });
   } catch (err) {
@@ -108,7 +107,7 @@ export function getHistory(workspacePath: string, opts: { path?: string; limit?:
   try {
     // stderr is discarded (not just uncaptured) so an expected "no commits
     // yet" on a fresh repo doesn't spam the process's own stderr.
-    output = execFileSync('git', args, { cwd: workspacePath, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    output = execFileSync('git', args, { env: gitEnv(), cwd: workspacePath, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   } catch {
     return []; // not a repo yet, or no commits
   }
@@ -141,7 +140,7 @@ export function getActivityLog(workspacePath: string, opts: { since?: string; li
   if (opts.since) args.push(`--since=${opts.since}`);
   let output: string;
   try {
-    output = execFileSync('git', args, { cwd: workspacePath, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024 });
+    output = execFileSync('git', args, { env: gitEnv(), cwd: workspacePath, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024 });
   } catch {
     return [];
   }
@@ -174,11 +173,10 @@ export function getActivityLog(workspacePath: string, opts: { since?: string; li
  * never committed. */
 export function isInFileHistory(workspacePath: string, relPath: string, data: Buffer): boolean {
   try {
-    const blob = execFileSync('git', ['hash-object', '--stdin'], { cwd: workspacePath, input: data, stdio: ['pipe', 'pipe', 'ignore'] })
+    const blob = execFileSync('git', ['hash-object', '--stdin'], { env: gitEnv(), cwd: workspacePath, input: data, stdio: ['pipe', 'pipe', 'ignore'] })
       .toString()
       .trim();
-    const log = execFileSync('git', ['log', '--format=', '--raw', '--no-abbrev', '--', relPath], {
-      cwd: workspacePath,
+    const log = execFileSync('git', ['log', '--format=', '--raw', '--no-abbrev', '--', relPath], { env: gitEnv(), cwd: workspacePath,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
       maxBuffer: 64 * 1024 * 1024,
@@ -198,8 +196,7 @@ export function isInFileHistory(workspacePath: string, relPath: string, data: Bu
  * client's own mutations touched the vault — no filesystem watcher needed. */
 export function getHeadCommit(workspacePath: string): string | null {
   try {
-    const output = execFileSync('git', ['rev-parse', 'HEAD'], {
-      cwd: workspacePath,
+    const output = execFileSync('git', ['rev-parse', 'HEAD'], { env: gitEnv(), cwd: workspacePath,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
     });
@@ -209,17 +206,24 @@ export function getHeadCommit(workspacePath: string): string | null {
   }
 }
 
+/** The id comes from the request; anything else could be read by git as an
+ * option (`--output=…` writes a file). */
+function assertCommitId(commit: string): void {
+  if (!/^[0-9a-f]{4,64}$/i.test(commit)) throw new HttpError('not a valid commit id', 400);
+}
+
 /** The patch introduced by one commit (works for the root commit too, since
  * `git show` diffs it against the empty tree). */
 export function getDiff(workspacePath: string, commit: string): string {
+  assertCommitId(commit);
   try {
-    return execFileSync('git', ['show', commit], {
-      cwd: workspacePath,
+    return execFileSync('git', ['show', commit], { env: gitEnv(), cwd: workspacePath,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
     });
   } catch (err) {
     const stderr = (err as { stderr?: Buffer }).stderr?.toString().trim();
+    if (/bad object|unknown revision|ambiguous argument/.test(stderr ?? '')) throw new HttpError(`no such commit: ${commit}`, 404);
     throw new Error(stderr || `no such commit: ${commit}`);
   }
 }
@@ -235,7 +239,7 @@ export class RevertConflictError extends HttpError {
 
 function isRevertInProgress(workspacePath: string): boolean {
   try {
-    execFileSync('git', ['rev-parse', '-q', '--verify', 'REVERT_HEAD'], { cwd: workspacePath, stdio: 'ignore' });
+    execFileSync('git', ['rev-parse', '-q', '--verify', 'REVERT_HEAD'], { env: gitEnv(), cwd: workspacePath, stdio: 'ignore' });
     return true;
   } catch {
     return false;
@@ -258,13 +262,14 @@ function isRevertInProgress(workspacePath: string): boolean {
  * leaves any unrelated uncommitted changes alone.
  */
 export function revertCommit(workspacePath: string, commit: string): CommitInfo {
+  assertCommitId(commit);
   try {
-    execFileSync('git', ['revert', '--no-edit', commit], { cwd: workspacePath, stdio: 'pipe' });
+    execFileSync('git', ['revert', '--no-edit', commit], { env: gitEnv(), cwd: workspacePath, stdio: 'pipe' });
   } catch (err) {
     const stderr = (err as { stderr?: Buffer }).stderr?.toString().trim();
     if (isRevertInProgress(workspacePath)) {
       try {
-        execFileSync('git', ['revert', '--abort'], { cwd: workspacePath, stdio: 'pipe' });
+        execFileSync('git', ['revert', '--abort'], { env: gitEnv(), cwd: workspacePath, stdio: 'pipe' });
       } catch (abortErr) {
         console.error(`[vaultGit] git revert --abort failed in ${workspacePath}:`, (abortErr as Error).message);
       }
@@ -273,6 +278,7 @@ export function revertCommit(workspacePath: string, commit: string): CommitInfo 
           'Undo the later change(s) first (newest first), then try again. Nothing was modified.',
       );
     }
+    if (/bad object|unknown revision/.test(stderr ?? '')) throw new HttpError(`no such commit: ${commit}`, 404);
     throw new Error(`git revert failed: ${stderr || (err as Error).message}`);
   }
   const [latest] = getHistory(workspacePath, { limit: 1 });

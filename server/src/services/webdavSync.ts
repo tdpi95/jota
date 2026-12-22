@@ -5,6 +5,7 @@
 // services/sync.ts's shape for the git-remote provider.
 
 
+import { assertWithinQuota } from '../lib/diskUsage.js';
 import { HttpError } from '../lib/httpError.js';
 import { reconcileWorkspace } from '../lib/index/reindex.js';
 import { withSyncLock } from '../lib/sync/lock.js';
@@ -132,6 +133,7 @@ export async function push(homeDir?: string): Promise<WebDavSyncResult> {
 /** `POST /api/vault/webdav/pull`. Re-reconciles the index for whatever
  * changed, same pattern services/sync.ts's `pull` already established. */
 export async function pull(homeDir?: string): Promise<WebDavSyncResult> {
+  assertWithinQuota();
   const workspace = requireWebdavConfig(homeDir);
   let result: WebDavSyncResult;
   try {

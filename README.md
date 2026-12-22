@@ -51,6 +51,11 @@ Optional: install [git](https://git-scm.com/) to get per-edit undo history
 and git-remote sync. Everything else, including WebDAV sync, works without
 it.
 
+### On your own server
+
+To use jota from several devices, or share one server between several people
+with private workspaces each, see [Self-hosting](docs/self-hosting.md).
+
 ## Why Jota
 
 **One place for your day.** Open it, add a task or a line to today's

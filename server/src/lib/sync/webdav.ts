@@ -20,6 +20,7 @@ import path from 'node:path';
 
 import { createClient, type FileStat, type WebDAVClient } from 'webdav';
 
+import { guardedAgents } from '../netGuard.js';
 import { diffHunks, merge2, merge3, type DiffHunk, type MergeChunk } from '../textMerge.js';
 import { isInFileHistory } from '../vaultGit.js';
 
@@ -56,7 +57,7 @@ export interface WebDavStatus {
 }
 
 function createWebDavClient(config: WebDavConfig): WebDAVClient {
-  return createClient(config.url, { username: config.username, password: config.password });
+  return createClient(config.url, { username: config.username, password: config.password, ...guardedAgents });
 }
 
 export type WebDavTestResult =
@@ -179,7 +180,7 @@ async function mapWithConcurrency<T, R>(items: T[], limit: number, fn: (item: T)
 function addRemoteEntry(files: Map<string, string>, entry: FileStat): void {
   if (entry.type === 'directory') return;
   const rel = entry.filename.replace(/^\/+/, '');
-  if (!shouldSyncPath(rel)) return;
+  if (!isValidSyncPath(rel)) return; // names come from the server: no `..`
   files.set(rel, entry.etag ?? entry.lastmod);
 }
 

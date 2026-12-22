@@ -15,8 +15,90 @@
     "pin": "Pin",
     "unpin": "Unpin"
   },
+  "auth": {
+    "title": "Sign in to jota",
+    "intro": "Use the account your admin made for you.",
+    "login": "Username or email",
+    "password": "Password",
+    "signIn": "Sign in",
+    "username": "Username",
+    "usernameHint": "Also names your folder on the server, so it can't be changed later.",
+    "emailOptional": "Email (optional)",
+    "currentPassword": "Current password",
+    "newPassword": "New password",
+    "newPasswordAgain": "New password again",
+    "passwordHint": "At least {{count}} characters.",
+    "passwordsDiffer": "The two passwords are different.",
+    "setup": {
+      "title": "Set up jota",
+      "intro": "Make the first account. It will be an admin and can add others.",
+      "code": "Setup code",
+      "codeHint": "Printed in the server's log when it started.",
+      "submit": "Create account"
+    },
+    "first": {
+      "title": "Welcome, {{name}}",
+      "intro": "Choose your own password to continue. Nobody else will know it, your admin included.",
+      "temporary": "Temporary password",
+      "submit": "Save and continue"
+    },
+    "again": {
+      "title": "Sign in again",
+      "intro": "Your session has ended. What you were typing is still here."
+    },
+    "noAccount": {
+      "title": "No jota account",
+      "intro": "You're signed in to this network, but not to a jota account that works. Ask an admin to add you."
+    },
+    "errors": {
+      "wrong-login": "Wrong username, email or password.",
+      "temporary-expired": "This temporary password has expired. Ask an admin for a new one.",
+      "too-many-attempts": "Too many attempts. Wait a few minutes and try again.",
+      "wrong-password": "The current password is wrong.",
+      "offline": "Couldn't reach jota. Check your connection and try again."
+    }
+  },
   "settings": {
     "title": "Settings",
+    "account": {
+      "sectionTitle": "Account",
+      "signedInAs": "Signed in as {{name}}.",
+      "changePassword": "Change password",
+      "changed": "Password changed. Your other devices were signed out.",
+      "signOut": "Sign out",
+      "signOutEverywhere": "Sign out everywhere"
+    },
+    "users": {
+      "sectionTitle": "Users",
+      "intro": "Each person has their own private workspaces. You manage accounts here but can't open what's in them.",
+      "you": "(you)",
+      "role": "Role",
+      "roleUser": "User",
+      "roleAdmin": "Admin",
+      "disabled": "disabled",
+      "temporary": "hasn't signed in yet",
+      "temporaryExpired": "temporary password expired",
+      "lastLogin": "last signed in {{time}}",
+      "reset": "Reset password",
+      "confirmReset": "Give {{name}} a new temporary password? They'll be signed out everywhere.",
+      "disable": "Disable",
+      "enable": "Enable",
+      "delete": "Delete",
+      "add": "Add user",
+      "addHint": "They get a temporary password that you pass on.",
+      "folderExists": "This username already has a folder with files, maybe from a deleted account. Use it only if the files belong to this person.",
+      "useFolder": "Use that folder",
+      "temporaryTitle": "Temporary password for {{name}}",
+      "temporaryIntro": "Pass this on now: it won't be shown again. It works for 7 days, and they choose their own password when they sign in.",
+      "quota": "Space limit (MB)",
+      "quotaHint": "Leave empty for no limit.",
+      "deleteTitle": "Delete {{name}}?",
+      "deleteIntro": "The account and its settings are removed. The workspace files stay on the server unless you tick this:",
+      "deleteFiles": "Also delete all their workspaces. This can't be undone.",
+      "deleteWithFiles": "Delete account and files",
+      "privateHosts": "Private network addresses allowed for sync and calendars",
+      "privateHostsHint": "Sync and calendar links can't reach this server's own network, except the hosts listed here, such as a home NAS."
+    },
     "language": {
       "sectionTitle": "Language",
       "en": "English",
@@ -60,6 +142,7 @@
       "disconnect": "Disconnect",
       "noneNote": "No sync provider configured for this workspace.",
       "remoteUrlLabel": "Remote URL",
+      "gitKeyHint": "Add this key to your git host to sync over SSH (a deploy key with write access):",
       "remoteUrlPlaceholder": "git@example.com:you/notes.git",
       "ahead": "ahead",
       "behind": "behind",

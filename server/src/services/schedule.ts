@@ -11,6 +11,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { guardedGet } from '../lib/netGuard.js';
 import { getAlertTimeZone, zonedNow } from '../lib/alerts/clock.js';
 import { addDays, isRealDate } from '../lib/every.js';
 import { HttpError } from '../lib/httpError.js';
@@ -233,14 +234,15 @@ export function removeCalendarFeed(id: string, homeDir?: string): void {
 async function fetchFeed(url: string): Promise<string> {
   let body: string;
   try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS), headers: { Accept: 'text/calendar, */*;q=0.1' } });
-    if (!response.ok) {
-      await response.body?.cancel();
-      throw new HttpError(`the calendar's server answered ${response.status}`, 422);
+    const response = await guardedGet(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS), headers: { Accept: 'text/calendar, */*;q=0.1' } });
+    const status = response.statusCode ?? 0;
+    if (status < 200 || status > 299) {
+      response.destroy();
+      throw new HttpError(`the calendar's server answered ${status}`, 422);
     }
     const chunks: Uint8Array[] = [];
     let size = 0;
-    for await (const chunk of response.body ?? []) {
+    for await (const chunk of response as AsyncIterable<Buffer>) {
       size += chunk.byteLength;
       if (size > MAX_FEED_BYTES) throw new HttpError('the calendar is too large', 422);
       chunks.push(chunk);

@@ -28,6 +28,14 @@ router.put('/remote', (req, res, next) => {
   }
 });
 
+router.get('/key', (_req, res, next) => {
+  try {
+    res.json(syncService.getGitKey());
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.post('/push', (_req, res, next) => {
   try {
     syncService.push();

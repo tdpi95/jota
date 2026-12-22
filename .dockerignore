@@ -1,0 +1,10 @@
+**/node_modules
+**/dist
+**/.env
+.git
+.claude
+release
+vault
+docs
+design
+*.log

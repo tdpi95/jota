@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import * as api from '../api/client';
+import { isServerMode } from '../lib/auth';
 import { hasLocalFeatures } from '../lib/desktop';
 import FolderBrowser from './FolderBrowser';
 import Modal from './Modal';
@@ -29,6 +30,9 @@ export default function NewWorkspaceModal({ onClose, onCreated }: { onClose: () 
   const [folder, setFolder] = useState('');
   const [browsing, setBrowsing] = useState(false);
   const canBrowse = hasLocalFeatures();
+  // On a server the folder is made from the name, inside the user's own.
+  const server = isServerMode();
+  const ready = server ? name.trim() !== '' : folder.trim() !== '';
 
   const workspacesQuery = useQuery({ queryKey: ['workspaces'], queryFn: api.listWorkspaces });
   const trimmedFolder = folder.trim();
@@ -44,7 +48,7 @@ export default function NewWorkspaceModal({ onClose, onCreated }: { onClose: () 
   }
 
   const mutation = useMutation({
-    mutationFn: () => api.addWorkspace({ path: trimmedFolder, name: name.trim() || undefined }),
+    mutationFn: () => api.addWorkspace(server ? { name: name.trim() } : { path: trimmedFolder, name: name.trim() || undefined }),
     onSuccess: () => {
       // Adding also activates it, which changes everything on screen.
       queryClient.invalidateQueries();
@@ -59,7 +63,7 @@ export default function NewWorkspaceModal({ onClose, onCreated }: { onClose: () 
         className="form-panel form-panel--bare"
         onSubmit={(e) => {
           e.preventDefault();
-          if (trimmedFolder && !mutation.isPending) mutation.mutate();
+          if (ready && !mutation.isPending) mutation.mutate();
         }}
       >
         <div className="form-field">
@@ -76,7 +80,7 @@ export default function NewWorkspaceModal({ onClose, onCreated }: { onClose: () 
             autoFocus
           />
         </div>
-        <div className="form-field">
+        {!server && <div className="form-field">
           <label>{t('newWorkspace.folderLabel')}</label>
           <div style={{ display: 'flex', gap: 8 }}>
             <input
@@ -106,12 +110,12 @@ export default function NewWorkspaceModal({ onClose, onCreated }: { onClose: () 
           <div className="reminder-field-hint">
             {existing ? t('newWorkspace.alreadyRegistered', { name: existing.name }) : t('newWorkspace.folderHint')}
           </div>
-        </div>
+        </div>}
         {mutation.isError && (
           <div className="field-error">{mutation.error instanceof api.ApiError ? mutation.error.message : t('newWorkspace.failed')}</div>
         )}
         <div className="form-actions">
-          <button type="submit" className="btn-primary" disabled={trimmedFolder === '' || mutation.isPending}>
+          <button type="submit" className="btn-primary" disabled={!ready || mutation.isPending}>
             {existing ? t('common.open') : t('newWorkspace.create')}
           </button>
           <button type="button" className="btn-secondary" onClick={onClose}>

@@ -156,6 +156,12 @@ function JournalDayPageInner({ date }: { date: string }) {
       // journal-entry dot for this day.
       queryClient.invalidateQueries({ queryKey: ['calendar'] });
     },
+    // Still unsaved, so a reload of the data can't replace it, and signing
+    // in again (or the next edit) saves it.
+    onError: () => {
+      dirtyRef.current = true;
+      setSaveState('unsaved');
+    },
   });
 
   function scheduleSave(nextBody: string, nextTags: string[]) {
@@ -193,7 +199,9 @@ function JournalDayPageInner({ date }: { date: string }) {
       const latest = latestRef.current;
       await api.putJournalEntry(year, date, { body: latest.body, tags: latest.tags }).catch((err) => {
         console.error('failed to flush journal autosave on navigation:', err);
+        dirtyRef.current = true;
       });
+      setSaveState(dirtyRef.current ? 'unsaved' : 'saved');
     };
     const unregister = registerPendingSave(flush);
     return () => {

@@ -12,6 +12,8 @@
 
 import { execFileSync } from 'node:child_process';
 
+import { gitEnv, remoteGitEnv } from '../gitEnv.js';
+import { getJotaMode } from '../jotaHome.js';
 import type { PullResult, SyncStatus } from './types.js';
 
 /** Options for a push/pull nobody is watching (auto sync, PLAN.md "Auto
@@ -36,12 +38,17 @@ function unattendedEnv(): NodeJS.ProcessEnv {
 }
 
 function run(workspacePath: string, args: string[], opts: { allowFailure?: boolean } & GitRunOptions = {}): string {
+  // These two talk to the remote. In server mode they never prompt and are
+  // tied to its checked address.
+  const server = getJotaMode() === 'server';
+  const network = args[0] === 'fetch' || args[0] === 'push';
   try {
-    return execFileSync('git', args, {
-      cwd: workspacePath,
+    const env = server && network ? remoteGitEnv(getRemote(workspacePath) ?? '') : gitEnv();
+    return execFileSync('git', args, { env, cwd: workspacePath,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
-      ...(opts.unattended ? { env: unattendedEnv(), timeout: UNATTENDED_TIMEOUT_MS } : {}),
+      ...(opts.unattended && !server ? { env: unattendedEnv(), timeout: UNATTENDED_TIMEOUT_MS } : {}),
+      ...(server && network ? { timeout: UNATTENDED_TIMEOUT_MS } : {}),
     });
   } catch (err) {
     if (opts.allowFailure) return '';
@@ -52,8 +59,7 @@ function run(workspacePath: string, args: string[], opts: { allowFailure?: boole
 
 export function getRemote(workspacePath: string): string | null {
   try {
-    return execFileSync('git', ['remote', 'get-url', 'origin'], {
-      cwd: workspacePath,
+    return execFileSync('git', ['remote', 'get-url', 'origin'], { env: gitEnv(), cwd: workspacePath,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
     }).trim();

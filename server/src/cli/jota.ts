@@ -20,6 +20,7 @@ import http from 'node:http';
 import path from 'node:path';
 
 import { DEFAULT_PORT, getServerHome, getPort } from '../lib/jotaHome.js';
+import { getHost } from '../lib/serverConfig.js';
 import {
   appVersion,
   cliScriptPath,
@@ -163,7 +164,7 @@ async function serve(): Promise<void> {
   const { startServer } = await import('../index.js');
   let server: Awaited<ReturnType<typeof startServer>>['server'];
   try {
-    ({ server } = await startServer(port));
+    ({ server } = await startServer(port, getHost()));
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'EADDRINUSE') {
       // Lost a race with another `jota serve`, or another program took it.
@@ -439,6 +440,7 @@ const HELP = `Usage: jota [command]
   install     Start jota at login and add it to the app menu
   uninstall   Undo install and stop jota
   mcp         Run the MCP server on stdio (for Claude Code, Claude Desktop, ...)
+  users ...   Manage accounts on a server (jota users help)
   version     Print the version
 
 Environment: JOTA_PORT (default ${DEFAULT_PORT}), JOTA_HOME (default ~/.jota)`;
@@ -465,6 +467,8 @@ export async function main(argv: string[]): Promise<number> {
       // stdout is the JSON-RPC channel from here on: print nothing to it.
       await import('../mcp/index.js');
       return -1;
+    case 'users':
+      return (await import('./users.js')).usersCommand(rest);
     case 'version':
     case '--version':
     case '-v':

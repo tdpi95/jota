@@ -53,10 +53,18 @@ class ApiError extends Error {
   constructor(
     message: string,
     public statusCode: number,
+    public code?: string,
   ) {
     super(message);
     this.name = 'ApiError';
   }
+}
+
+const signedOutListeners = new Set<() => void>();
+/** Called when the server says this session has ended (milestone 51). */
+export function onSignedOut(listener: () => void): () => void {
+  signedOutListeners.add(listener);
+  return () => signedOutListeners.delete(listener);
 }
 
 /** `fetch` for `/api`, naming the workspace this window is on (milestone
@@ -67,6 +75,7 @@ async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
   const headers = new Headers(init?.headers);
   if (workspaceId) headers.set('X-Jota-Workspace', workspaceId);
   const res = await fetch(`/api${path}`, { ...init, headers });
+  if (res.status === 401 && !path.startsWith('/auth/')) signedOutListeners.forEach((listener) => listener());
   if (res.status === 404 && workspaceId && workspaceId === getWindowWorkspace()) {
     const body = await res.clone().json().catch(() => ({}));
     if (body.code === 'unknown-workspace') {
@@ -84,7 +93,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    throw new ApiError(typeof body.error === 'string' ? body.error : `request failed (${res.status})`, res.status);
+    throw new ApiError(typeof body.error === 'string' ? body.error : `request failed (${res.status})`, res.status, typeof body.code === 'string' ? body.code : undefined);
   }
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
@@ -113,7 +122,7 @@ export function listWorkspaces(): Promise<{ workspaces: Workspace[] }> {
 
 /** Registers (or, if already registered, just re-activates) a folder as a
  * workspace — `path` is typed or comes from the in-app folder browser. */
-export async function addWorkspace(input: { path: string; name?: string }): Promise<{ workspace: Workspace }> {
+export async function addWorkspace(input: { path?: string; name?: string }): Promise<{ workspace: Workspace }> {
   await flushPendingSaves();
   return request<{ workspace: Workspace }>('/workspaces', { method: 'POST', body: JSON.stringify(input) }).then(moveWindowTo);
 }
@@ -989,3 +998,54 @@ export function getReminderSettings(): Promise<ReminderSettings> {
 export function setReminderSettings(settings: ReminderSettings): Promise<ReminderSettings> {
   return request('/workspaces/active/reminder', { method: 'PUT', body: JSON.stringify(settings) });
 }
+
+// --- Accounts (server mode, milestone 51) ---
+
+export interface Account {
+  id: string;
+  username: string;
+  email: string | null;
+  role: 'admin' | 'user';
+  disabled: boolean;
+  temporary: boolean;
+  temporaryExpired: boolean;
+  quotaMb: number | null;
+  createdAt: string;
+  lastLoginAt: string | null;
+}
+
+export interface AuthStatus {
+  mode: 'local' | 'server';
+  method: 'password' | 'proxy';
+  setupNeeded: boolean;
+  account: Account | null;
+  mustChangePassword: boolean;
+}
+
+export interface AccountWithPassword {
+  account: Account;
+  temporaryPassword: string | null;
+}
+
+const post = <T>(path: string, body: unknown = {}) => request<T>(path, { method: 'POST', body: JSON.stringify(body) });
+
+export const getAuthStatus = () => request<AuthStatus>('/auth/status');
+export const signIn = (input: { login: string; password: string }) => post<void>('/auth/login', input);
+export const signOut = (everywhere: boolean) => post<void>('/auth/logout', { everywhere });
+export const setUpServer = (input: { code: string; username: string; email?: string; password: string }) => post<void>('/auth/setup', input);
+export const changePassword = (input: { currentPassword: string; newPassword: string }) => post<void>('/auth/password', input);
+
+export const listAccounts = () => request<{ accounts: (Account & { usedBytes: number })[] }>('/users');
+export const createAccount = (input: { username?: string; email?: string; role: Account['role']; useExistingFolder: boolean }) => post<AccountWithPassword>('/users', input);
+export const updateAccount = (id: string, patch: Partial<Pick<Account, 'email' | 'role' | 'disabled' | 'quotaMb'>>) => request<{ account: Account }>(`/users/${id}`, { method: 'PATCH', body: JSON.stringify(patch) });
+export const resetAccountPassword = (id: string) => post<AccountWithPassword>(`/users/${id}/password`);
+export const deleteAccount = (id: string, deleteFiles: boolean) => request<void>(`/users/${id}?deleteFiles=${deleteFiles}`, { method: 'DELETE' });
+
+export interface ServerSettings {
+  allowedPrivateHosts: string[];
+}
+export const getServerSettings = () => request<ServerSettings>('/users/settings');
+export const setServerSettings = (settings: ServerSettings) => request<ServerSettings>('/users/settings', { method: 'PUT', body: JSON.stringify(settings) });
+
+/** The SSH key this account's git sync uses. */
+export const getGitKey = () => request<{ publicKey: string }>('/vault/git/key');

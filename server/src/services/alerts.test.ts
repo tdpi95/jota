@@ -125,11 +125,14 @@ beforeEach(() => {
   process.env.JOTA_ZALO_API = fakeUrl;
   process.env.JOTA_MODE = 'server';
   process.env.JOTA_HOME = path.join(scratch, 'server');
+  process.env.JOTA_WORKSPACES_ROOT = path.join(scratch, 'root');
+  fs.mkdirSync(process.env.JOTA_HOME, { recursive: true });
+  fs.writeFileSync(path.join(process.env.JOTA_HOME, 'users.json'), JSON.stringify({ users: [{ id: USER, username: 'alerts' }] }));
   delete process.env.JOTA_PUBLIC_URL;
 });
 afterEach(() => {
   resetAlertBotState();
-  for (const key of ['JOTA_TELEGRAM_API', 'JOTA_ZALO_API', 'JOTA_MODE', 'JOTA_HOME', 'JOTA_PUBLIC_URL', 'TZ']) {
+  for (const key of ['JOTA_TELEGRAM_API', 'JOTA_ZALO_API', 'JOTA_MODE', 'JOTA_HOME', 'JOTA_WORKSPACES_ROOT', 'JOTA_PUBLIC_URL', 'TZ']) {
     if (savedEnv[key] === undefined) delete process.env[key];
     else process.env[key] = savedEnv[key];
   }
@@ -150,9 +153,9 @@ interface Fixture {
 function setup(opts: { reminderTime?: string | null; zone?: string } = {}): Fixture {
   counter += 1;
   const home = path.join(scratch, `home${counter}`);
-  const ws = path.join(scratch, `ws${counter}`);
+  const ws = path.join(scratch, 'root', 'alerts', `WS ${counter}`);
   fs.mkdirSync(home, { recursive: true });
-  const entry = addWorkspace({ path: ws, name: `WS ${counter}` }, home);
+  const entry = addWorkspace({ ...(process.env.JOTA_MODE === 'local' ? { path: ws } : {}), name: `WS ${counter}` }, home);
   const registry = readRegistry(home);
   registry.timeZone = opts.zone ?? 'Asia/Ho_Chi_Minh';
   registry.workspaces[0].reminderTime = opts.reminderTime === undefined ? null : opts.reminderTime;
@@ -371,8 +374,12 @@ describe('offline outbox', () => {
 
 describe('sync conflicts', () => {
   test('a real auto-sync conflict reaches the bot through the run hook', async () => {
+    process.env.JOTA_MODE = 'local'; // a server refuses a folder as the remote
     const f = setup();
     pairTelegram(f);
+    const registry = readRegistry(f.home);
+    registry.workspaces[0].alertsEnabled = true;
+    writeRegistry(registry, f.home);
     const write = (dir: string, rel: string, text: string) => {
       fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
       fs.writeFileSync(path.join(dir, rel), text, 'utf8');
@@ -510,7 +517,7 @@ describe('Telegram webhook', () => {
     process.env.JOTA_HOME = serverHome;
     fs.mkdirSync(path.join(serverHome, 'users', USER), { recursive: true });
     fs.copyFileSync(path.join(serverHome, 'config.json'), path.join(serverHome, 'users', USER, 'config.json'));
-    fs.writeFileSync(path.join(serverHome, 'users.json'), JSON.stringify({ users: [{ id: USER }, { id: 'u_disabled01', disabled: true }] }));
+    fs.writeFileSync(path.join(serverHome, 'users.json'), JSON.stringify({ users: [{ id: USER, username: 'alerts' }, { id: 'u_disabled01', disabled: true }] }));
     {
       await setTelegramMode('webhook');
       const secret = readRegistry().alertBot!.webhookSecret!;

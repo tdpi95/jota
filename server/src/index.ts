@@ -2,7 +2,7 @@
 // running at import time, so `jota serve` (cli/jota.ts) and the tests can
 // start it in-process.
 
-import express, { type ErrorRequestHandler } from 'express';
+import express, { type ErrorRequestHandler, type Router } from 'express';
 import type { Server } from 'node:http';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -11,10 +11,14 @@ import { HttpError } from './lib/httpError.js';
 import { getJotaMode, getPort } from './lib/jotaHome.js';
 import { appVersion } from './lib/launcher.js';
 import { localRequestGuard } from './lib/localRequestGuard.js';
-import { requestContext, type IdentifyUser } from './lib/requestContext.js';
+import { runAsUser } from './lib/context.js';
+import { requestContext } from './lib/requestContext.js';
+import { checkServerSettings, getHost, getTrustedProxies } from './lib/serverConfig.js';
+import { serverRequestGuard } from './lib/serverRequestGuard.js';
 import { forEachUser } from './lib/users.js';
 import alertsRouter, { telegramWebhookRouter } from './routes/alerts.js';
 import attachmentsRouter from './routes/attachments.js';
+import authRouter from './routes/auth.js';
 import autoSyncRouter from './routes/autoSync.js';
 import calendarRouter from './routes/calendar.js';
 import fsRouter from './routes/fs.js';
@@ -35,10 +39,13 @@ import syncRouter from './routes/sync.js';
 import systemRouter from './routes/system.js';
 import taskQueriesRouter from './routes/taskQueries.js';
 import tasksRouter from './routes/tasks.js';
+import usersRouter from './routes/users.js';
 import vaultRouter from './routes/vault.js';
 import webdavSyncRouter from './routes/webdavSync.js';
 import workspacesRouter from './routes/workspaces.js';
-import { startAlertBot } from './services/alertBot.js';
+import { setAccountActiveListener } from './services/accounts.js';
+import { prepareFirstRun } from './services/auth.js';
+import { restartReceiver, startAlertBot, stopAlertBot } from './services/alertBot.js';
 import { setAlertLinkPort, startAlertScheduler } from './services/alerts.js';
 import { startAutoSyncScheduler } from './services/autoSync.js';
 import { startCalendarScheduler } from './services/schedule.js';
@@ -51,13 +58,42 @@ const handleServiceError: ErrorRequestHandler = (err, _req, res, _next) => {
   res.status(statusCode).json({ error: message, ...(err instanceof HttpError && err.code ? { code: err.code } : {}) });
 };
 
-export interface AppOptions {
-  /** Server mode: who a request is from (milestone 51's session check). */
-  identifyUser?: IdentifyUser;
-}
+/** Every signed-in API router, in matching order. The isolation test walks
+ * this list, so a router mounted here is covered by it. */
+export const API_ROUTERS: [string, Router][] = [
+  ['/api/fs', fsRouter],
+  ['/api/alerts', alertsRouter],
+  ['/api/attachments', attachmentsRouter],
+  ['/api/workspaces', workspacesRouter],
+  ['/api/index', indexRouter],
+  ['/api/vault/git', syncRouter],
+  ['/api/vault/webdav', webdavSyncRouter],
+  ['/api/vault/auto-sync', autoSyncRouter],
+  ['/api/vault', vaultRouter],
+  ['/api/projects', projectsRouter],
+  ['/api/projects/:slug/tasks', tasksRouter],
+  ['/api/tasks', taskQueriesRouter],
+  ['/api/journal', journalRouter],
+  ['/api/notes', notesRouter],
+  ['/api/memory', memoryRouter],
+  ['/api/today', todayRouter],
+  ['/api/inbox', inboxRouter],
+  ['/api/habits', habitsRouter],
+  ['/api/schedule', scheduleRouter],
+  ['/api/links', linksRouter],
+  ['/api/calendar', calendarRouter],
+  ['/api/reports', reportsRouter],
+  ['/api/search', searchRouter],
+  ['/api/preferences', preferencesRouter],
+  ['/api/system', systemRouter],
+  ['/api/users', usersRouter],
+];
 
-export function createApp(options: AppOptions = {}) {
+export function createApp() {
   const app = express();
+  const server = getJotaMode() === 'server';
+  app.disable('x-powered-by');
+  if (server) app.set('trust proxy', getTrustedProxies());
   // No CORS headers at all (milestone 40): the client is same-origin when
   // packaged and goes through Vite's proxy in dev, so only other sites would
   // ever use them. The guard rejects DNS-rebound and cross-site requests.
@@ -65,39 +101,17 @@ export function createApp(options: AppOptions = {}) {
   // with the public Host, so it sits ahead of the guard; its secret header
   // is its check.
   app.use('/bot/telegram', express.json({ limit: '1mb' }), telegramWebhookRouter);
-  app.use(localRequestGuard);
+  app.use(server ? serverRequestGuard : localRequestGuard);
   app.use(express.json());
 
   // `app: 'jota'` lets the launcher tell a jota server from another program
   // that happens to hold the port (milestone 41).
-  app.get('/api/health', (_req, res) => res.json({ ok: true, app: 'jota', version: appVersion(), mode: getJotaMode(), pid: process.pid }));
+  app.get('/api/health', (_req, res) => res.json({ ok: true, app: 'jota', mode: getJotaMode(), ...(server ? {} : { version: appVersion(), pid: process.pid }) }));
+  // Signing in. Everything after it needs a session in server mode.
+  app.use('/api/auth', authRouter);
   // One place, ahead of every router: no route can be added without it.
-  app.use('/api', requestContext(options.identifyUser));
-  app.use('/api/fs', fsRouter);
-  app.use('/api/alerts', alertsRouter);
-  app.use('/api/attachments', attachmentsRouter);
-  app.use('/api/workspaces', workspacesRouter);
-  app.use('/api/index', indexRouter);
-  app.use('/api/vault/git', syncRouter);
-  app.use('/api/vault/webdav', webdavSyncRouter);
-  app.use('/api/vault/auto-sync', autoSyncRouter);
-  app.use('/api/vault', vaultRouter);
-  app.use('/api/projects', projectsRouter);
-  app.use('/api/projects/:slug/tasks', tasksRouter);
-  app.use('/api/tasks', taskQueriesRouter);
-  app.use('/api/journal', journalRouter);
-  app.use('/api/notes', notesRouter);
-  app.use('/api/memory', memoryRouter);
-  app.use('/api/today', todayRouter);
-  app.use('/api/inbox', inboxRouter);
-  app.use('/api/habits', habitsRouter);
-  app.use('/api/schedule', scheduleRouter);
-  app.use('/api/links', linksRouter);
-  app.use('/api/calendar', calendarRouter);
-  app.use('/api/reports', reportsRouter);
-  app.use('/api/search', searchRouter);
-  app.use('/api/preferences', preferencesRouter);
-  app.use('/api/system', systemRouter);
+  app.use('/api', requestContext);
+  for (const [mount, router] of API_ROUTERS) app.use(mount, router);
 
   // Built app only: `jota serve` points this at the built client
   // (`client/dist`, inside the portable download or the repo). In dev,
@@ -118,10 +132,16 @@ export function createApp(options: AppOptions = {}) {
   return app;
 }
 
-/** Binds to 127.0.0.1 only — no external network exposure (PLAN.md). */
-export function startServer(port = 0, host = '127.0.0.1', options: AppOptions = {}): Promise<{ server: Server; port: number }> {
+/** Binds to 127.0.0.1 unless JOTA_HOST says otherwise, which only server
+ * mode allows. */
+export function startServer(port = 0, host = '127.0.0.1'): Promise<{ server: Server; port: number }> {
   return new Promise((resolve, reject) => {
-    const app = createApp(options);
+    checkServerSettings(host);
+    if (getJotaMode() === 'server') {
+      prepareFirstRun();
+      setAccountActiveListener((userId, active) => runAsUser(userId, active ? restartReceiver : stopAlertBot));
+    }
+    const app = createApp();
     const server = app.listen(port, host, () => {
       // Reconcile whatever workspace is already active at process boot
       // (PLAN.md "Sync strategy — reconciliation ... runs whenever a
@@ -140,9 +160,6 @@ export function startServer(port = 0, host = '127.0.0.1', options: AppOptions = 
         const active = workspaceService.getActiveWorkspace();
         if (active) workspaceService.touchWorkspace(active.id);
       });
-      if (getJotaMode() === 'server' && !options.identifyUser) {
-        console.warn('server mode has no sign-in yet (milestone 51): every API request will be refused');
-      }
       // Auto sync (PLAN.md "Auto sync") lives with the listening server, not
       // createApp, so tests that build an app never start a timer.
       const stopAutoSync = startAutoSyncScheduler();
@@ -167,8 +184,8 @@ export function startServer(port = 0, host = '127.0.0.1', options: AppOptions = 
 
 const isMainModule = process.argv[1] !== undefined && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
 if (isMainModule) {
-  startServer(getPort())
-    .then(({ port }) => console.log(`jota server listening on http://127.0.0.1:${port}`))
+  startServer(getPort(), getHost())
+    .then(({ port }) => console.log(`jota server listening on http://${getHost()}:${port}`))
     .catch((err) => {
       console.error('failed to start server:', err);
       process.exit(1);

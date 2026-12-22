@@ -5336,3 +5336,48 @@ a.activity-target:hover {
 .activity-row .history-diff {
   margin: 0 12px 10px;
 }
+
+/* Signing in and accounts (milestone 51) */
+.auth-screen {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--paper);
+}
+.auth-card {
+  max-width: 380px;
+}
+.auth-card h1 {
+  font-size: 20px;
+  margin: 10px 0 4px;
+}
+.auth-actions {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+.auth-check {
+  display: block;
+  margin: 12px 0;
+  font-size: 13px;
+}
+.temporary-password {
+  display: block;
+  padding: 12px;
+  margin: 12px 0;
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  font-size: 17px;
+  text-align: center;
+  user-select: all;
+}
+.users-list {
+  max-width: 760px;
+}
+.users-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}

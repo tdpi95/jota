@@ -11,6 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { assertWithinQuota } from '../lib/diskUsage.js';
 import { HttpError } from '../lib/httpError.js';
 import { commitChange } from '../lib/vaultGit.js';
 
@@ -90,6 +91,7 @@ export function saveAttachment(
   data: Buffer,
   origin = 'api',
 ): AttachmentInfo {
+  assertWithinQuota(data.length);
   const dir = attachmentsDirPath(workspacePath, folder);
   fs.mkdirSync(dir, { recursive: true });
 

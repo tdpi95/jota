@@ -1,0 +1,40 @@
+# jota with HTTPS. Setup: docs/self-hosting.md. Needs a .env file with
+# JOTA_DOMAIN=jota.example.com
+services:
+  jota:
+    build: .
+    restart: unless-stopped
+    init: true
+    environment:
+      JOTA_PUBLIC_URL: https://${JOTA_DOMAIN:?set JOTA_DOMAIN in .env}
+      # More addresses for the same server, e.g. https://jota.lan
+      JOTA_EXTRA_URLS: ${JOTA_EXTRA_URLS:-}
+      # Caddy, on this private Docker network, tells jota who is calling.
+      JOTA_TRUSTED_PROXY: uniquelocal
+      TZ: ${TZ:-UTC}
+    volumes:
+      - config:/data/config
+      - workspaces:/data/workspaces
+    # No `ports`: only Caddy can reach it.
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - jota
+    environment:
+      JOTA_DOMAIN: ${JOTA_DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  config:
+  workspaces:
+  caddy_data:
+  caddy_config:

@@ -15,8 +15,90 @@
     "pin": "Ghim",
     "unpin": "Bỏ ghim"
   },
+  "auth": {
+    "title": "Đăng nhập jota",
+    "intro": "Dùng tài khoản quản trị viên đã tạo cho bạn.",
+    "login": "Tên đăng nhập hoặc email",
+    "password": "Mật khẩu",
+    "signIn": "Đăng nhập",
+    "username": "Tên đăng nhập",
+    "usernameHint": "Cũng là tên thư mục của bạn trên máy chủ, nên không đổi được về sau.",
+    "emailOptional": "Email (không bắt buộc)",
+    "currentPassword": "Mật khẩu hiện tại",
+    "newPassword": "Mật khẩu mới",
+    "newPasswordAgain": "Nhập lại mật khẩu mới",
+    "passwordHint": "Ít nhất {{count}} ký tự.",
+    "passwordsDiffer": "Hai mật khẩu không giống nhau.",
+    "setup": {
+      "title": "Thiết lập jota",
+      "intro": "Tạo tài khoản đầu tiên. Đây sẽ là quản trị viên và có thể thêm người khác.",
+      "code": "Mã thiết lập",
+      "codeHint": "Được in trong log của máy chủ khi khởi động.",
+      "submit": "Tạo tài khoản"
+    },
+    "first": {
+      "title": "Chào {{name}}",
+      "intro": "Hãy đặt mật khẩu của riêng bạn để tiếp tục. Không ai khác biết mật khẩu này, kể cả quản trị viên.",
+      "temporary": "Mật khẩu tạm",
+      "submit": "Lưu và tiếp tục"
+    },
+    "again": {
+      "title": "Đăng nhập lại",
+      "intro": "Phiên đăng nhập đã kết thúc. Những gì bạn đang gõ vẫn còn đây."
+    },
+    "noAccount": {
+      "title": "Chưa có tài khoản jota",
+      "intro": "Bạn đã đăng nhập vào mạng này, nhưng chưa có tài khoản jota dùng được. Hãy nhờ quản trị viên thêm bạn."
+    },
+    "errors": {
+      "wrong-login": "Sai tên đăng nhập, email hoặc mật khẩu.",
+      "temporary-expired": "Mật khẩu tạm này đã hết hạn. Hãy xin quản trị viên mật khẩu mới.",
+      "too-many-attempts": "Thử quá nhiều lần. Đợi vài phút rồi thử lại.",
+      "wrong-password": "Mật khẩu hiện tại không đúng.",
+      "offline": "Không kết nối được tới jota. Kiểm tra mạng rồi thử lại."
+    }
+  },
   "settings": {
     "title": "Cài đặt",
+    "account": {
+      "sectionTitle": "Tài khoản",
+      "signedInAs": "Đang đăng nhập với {{name}}.",
+      "changePassword": "Đổi mật khẩu",
+      "changed": "Đã đổi mật khẩu. Các thiết bị khác của bạn đã bị đăng xuất.",
+      "signOut": "Đăng xuất",
+      "signOutEverywhere": "Đăng xuất mọi nơi"
+    },
+    "users": {
+      "sectionTitle": "Người dùng",
+      "intro": "Mỗi người có không gian làm việc riêng tư. Bạn quản lý tài khoản ở đây nhưng không mở được nội dung bên trong.",
+      "you": "(bạn)",
+      "role": "Vai trò",
+      "roleUser": "Người dùng",
+      "roleAdmin": "Quản trị viên",
+      "disabled": "đã khoá",
+      "temporary": "chưa đăng nhập lần nào",
+      "temporaryExpired": "mật khẩu tạm đã hết hạn",
+      "lastLogin": "đăng nhập lần cuối {{time}}",
+      "reset": "Đặt lại mật khẩu",
+      "confirmReset": "Cấp mật khẩu tạm mới cho {{name}}? Họ sẽ bị đăng xuất mọi nơi.",
+      "disable": "Khoá",
+      "enable": "Mở khoá",
+      "delete": "Xoá",
+      "add": "Thêm người dùng",
+      "addHint": "Họ nhận một mật khẩu tạm do bạn chuyển.",
+      "folderExists": "Tên đăng nhập này đã có thư mục chứa tệp, có thể từ một tài khoản đã xoá. Chỉ dùng nếu các tệp đó là của người này.",
+      "useFolder": "Dùng thư mục đó",
+      "temporaryTitle": "Mật khẩu tạm của {{name}}",
+      "temporaryIntro": "Hãy chuyển ngay: mật khẩu sẽ không hiện lại. Nó dùng được trong 7 ngày, và họ tự đặt mật khẩu khi đăng nhập.",
+      "quota": "Giới hạn dung lượng (MB)",
+      "quotaHint": "Để trống nếu không giới hạn.",
+      "deleteTitle": "Xoá {{name}}?",
+      "deleteIntro": "Tài khoản và cài đặt sẽ bị xoá. Tệp trong không gian làm việc vẫn ở trên máy chủ, trừ khi bạn đánh dấu:",
+      "deleteFiles": "Xoá luôn mọi không gian làm việc của họ. Không thể hoàn tác.",
+      "deleteWithFiles": "Xoá tài khoản và tệp",
+      "privateHosts": "Địa chỉ mạng riêng được phép cho đồng bộ và lịch",
+      "privateHostsHint": "Liên kết đồng bộ và lịch không truy cập được mạng riêng của máy chủ này, trừ các máy ghi ở đây, ví dụ NAS ở nhà."
+    },
     "language": {
       "sectionTitle": "Ngôn ngữ",
       "en": "English",
@@ -60,6 +142,7 @@
       "disconnect": "Ngắt kết nối",
       "noneNote": "Không gian làm việc này chưa cấu hình phương thức đồng bộ nào.",
       "remoteUrlLabel": "URL từ xa",
+      "gitKeyHint": "Để đồng bộ qua SSH, thêm khoá này vào máy chủ git của bạn (deploy key có quyền ghi):",
       "remoteUrlPlaceholder": "git@example.com:you/notes.git",
       "ahead": "trước",
       "behind": "sau",

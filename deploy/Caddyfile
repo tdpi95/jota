@@ -1,0 +1,22 @@
+# Caddy gets and renews the certificate for JOTA_DOMAIN by itself, and sends
+# plain http:// to https://.
+
+(jota) {
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy jota:4174
+}
+
+{$JOTA_DOMAIN} {
+	import jota
+}
+
+# A second address for the local network only, when you can't point
+# JOTA_DOMAIN at the server in your router's DNS. Set
+# JOTA_EXTRA_URLS=https://jota.lan too. Each device must trust Caddy's own
+# certificate once: see docs/self-hosting.md.
+#
+# jota.lan {
+# 	tls internal
+# 	import jota
+# }

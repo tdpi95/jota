@@ -14,7 +14,7 @@ Finally, like Obsidian, the user wants **multiple workspaces** — any folder on
 
 **Direction changes.** Milestones 3–39 shipped jota as an Electron desktop app, for a native folder picker and a daily reminder that fires with the window closed. The self-hosting proposal ([docs/proposals/self-hosted.md](docs/proposals/self-hosted.md)) replaced every part of that: the server itself is now the desktop app (**Local mode — milestone 41**: a `jota` launcher, a login service, an `--app` browser window or installed PWA, an in-app folder browser), alerts go through a chat bot (**Alerts — milestone 42**), and **milestone 43 retired Electron** (see **Desktop shell** below). The Express server, service layer, REST API, SQLite index, git backup and MCP server designs were unchanged by both moves.
 
-**Planned: accounts in server mode** (decided 2026-12-22). A self-hosted server will hold several accounts, each with private workspaces, settings, bot and assistants; nothing is shared between them. Local mode keeps no accounts and no login. The groundwork is built (see "User context — milestone 50"); accounts and login are milestone 51, designed in Phase 6.2 of the self-hosting proposal.
+**Accounts in server mode** (milestones 50–51). A self-hosted server holds several accounts, each with private workspaces, settings, bot and assistants; nothing is shared between them. Local mode keeps no accounts and no login. See "User context — milestone 50" and "Accounts — milestone 51".
 
 The working directory (`/home/lap16152/Documents/Code/Jota`) currently has only an empty scaffold (`package.json`, `.gitignore`, empty dirs) plus a `design/` folder (a UI prototype canvas, see [design/README.md](design/README.md)) — nothing implemented yet.
 
@@ -205,12 +205,41 @@ Every request, MCP call and background job knows whose it is and which workspace
 
 - **A user is a config folder.** `getJotaHome()` is the current user's: `JOTA_HOME` in local mode, `JOTA_HOME/users/<userId>/` in server mode (their `config.json` and `alerts.json`). `getServerHome()` is the installation's own (run lock, logs, `users.json`). A workspace never records who owns it.
 - **It fails closed.** In server mode `getJotaHome()` throws outside a user context; it never falls back to a shared folder. Account ids must match `u_[a-z0-9]{8,32}`, since they name a folder.
-- **One entry point.** `lib/requestContext.ts` is mounted on `/api` ahead of every router. Server mode answers 401 until milestone 51 supplies `identifyUser`; only `/api/health` is open.
+- **One entry point.** `lib/requestContext.ts` is mounted on `/api` ahead of every router. In server mode it's also the login check (milestone 51): 401 without a session. Only `/api/health` and `/api/auth` come before it. An unknown workspace id is refused here, for every route.
 - **Workspace per window.** The client keeps its workspace id in `sessionStorage` and sends `X-Jota-Workspace`; images and links use `?workspace=` (read on GET only). `getActiveWorkspace()` looks it up in the current user's registry only: an unknown id is a 404 with code `unknown-workspace`, the same whether it was removed or is someone else's, and the client then starts over on the last opened. Without an id the last opened is used (new windows, bot captures).
 - **Switching saves first.** The client finishes pending journal and note autosaves before moving a window, so text is saved where it was typed.
 - **Background jobs** (alerts, bot, auto sync, calendars, startup indexing) go through `forEachUser` (`lib/users.ts`): once per enabled account, each in its own context, one failure never stopping the others.
 - **State in memory** is keyed by `userKey()`, workspace id or file path. New module-level state must be too.
 - **Telegram webhook**: `/bot/telegram/<userId>` in server mode, `/bot/telegram` in local mode.
+
+## Accounts — milestone 51
+
+Server mode only. Setup guide: [docs/self-hosting.md](docs/self-hosting.md).
+
+**Accounts** (`services/accounts.ts`, `JOTA_HOME/users.json`). An admin adds people by username or email; there is no sign-up and jota sends no email. A temporary password is shown once, lasts 7 days and opens nothing but the page that replaces it. The username is unique, never changes and names the workspace folder; the email is only another name to sign in with. There is always at least one active admin. An admin has no access to anyone's content. Deleting an account keeps its workspace folder unless a box is ticked; a new account doesn't get a folder that already has files unless the admin confirms (`folder-exists`). `jota users` does the same from the command line.
+
+**First run.** With no accounts, the server prints a setup code to its log, and the setup page needs it. `JOTA_ADMIN_USER` with `JOTA_ADMIN_PASSWORD_HASH` skips this. A damaged `users.json` is an error, never "no accounts".
+
+**Signing in** (`services/auth.ts`, `lib/{password,sessions,rateLimit}.ts`). scrypt hashes; sessions stored as hashes, ended after 30 days unused or 180 in all; a `__Host-` cookie (`HttpOnly`, `Secure`, `SameSite=Lax`), or a plain one on localhost. Attempts per 15 minutes: 10 per account and address, 30 per address, 100 per account. `JOTA_AUTH=proxy` instead believes a header from `JOTA_TRUSTED_PROXY`, for accounts that already exist.
+
+**Requests** (`lib/serverRequestGuard.ts`). `Host` must be `JOTA_PUBLIC_URL`, one of `JOTA_EXTRA_URLS`, or localhost. Anything but a read needs the matching `Origin`. Those addresses must be `https://`, and the server refuses to start on a non-local `JOTA_HOST` without one. Local mode refuses any non-local `JOTA_HOST`.
+
+**Between accounts.** One process and one OS user serve everyone, so separation is jota's own checks:
+
+| Risk | Rule |
+|---|---|
+| Paths | "New workspace" takes a name; the folder is `<root>/<username>/<name>`, checked again on every use. Names and commit ids from requests are validated before they become paths or git arguments (both modes). |
+| Links in a workspace | Refused when it's first used and after each pull. git writes links as text (`core.symlinks=false`), so one can't arrive that way. |
+| Git | Only `https://` and `ssh://`. Nothing of the host's: no config, saved credentials or SSH agent. Each account has its own SSH key. |
+| The server's own network | Calendar, WebDAV and git connect to the address that was checked, on every redirect too (`lib/netGuard.ts`). An admin can allow single hosts. |
+| Shared bot | A bot belongs to one account, compared by its number. |
+| Disk | Optional limit per account on uploads, pulls and new workspaces. Text is always saved. |
+
+`lib/isolation.test.ts` walks `API_ROUTERS` (`index.ts`), the list routers are mounted from, so a new router is covered without touching the test.
+
+**Client.** `main.tsx` asks `/api/auth/status` first and shows `AuthScreen` until someone is signed in. When a session ends while jota is open, the login appears over the page and pending text is saved afterwards. Signing out clears the browser's storage. Settings has Account and, for admins, Users; Agent access is hidden until remote access exists (milestone 52).
+
+**Deployment.** `Dockerfile` (non-root, git and ssh), `docker-compose.yml` with Caddy for HTTPS; jota's own port isn't published.
 
 ## Backend (Express + TypeScript)
 
@@ -738,6 +767,7 @@ A record of what was built, in order. Milestones 3–39 describe the Electron ap
 48. **Recurring tasks and habits** — Phase 5.4 of the self-hosting proposal; see "Recurring tasks and habits — milestone 48" above. Verify: `npm test -w server` (`lib/every.test.ts`: every rule form round-trips byte for byte, next dates over month ends, leap years, weekdays and `!`; `services/habits.test.ts`: completion adds exactly one next occurrence in the same commit, undo and reopen remove it, streaks with missed and late days, a rename keeps the streak; `mcp/inbox.test.ts`: the same over MCP) plus a live run: tick and untick a habit on the Dashboard, add a task with a custom rule.
 49. **Calendar feeds** — Phase 5.5 of the self-hosting proposal; see "Calendar feeds — milestone 49" above. Verify: `npm test -w server` (`lib/ics.test.ts`: a recurring event with exceptions, all-day events, other zones, DST; `services/schedule.test.ts`: the link never comes back out, bad links refused, a failed refresh keeps events, private events are "Busy" over MCP) plus live: a real Google Calendar secret link shows today's meetings on the Dashboard and in `get_today`.
 50. **User context** — Phase 6.1 of the self-hosting proposal; see "User context — milestone 50" above. Verify: the whole existing suite passes with local mode unchanged; `lib/context.test.ts` (settings without a user throw in server mode; two contexts interleaved over `await` keep their own registry, workspace and commit client; uploads land in the right workspace; one account can't reach another's; background jobs handle both users and survive a broken config) plus live: two browser windows stay on different workspaces at once.
+51. **Accounts, login and isolation** — Phase 6.2 of the self-hosting proposal; see "Accounts — milestone 51" above. Verify: `lib/isolation.test.ts` (every route without a session, with another account's workspace, and with its ids; a test per row of the table; temporary, expired and disabled sign-ins; Host and Origin) plus live: `docker compose up` on a real server with its own domain, two people at once over HTTPS, one from the internet and one at home at the same address; files and commits in the right folders; each gets only their own alerts; the encryption round-trip works.
 
 ## Verification
 - Milestones 4, 7–9: `curl` against the running server; cross-check the on-disk `.md` files, SQLite rows, and `git log`/`git diff` inside the workspace after each write; explicitly test index deletion + reindex reproducing identical state, and that a no-op reopen triggers no reparsing.

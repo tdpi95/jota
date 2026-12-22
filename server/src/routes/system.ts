@@ -6,6 +6,7 @@
 
 import { Router } from 'express';
 
+import { getJotaMode } from '../lib/jotaHome.js';
 import { getMcpLaunchInfo } from '../lib/mcpInfo.js';
 import { isGitAvailable } from '../lib/vaultGit.js';
 import * as localDesktop from '../services/localDesktop.js';
@@ -24,6 +25,10 @@ router.get('/git-available', (_req, res) => {
 // correct no matter where the server process was launched from (repo
 // root, server/, or a packaged app) — see lib/mcpInfo.ts.
 router.get('/mcp-info', (_req, res) => {
+  if (getJotaMode() === 'server') {
+    res.status(404).json({ error: 'only available in local mode' }); // remote access for assistants is milestone 52
+    return;
+  }
   res.json(getMcpLaunchInfo(import.meta.url));
 });
 

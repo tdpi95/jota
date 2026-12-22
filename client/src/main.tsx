@@ -5,6 +5,8 @@ import { BrowserRouter } from 'react-router-dom';
 
 import { ApiError, getActiveWorkspace, getAccentPalettePreference, getLanguagePreference, getThemePreference } from './api/client';
 import App from './App';
+import AuthScreen, { SignInAgain } from './components/AuthScreen';
+import { loadAuth } from './lib/auth';
 import { loadSystemInfo } from './lib/desktop';
 import i18n from './i18n';
 import { applyAccentPalette, applyTheme } from './lib/theme';
@@ -53,33 +55,50 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   });
 }
 
-Promise.all([
-  // Local vs. server mode (milestone 41), read synchronously by lib/desktop.ts.
-  loadSystemInfo(),
-  // Settles which workspace this window is on before anything reads from it.
-  getActiveWorkspace().catch(() => {
-    /* the pages show their own errors */
-  }),
-  getLanguagePreference()
-    .then(({ language }) => i18n.changeLanguage(language))
-    .catch(() => {
-      /* stay on i18n's initial 'en' */
-    }),
-  getThemePreference()
-    .then(({ theme }) => applyTheme(theme))
-    .catch(() => applyTheme('light')),
-  getAccentPalettePreference()
-    .then(({ accentPalette }) => applyAccentPalette(accentPalette))
-    .catch(() => applyAccentPalette('default')),
-])
-  .finally(() => {
+async function start(): Promise<void> {
+  // Who is signed in, before anything that needs it (milestone 51).
+  const auth = await loadAuth();
+  if (auth?.mode === 'server' && (!auth.account || auth.mustChangePassword)) {
+    await i18n.changeLanguage(navigator.language.toLowerCase().startsWith('vi') ? 'vi' : 'en');
+    applyTheme(window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
     createRoot(document.getElementById('root')!).render(
       <StrictMode>
-        <QueryClientProvider client={queryClient}>
-          <BrowserRouter>
-            <App />
-          </BrowserRouter>
-        </QueryClientProvider>
+        <AuthScreen status={auth} />
       </StrictMode>,
     );
-  });
+    return;
+  }
+
+  await Promise.all([
+    // Local vs. server mode (milestone 41), read synchronously by lib/desktop.ts.
+    loadSystemInfo(),
+    // Settles which workspace this window is on before anything reads from it.
+    getActiveWorkspace().catch(() => {
+      /* the pages show their own errors */
+    }),
+    getLanguagePreference()
+      .then(({ language }) => i18n.changeLanguage(language))
+      .catch(() => {
+        /* stay on i18n's initial 'en' */
+      }),
+    getThemePreference()
+      .then(({ theme }) => applyTheme(theme))
+      .catch(() => applyTheme('light')),
+    getAccentPalettePreference()
+      .then(({ accentPalette }) => applyAccentPalette(accentPalette))
+      .catch(() => applyAccentPalette('default')),
+  ]).finally(() => {
+      createRoot(document.getElementById('root')!).render(
+        <StrictMode>
+          <QueryClientProvider client={queryClient}>
+            <BrowserRouter>
+              <App />
+              <SignInAgain />
+            </BrowserRouter>
+          </QueryClientProvider>
+        </StrictMode>,
+      );
+    });
+}
+
+void start();

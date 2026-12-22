@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import * as api from '../api/client';
+import { isServerMode } from '../lib/auth';
 import NewWorkspaceModal from './NewWorkspaceModal';
 
 /**
@@ -25,7 +26,12 @@ export default function WorkspaceSwitcher() {
   const [creating, setCreating] = useState(false);
 
   const activeQuery = useQuery({ queryKey: ['workspace', 'active'], queryFn: api.getActiveWorkspace });
-  const listQuery = useQuery({ queryKey: ['workspaces'], queryFn: api.listWorkspaces, enabled: open });
+  const listQuery = useQuery({ queryKey: ['workspaces'], queryFn: api.listWorkspaces, enabled: open || activeQuery.data?.workspace === null });
+  // A new account has no workspace yet, and nothing works without one.
+  const isNewAccount = isServerMode() && listQuery.data?.workspaces.length === 0;
+  useEffect(() => {
+    if (isNewAccount) setCreating(true);
+  }, [isNewAccount]);
 
   const active = activeQuery.data?.workspace ?? null;
   const workspaces = listQuery.data?.workspaces ?? [];

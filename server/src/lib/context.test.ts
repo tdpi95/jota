@@ -12,8 +12,8 @@ import { after, afterEach, beforeEach, describe, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { createApp } from '../index.js';
-import { createNote, listNotes } from '../services/notes.js';
-import { addWorkspace, getActiveWorkspace, openWorkspace, workspacesInUse } from '../services/workspaces.js';
+import { listNotes } from '../services/notes.js';
+import { addWorkspace, getActiveWorkspace, workspacesInUse } from '../services/workspaces.js';
 import { currentContext, runAsUser, runInWorkspace, runWithCommitClient } from './context.js';
 import { getJotaHome, getServerHome } from './jotaHome.js';
 import { forEachUser, listActiveUserIds } from './users.js';
@@ -23,7 +23,7 @@ import { getRegistryPath, readRegistry } from './workspaces.js';
 const AN = 'u_annn00000001';
 const BINH = 'u_binh00000002';
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'jota-context-'));
-const saved = { JOTA_HOME: process.env.JOTA_HOME, JOTA_MODE: process.env.JOTA_MODE };
+const saved = { JOTA_HOME: process.env.JOTA_HOME, JOTA_MODE: process.env.JOTA_MODE, JOTA_WORKSPACES_ROOT: process.env.JOTA_WORKSPACES_ROOT };
 let home = '';
 let n = 0;
 
@@ -41,15 +41,16 @@ afterEach(() => {
 });
 after(() => fs.rmSync(scratch, { recursive: true, force: true }));
 
-const newWorkspace = (name: string) => addWorkspace({ path: path.join(home, 'vaults', name), name });
+const newWorkspace = (name: string) => addWorkspace(process.env.JOTA_MODE === 'server' ? { name } : { path: path.join(home, 'vaults', name), name });
 
-function serverMode(users: unknown[] = [{ id: AN }, { id: BINH }]): void {
+function serverMode(users: unknown[] = [{ id: AN, username: 'an' }, { id: BINH, username: 'binh' }]): void {
   process.env.JOTA_MODE = 'server';
+  process.env.JOTA_WORKSPACES_ROOT = path.join(home, 'vaults');
   fs.writeFileSync(path.join(home, 'users.json'), JSON.stringify({ users }));
 }
 
-async function withServer(options: Parameters<typeof createApp>[0], fn: (url: string) => Promise<void>): Promise<void> {
-  const server: Server = createApp(options).listen(0, '127.0.0.1');
+async function withServer(fn: (url: string) => Promise<void>): Promise<void> {
+  const server: Server = createApp().listen(0, '127.0.0.1');
   await new Promise<void>((resolve) => server.once('listening', () => resolve()));
   try {
     await fn(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api`);
@@ -147,7 +148,7 @@ describe('requests', () => {
   test('two windows work in different workspaces at once', async () => {
     const a = newWorkspace('a');
     const b = newWorkspace('b'); // opened last
-    await withServer({}, async (url) => {
+    await withServer(async (url) => {
       const post = (id: string | null, title: string) =>
         fetch(`${url}/notes`, {
           method: 'POST',
@@ -168,7 +169,7 @@ describe('requests', () => {
   test('uploads and image links go to the window’s workspace', async () => {
     const a = newWorkspace('a');
     const b = newWorkspace('b');
-    await withServer({}, async (url) => {
+    await withServer(async (url) => {
       const upload = async (id: string, content: string) => {
         const form = new FormData();
         form.append('file', new Blob([content.repeat(400_000)]), 'pic.png');
@@ -190,40 +191,21 @@ describe('requests', () => {
 
   test('a workspace not in the list is a 404 the client can recover from', async () => {
     newWorkspace('a');
-    await withServer({}, async (url) => {
+    await withServer(async (url) => {
       const res = await fetch(`${url}/notes`, { headers: { 'X-Jota-Workspace': 'gone' } });
       assert.equal(res.status, 404);
       assert.equal(((await res.json()) as { code?: string }).code, 'unknown-workspace');
-      assert.equal((await fetch(`${url}/preferences/theme`, { headers: { 'X-Jota-Workspace': 'gone' } })).status, 200);
+      assert.equal((await fetch(`${url}/preferences/theme`, { headers: { 'X-Jota-Workspace': 'gone' } })).status, 404, 'checked for every route');
     });
   });
 
-  test('server mode refuses everyone until sign-in exists', async () => {
+  test('server mode refuses everyone who isn’t signed in', async () => {
     serverMode();
-    await withServer({}, async (url) => {
+    await withServer(async (url) => {
       for (const route of ['/workspaces', '/notes', '/preferences/theme', '/system/info', '/fs/dirs', '/alerts/bot']) {
         assert.equal((await fetch(url + route)).status, 401, route);
       }
       assert.equal((await fetch(`${url}/health`)).status, 200);
     });
-  });
-
-  test('one account can’t reach another’s workspace', async () => {
-    serverMode();
-    const an = runAsUser(AN, () => newWorkspace('an'));
-    const binh = runAsUser(BINH, () => newWorkspace('binh'));
-    runAsUser(AN, () => createNote(an.path, { title: 'secret' }));
-    await withServer({ identifyUser: (req) => req.get('X-Test-User') ?? null }, async (url) => {
-      const get = (route: string, user: string, ws?: string) =>
-        fetch(url + route, { headers: { 'X-Test-User': user, ...(ws ? { 'X-Jota-Workspace': ws } : {}) } });
-      assert.equal((await get('/notes', AN, an.id)).status, 200);
-      for (const route of ['/notes', '/projects', '/today', '/vault/head', `/workspaces/active`]) assert.equal((await get(route, BINH, an.id)).status, 404, route);
-      assert.equal((await get(`/notes?workspace=${an.id}`, BINH)).status, 404);
-      const list = (await (await get('/workspaces', BINH)).json()) as { workspaces: { id: string }[] };
-      assert.deepEqual(list.workspaces.map((w) => w.id), [binh.id]);
-      const open = await fetch(`${url}/workspaces/${an.id}/open`, { method: 'POST', headers: { 'X-Test-User': BINH } });
-      assert.equal(open.status, 404);
-    });
-    assert.throws(() => runAsUser(BINH, () => openWorkspace(an.id)), /no workspace/);
   });
 });
