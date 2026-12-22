@@ -44,6 +44,7 @@ import type {
   Schedule,
   CalendarFeed,
 } from '../types';
+import { flushPendingSaves, getWindowWorkspace, setWindowWorkspace } from '../lib/workspaceScope';
 import type { LinkRef, ResolvedLink } from '../lib/wikilinks';
 import type { AccentPalette, ThemeMode } from '../lib/theme';
 import type { TemperatureUnit, WeatherLocation } from '../lib/weather';
@@ -58,8 +59,26 @@ class ApiError extends Error {
   }
 }
 
+/** `fetch` for `/api`, naming the workspace this window is on (milestone
+ * 50). If it's gone from the list (removed in another window), starts over
+ * on the one opened last. */
+async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
+  const workspaceId = getWindowWorkspace();
+  const headers = new Headers(init?.headers);
+  if (workspaceId) headers.set('X-Jota-Workspace', workspaceId);
+  const res = await fetch(`/api${path}`, { ...init, headers });
+  if (res.status === 404 && workspaceId && workspaceId === getWindowWorkspace()) {
+    const body = await res.clone().json().catch(() => ({}));
+    if (body.code === 'unknown-workspace') {
+      setWindowWorkspace(null);
+      window.location.reload();
+    }
+  }
+  return res;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`/api${path}`, {
+  const res = await apiFetch(path, {
     ...init,
     headers: { 'Content-Type': 'application/json', ...init?.headers },
   });
@@ -73,8 +92,17 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 // --- Workspace ---
 
-export function getActiveWorkspace(): Promise<{ workspace: Workspace | null }> {
-  return request('/workspaces/active');
+/** The workspace this window is on. A window that hasn't chosen one yet
+ * gets the last opened, and stays on it from then on. */
+export async function getActiveWorkspace(): Promise<{ workspace: Workspace | null }> {
+  const result = await request<{ workspace: Workspace | null }>('/workspaces/active');
+  if (!getWindowWorkspace() && result.workspace) setWindowWorkspace(result.workspace.id);
+  return result;
+}
+
+function moveWindowTo(result: { workspace: Workspace }): { workspace: Workspace } {
+  setWindowWorkspace(result.workspace.id);
+  return result;
 }
 
 /** Every registered workspace — backs `WorkspaceSwitcher` and the Settings
@@ -85,12 +113,14 @@ export function listWorkspaces(): Promise<{ workspaces: Workspace[] }> {
 
 /** Registers (or, if already registered, just re-activates) a folder as a
  * workspace — `path` is typed or comes from the in-app folder browser. */
-export function addWorkspace(input: { path: string; name?: string }): Promise<{ workspace: Workspace }> {
-  return request('/workspaces', { method: 'POST', body: JSON.stringify(input) });
+export async function addWorkspace(input: { path: string; name?: string }): Promise<{ workspace: Workspace }> {
+  await flushPendingSaves();
+  return request<{ workspace: Workspace }>('/workspaces', { method: 'POST', body: JSON.stringify(input) }).then(moveWindowTo);
 }
 
-export function openWorkspace(id: string): Promise<{ workspace: Workspace }> {
-  return request(`/workspaces/${encodeURIComponent(id)}/open`, { method: 'POST' });
+export async function openWorkspace(id: string): Promise<{ workspace: Workspace }> {
+  await flushPendingSaves();
+  return request<{ workspace: Workspace }>(`/workspaces/${encodeURIComponent(id)}/open`, { method: 'POST' }).then(moveWindowTo);
 }
 
 /** Renames a workspace's display name and/or its folder on disk (in place,
@@ -101,8 +131,9 @@ export function renameWorkspace(id: string, input: { name?: string; folderName?:
 }
 
 /** Un-registers a workspace only — never touches its folder (PLAN.md). */
-export function removeWorkspace(id: string): Promise<void> {
-  return request(`/workspaces/${encodeURIComponent(id)}`, { method: 'DELETE' });
+export async function removeWorkspace(id: string): Promise<void> {
+  await request<void>(`/workspaces/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  if (getWindowWorkspace() === id) setWindowWorkspace(null);
 }
 
 // --- Projects ---
@@ -394,7 +425,7 @@ export interface MemoryInput {
 export async function createMemory(
   input: MemoryInput & { force?: boolean },
 ): Promise<{ memory: Memory; related?: undefined } | { memory?: undefined; related: MemoryListItem[]; error: string }> {
-  const res = await fetch('/api/memory', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) });
+  const res = await apiFetch('/memory', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) });
   const body = await res.json().catch(() => ({}));
   if (res.status === 409 && Array.isArray(body.related)) return { related: body.related, error: body.error };
   if (!res.ok) throw new ApiError(typeof body.error === 'string' ? body.error : `request failed (${res.status})`, res.status);
@@ -832,7 +863,7 @@ export interface AttachmentInfo {
 export async function uploadAttachment(folder: AttachmentFolder, file: File): Promise<{ attachment: AttachmentInfo }> {
   const formData = new FormData();
   formData.append('file', file);
-  const res = await fetch(`/api/attachments/${encodeURIComponent(folder)}`, { method: 'POST', body: formData });
+  const res = await apiFetch(`/attachments/${encodeURIComponent(folder)}`, { method: 'POST', body: formData });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     throw new ApiError(typeof body.error === 'string' ? body.error : `request failed (${res.status})`, res.status);

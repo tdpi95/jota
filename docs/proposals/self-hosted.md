@@ -1,10 +1,12 @@
 # Proposal: self-hosted jota (web UI from anywhere + remote AI assistants)
 
-> **Status: draft. Phases 0, 1, 2, 3 and 4, and all of Phase 5, are adopted** (in [PLAN.md](../../PLAN.md) as milestones 40 to 49); the rest is not in PLAN.md yet. Several points below reverse or extend settled decisions (marked **⚠ reverses a settled decision**) and need an explicit yes before they go in. Once agreed, the adopted parts move into PLAN.md as milestones 40+ and this file is deleted or kept as history.
+> **Status: draft. Phases 0 to 5 and Phase 6.1 are adopted** (in [PLAN.md](../../PLAN.md) as milestones 40 to 50); the rest is not in PLAN.md yet. Several points below reverse or extend settled decisions (marked **⚠ reverses a settled decision**) and need an explicit yes before they go in. Once agreed, the adopted parts move into PLAN.md as milestones 40+ and this file is deleted or kept as history.
 >
 > **Decided 2026-12-18:** retire Electron (decision 1). Alerts go through a Telegram or Zalo bot (decision 12). Offline desktop use is covered by running the same server locally (Phase 1). Also decided the same day: local mode has no password by default (13), the server alone sends alerts when a laptop and a server share a vault (14), the desktop download ships a portable Node runtime (15), Zalo alerts carry a link instead of reply actions and Zalo polling is used only for pairing (Phase 2), Git isn't bundled on Windows, and Firefox can install the app. The rest is still open.
 >
 > **Adopted 2026-12-19:** Phase 0 is built as milestone 40 (PLAN.md "Local server hardening — milestone 40"). Phase 1 is built as milestone 41 (PLAN.md "Local mode — milestone 41"), verified on Linux; macOS/Windows and a reboot test are still open. Phase 2 is built as milestone 42 (PLAN.md "Alerts — milestone 42"). Phase 3 is built as milestone 43 (PLAN.md "Desktop shell"): Electron is gone from the repo. Phase 4 is built as milestone 44 (PLAN.md "Memory — milestone 44"), with decisions 5, 7 and 8 settled below. Phase 5.1 is built as milestone 45 (PLAN.md "Daily plan — milestone 45"), with the `## Plan` part of decision 10 settled; 5.2 as milestone 46 (PLAN.md "Activity feed — milestone 46"), which records the assistant in a `Jota-Client` commit trailer until Phase 8's `[mcp:<client>:<tool>]`. Phase 5.3 is built as milestone 47 (PLAN.md "Inbox — milestone 47"): the reserved `inbox` project and Telegram capture, with the inbox part of decision 10 settled.
+>
+> **Decided 2026-12-22: several accounts on one server, each with private workspaces** (decision 18). Phase 6 is now two milestones (50 and 51), so remote MCP becomes 52–53 and mobile 54. Sharing a workspace between accounts stays out. Also decided: an admin adds each account directly, with no invite or sign-up flow (19), and the server is on public HTTPS and usable from the local network (2).
 
 ## Goal
 
@@ -14,8 +16,9 @@
 4. Make jota the shared, long-term **memory** of those assistants: they recall who you are, what you're working on and what was decided, and save new facts back, all as markdown you can read, edit and undo (Phase 4).
 5. Make the Dashboard the daily screen for work and life, with assistants planning the day, sorting captured items and reporting what they changed (Phase 5).
 6. Keep everything that makes jota jota: markdown is the only source of truth, the SQLite index is a rebuildable cache, every write is a git commit tagged by origin, business logic lives in `services/*.ts`.
+7. Let a few people (a household, a small team) each have their own private jota on one server (Phase 6).
 
-Non-goals (v1): multiple user accounts, sharing a workspace with other people, a hosted SaaS, a tray icon or native OS notifications (alerts go through the bot, plus in-app notifications while a jota window is open), offline writes from a phone.
+Non-goals (v1): sharing a workspace between accounts, public sign-up, a hosted SaaS, a tray icon or native OS notifications (alerts go through the bot, plus in-app notifications while a jota window is open), offline writes from a phone.
 
 ## Where the code stands today (what makes this easier or harder)
 
@@ -46,19 +49,20 @@ One codebase, no Electron, two run modes of the same server chosen by `JOTA_MODE
 |---|---|---|
 | Launched by | the `jota` launcher; a user-level service at login | `node dist/index.js` / Docker |
 | Bind | `127.0.0.1:4174`, fixed so the browser origin (and an installed PWA, `localStorage`) stays the same across launches | `JOTA_HOST` / `JOTA_PORT` (default `0.0.0.0:4174` in the container) |
-| Config dir | `~/.jota` (unchanged; `JOTA_HOME` overrides) | `JOTA_HOME` (e.g. `/data/config`) |
-| Workspaces | any folder, chosen with an in-app folder browser | only under `JOTA_WORKSPACES_ROOT` (e.g. `/data/workspaces`) |
-| Web UI auth | none by default: loopback only, plus Phase 0's Host/Origin checks; optional password | password login + session cookie |
+| Accounts | none: one person, no login | one or more, each with private workspaces |
+| Config dir | `~/.jota` (unchanged; `JOTA_HOME` overrides) | `JOTA_HOME` (e.g. `/data/config`), with a folder per user |
+| Workspaces | any folder, chosen with an in-app folder browser | only under the user's folder in `JOTA_WORKSPACES_ROOT` (e.g. `/data/workspaces/<username>`) |
+| Web UI auth | none by default: loopback only, plus Phase 0's Host/Origin checks; optional password | username and password + session cookie |
 | OS integration | the server opens folders and attachments in the OS's default app | none (attachments download / open in a new tab) |
 | MCP | stdio (`jota mcp`) | stdio **and** Streamable HTTP at `/mcp`, OAuth 2.1 + personal access tokens |
-| Alerts | Telegram/Zalo bot; in-app notifications while a jota window is open | Telegram/Zalo bot |
-| Time zone | the OS's | `TZ`, editable in Settings |
+| Alerts | Telegram/Zalo bot; in-app notifications while a jota window is open | a Telegram/Zalo bot per user |
+| Time zone | the OS's | per user, in Settings; `TZ` is the default |
 
-The modes differ only in config and a few guarded routes (folder browser, open-in-OS), not in separate code paths.
+The modes differ only in config, a few guarded routes (folder browser, open-in-OS) and whether requests carry a user, not in separate code paths.
 
 Deployment shape for `server`: a Docker image (Node 22+ for `node:sqlite`, `git` installed, non-root user, one `/data` volume). Put it behind a TLS reverse proxy. A `docker-compose.yml` with Caddy (automatic HTTPS) is the reference setup.
 
-**Reachability matters for ChatGPT.** ChatGPT and Claude.ai connect to remote MCP servers from their own clouds, so the `/mcp` endpoint needs a public HTTPS URL. A Tailscale-only setup works for the web UI and for local MCP clients (Claude Code, Codex CLI) but not for ChatGPT or Claude.ai. Options: a public domain behind Caddy, Cloudflare Tunnel, or Tailscale Funnel. Either way, auth (Phases 6 and 8) is mandatory before exposing anything.
+**Reachability matters for ChatGPT.** ChatGPT and Claude.ai connect to remote MCP servers from their own clouds, so the `/mcp` endpoint needs a public HTTPS URL. A Tailscale-only setup works for the web UI and for local MCP clients (Claude Code, Codex CLI) but not for ChatGPT or Claude.ai. Options: a public domain behind Caddy, Cloudflare Tunnel, or Tailscale Funnel. Decided 2026-12-22: a public HTTPS address that also works from the local network (Phase 6.2). Auth (Phases 6 and 8) is mandatory before exposing anything.
 
 ## Phases / milestones
 
@@ -305,20 +309,80 @@ Verify: round-trip fixture with every rule form; next-date tests across month en
 
 Verify: tests against fixture `.ics` files (recurring event with an exception, all-day event, event in another zone, DST change); live: a real Google Calendar secret URL shows today's meetings on the Dashboard and in `get_today`.
 
-### Phase 6 — Server mode + web login (milestone 50)
+### Phase 6 — Server mode with accounts (milestones 50–51)
 
-- `JOTA_MODE=server` (Phase 1 adds `JOTA_MODE`, `JOTA_HOME` and `getJotaHome()`), `JOTA_WORKSPACES_ROOT`, `JOTA_HOST`, `JOTA_PORT`, `JOTA_PUBLIC_URL`, `TZ`. Login is required whenever the server binds to anything other than loopback, whatever the mode.
-- Workspace confinement: in server mode, "New workspace" takes a name and creates `<root>/<folder>`; any path outside the root (after `realpath`, so symlinks can't escape) is rejected. The typed-path fallback in `NewWorkspaceModal` turns into a folder-name field.
-- **Auth, single user:** first run shows a "set password" page (or `JOTA_PASSWORD_HASH` from env). Hash with `node:crypto` scrypt (no new dependency). Login issues an `HttpOnly; Secure; SameSite=Lax` session cookie backed by a small sessions file in `JOTA_HOME`. Every `/api/*` route except `/api/health` and the login endpoints requires it. State-changing requests also need a matching `Origin` (CSRF). Login is rate-limited. Settings gains "Sign out everywhere" and "Change password".
-- Optional `JOTA_AUTH=proxy` for people who already run Authelia / Cloudflare Access / Tailscale identity headers: trust a configured header from a configured proxy IP instead of the built-in login. The OAuth server in Phase 8 still needs a "who is logging in" step, so built-in login stays the default.
-- `Dockerfile` (multi-stage: build client + `tsc` server, runtime `node:22-slim` + `git`), `docker-compose.yml` with Caddy, `docs/self-hosting.md`.
-- Settings hides local-only sections in server mode (run at login, the folder browser, open in file manager, the stdio MCP snippets) based on `GET /api/system/info` → `mode`.
+Several people can use one server, each with their own login, workspaces, settings, bot, calendars and assistants. Nobody sees anyone else's data. There is no sharing between accounts. **Local mode doesn't change:** no accounts, no login, same `~/.jota` and same folders.
 
-Verify: `docker compose up` on a scratch machine/VM; log in from a second device over HTTPS; create a workspace, task, journal entry, note with attachment; confirm files and git commits under `/data/workspaces/...`; confirm unauthenticated requests get 401; encryption round-trip works over HTTPS.
+#### 6.1 User context (milestone 50)
+
+> **Built 2026-12-22.** PLAN.md "User context — milestone 50" is the current design; this is the original proposal.
+
+A refactor with no visible change in local mode. It comes first because every later part relies on it.
+
+**A user is a config folder.** Everything that belongs to a person outside their vault (workspace registry, preferences, bot, calendar links, alert state) is already read from `getJotaHome()`. In server mode each account gets its own:
+
+```
+/data/config/                      JOTA_HOME
+  users.json                       accounts (id, username, email, role, password hash, disabled)
+  sessions.json, server.json       sessions (hashed), server-wide settings
+  users/<userId>/config.json       that person's registry and preferences
+  users/<userId>/alerts.json       that person's alert state
+/data/workspaces/                  JOTA_WORKSPACES_ROOT
+  <username>/<workspace>/          that person's vaults
+```
+
+Markdown, `.jota/`, git history and the task grammar stay exactly as they are: a workspace never records who owns it, so it can still be copied out and opened in local mode.
+
+- **Carrying the user:** `runAsUser(userId, fn)` (Node's `AsyncLocalStorage`) wraps each request, MCP call and background job, and `getJotaHome()` resolves to that user's folder. This keeps service signatures and the ~60 registry reads unchanged.
+- **It fails closed:** in server mode, reading a user's config outside a user context throws. It never falls back to a shared folder or a "first" user. Server-wide files have their own `getServerHome()`.
+- **Workspace per request, not global** (decision 3, moved here from Phase 9). The client sends `X-Jota-Workspace: <id>`; where a header can't be sent (images, downloads) it goes in the URL. The id is looked up in that user's registry only, and an unknown one is a 404 whether or not it exists for someone else. `activeWorkspaceId` stays as "last opened": the default for a new device and for bot captures.
+- **Background jobs run per user:** alert scheduler, bot receive loop, auto sync, calendar refresh. Each loops over enabled accounts inside `runAsUser`, and one account's failure never stops the others.
+- **Module-level state** gets a user or workspace key: `commitClient` in `vaultGit.ts`, the `alertBot.ts` receive state, auto-sync listeners. Workspace ids must be unique across the server.
+
+Verify: the whole existing suite passes with local mode unchanged; reading config without a user throws in server mode; two contexts interleaved over `await` keep their own registry, workspace and commit client; two browser windows stay on different workspaces at once; background jobs handle both users and survive one with a broken config.
+
+#### 6.2 Accounts, login and isolation (milestone 51)
+
+- **Settings:** `JOTA_MODE=server`, `JOTA_WORKSPACES_ROOT`, `JOTA_HOST`, `JOTA_PORT`, `JOTA_PUBLIC_URL`, `TZ` (the default zone; each user can set their own). Login is required whenever the server binds to anything other than loopback.
+- **First run:** creates the first admin. The page asks for a one-time setup code printed in the server log, so a stranger who finds the address first can't claim it. `JOTA_ADMIN_USER` + `JOTA_ADMIN_PASSWORD_HASH` skip the page.
+- **Accounts:** two roles, `admin` and `user`. No sign-up, invites or emails. In Settings → Users an admin enters a **username and/or email** and a role; jota shows a random temporary password once, which the admin passes on. The person signs in with either name and must choose their own password before anything else opens. Resetting a forgotten password works the same way: a new temporary one. Temporary passwords expire after 7 days unused.
+  - Username and email are each unique, compared case-insensitively. With only an email, the username is made from the part before the `@` (a number is added if it's taken). The username names the workspace folder, so it is limited to safe characters and never changes; the email can.
+  - The email is only a sign-in name (and what `JOTA_AUTH=proxy` can match): jota doesn't send mail or verify it.
+  - `jota users` on the host (list, add, reset, disable) covers a locked-out admin.
+- **What an admin can do:** add, disable and delete accounts, reset passwords, see each account's disk use. The UI and API give an admin **no access to other people's content**. Whoever runs the machine can still read the files on disk, which the guide and Settings → Account say plainly; jota's encryption (milestone 31) is the answer for text that must stay private from them.
+- **Disabling** ends sessions, tokens and background jobs at once. **Deleting** removes the account and its config but leaves the workspace folders unless the admin ticks a separate box. The last admin can't be disabled or deleted.
+- **Login:** `node:crypto` scrypt hashes, an `HttpOnly; Secure; SameSite=Lax` cookie, sessions stored hashed. Every `/api/*` route except health, login and setup needs a session, and one with a temporary password can only change it, as one middleware ahead of all routers rather than per route. State-changing requests need a matching `Origin`. Attempts are limited per account and per address (the address comes from `X-Forwarded-For` only when the request is from the trusted proxy), and a wrong username or email answers the same as a wrong password. Settings gains "Change password" and "Sign out everywhere".
+- **Optional `JOTA_AUTH=proxy`** (Authelia, Cloudflare Access, Tailscale headers): a trusted header from a trusted proxy address names the user by username or email. It must match an existing account; it never creates one.
+- **Client:** login, setup and first-password pages; Settings → Account, and Settings → Users for admins; signing out or switching accounts clears cached queries and anything user-specific in `localStorage`. The service worker must never cache `/api`. Local-only sections are hidden based on `GET /api/system/info`.
+- **Public HTTPS, also from the local network** (decision 2):
+  - **One address everywhere.** `JOTA_PUBLIC_URL` (say `https://jota.example.com`) is used at home too. The router usually handles this by itself (NAT loopback); if not, a local DNS entry points the name at the server's LAN address, which also keeps jota working at home while the internet is down. The certificate is the same, so login, installed apps, saved settings and alert links work in both places.
+  - **Optional second address** for networks that can't do that: `JOTA_EXTRA_URLS` (say `https://jota.lan`), which Caddy serves with its own certificate, trusted once per device. The Host and Origin checks accept exactly these addresses and no others. A device signs in separately at each.
+  - **No plain `http://192.168.x.x`.** Browsers only allow encryption and app install over HTTPS, and passwords would cross the network readable. Caddy redirects HTTP to HTTPS, and only Caddy's ports are published; jota's own port isn't.
+  - Being on the local network gives no extra trust: the same login applies. ChatGPT and Claude.ai use the public address.
+- **Deployment:** `Dockerfile` (multi-stage, `node:22-slim` + `git`, non-root), `docker-compose.yml` with Caddy, `docs/self-hosting.md`, including domain and certificate setup, local DNS for LAN use, and how to bring in an existing local workspace.
+
+**Isolation between accounts.** All accounts share one process and one OS user, so separation depends on jota's own checks. Some things that are harmless for one trusted person become ways into someone else's data. All of these are required before a second account can be created:
+
+| Risk | Today | Needed |
+|---|---|---|
+| A workspace path outside the user's folder | any path is accepted | "New workspace" takes a name; the `realpath` must be inside `<root>/<username>` |
+| A symlink inside a vault, for example one pulled from a git remote, pointing at another user's files | followed | server mode refuses symlinks when reading, writing, indexing and serving attachments; git runs with `core.symlinks=false` |
+| A git remote that is a local path or a command (`/data/workspaces/an/…`, `ext::…`) | any URL is accepted | only `https://` and `ssh://`, checked when saved and enforced with `GIT_ALLOW_PROTOCOL` |
+| Git using the server's own SSH key or saved credentials for everyone | shared | credentials per user; none inherited from the host |
+| Calendar, WebDAV or git links aimed at the server's own network | fetched | private and loopback addresses refused after DNS lookup and on every redirect; an admin can allow specific hosts (a NAS, for example) |
+| Two accounts pairing the same bot token | not possible with one user | refused: Telegram allows one reader per bot, and messages could reach the wrong person |
+| One account filling the disk | upload cap only | optional quota per account |
+
+- **Scale:** made for a household or a small team, not a public service. File and git work is synchronous, so one person's large sync briefly holds up everyone else. Moving git to async or a worker is a later step if it matters in practice.
+
+Verify:
+- **Isolation test over every route:** with accounts A and B, walk the list of registered routes; each must return 401 without a session, and with A's session and B's ids must return 404 and leave B's files unchanged. A new route missing from the test's list fails the suite.
+- A test for each row of the table above; disabled accounts and expired temporary passwords are refused; a temporary password opens nothing but the change-password page; signing in works by username and by email; unknown Host and Origin values are refused, the listed ones accepted; an admin gets 404 for another person's content.
+- Live: `docker compose up` on a scratch machine; set up an admin, add a second person, both work at once over HTTPS, one from the internet and one from the local network at the same address; files and commits land in the right folders; each gets only their own alerts; the encryption round-trip works.
 
 ### Phase 7 — Concurrent-write safety (pull milestone 22 forward)
 
-Milestone 22 was deferred because one person on one machine rarely races themself. Self-hosting changes that: the same person on two devices plus ChatGPT plus Claude can all write. In-process interleaving can't happen (sync writes, one process), but these can:
+Milestone 22 was deferred because one person on one machine rarely races themself. Self-hosting changes that: the same person on two devices plus ChatGPT plus Claude can all write. (Accounts don't add to this: two people never write to the same workspace.) In-process interleaving can't happen (sync writes, one process), but these can:
 
 - **Stale edit forms:** `TaskForm` resubmits every field, so an agent's change made while the form was open gets silently reverted. Fix with optimistic concurrency: each task/note/journal/project response carries a version (file mtime+size, or a content hash); `PATCH`/`PUT` sends `If-Match`; a mismatch is a `409` the UI turns into a "changed elsewhere — reload / overwrite" prompt. MCP updates use the same check with an optional `expectedVersion`, and the tool error tells the model to re-read.
 - **Autosave overwrites** in the journal/note editor from another device: same version check, plus the existing "out-of-band vault change" poller refetching.
@@ -326,34 +390,36 @@ Milestone 22 was deferred because one person on one machine rarely races themsel
 
 This is still milestone 22's call. The proposal only argues it must land before Phase 8 ships write access to hosted assistants.
 
-### Phase 8 — Remote MCP (milestones 51–52)
+### Phase 8 — Remote MCP (milestones 52–53)
 
-**51: Streamable HTTP transport + personal access tokens.**
+**52: Streamable HTTP transport + personal access tokens.**
 
 - Mount `/mcp` on the same Express app using the SDK's `StreamableHTTPServerTransport`. Reuse `registerTools` unchanged. Run it stateless (a fresh `McpServer` per request, or per session id) so restarts don't strand clients.
+- **Every token belongs to one account.** `/mcp` runs each call inside that user's context (6.1), so `list_workspaces` and the `workspace` argument only ever see that person's workspaces. A session id from one token is refused with another. Disabling the account cuts its tokens off.
+- stdio MCP on a server host needs an explicit `jota mcp --user <name>`; without it, it refuses to start.
 - Default workspace for a remote client: a per-token setting ("this token targets workspace X", or "default = the first one"), replacing `JOTA_WORKSPACE`. The optional `workspace` argument from milestone 39 keeps working.
 - **Personal access tokens** (Settings → "Agent access" → "Create token"): random 32-byte bearer tokens, stored hashed, shown once, with name, scope (`read`, `propose` or `write`; see Phase 4's proposals), last used, revoke. These cover clients that accept a static header: Claude Code (`claude mcp add --transport http jota https://…/mcp --header "Authorization: Bearer …"`), Codex CLI, Cursor, etc.
 - Git origin gets the client name: `[mcp:<client>:<tool>]` (e.g. `[mcp:chatgpt:update_task]`), so History shows which agent made a change and per-agent undo stays easy.
 - Add MCP tool annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`). ChatGPT and Claude use them to decide when to ask the user before a call; `delete_task` / `delete_note` get `destructiveHint: true`.
 - A read-only token/client only sees read tools registered (not just refused at call time), so the assistant never plans around tools it can't use.
 
-**52: OAuth 2.1 authorization server (for ChatGPT, Claude.ai, mobile apps).**
+**53: OAuth 2.1 authorization server (for ChatGPT, Claude.ai, mobile apps).**
 
-Hosted assistants don't take a pasted bearer token in their connector UI; they run the MCP authorization flow. jota becomes its own (single-user) authorization server:
+Hosted assistants don't take a pasted bearer token in their connector UI; they run the MCP authorization flow. jota becomes its own authorization server for its accounts:
 
 - `/.well-known/oauth-protected-resource` (RFC 9728) on the MCP resource, and `401` with `WWW-Authenticate: Bearer resource_metadata=…` on unauthenticated `/mcp` calls.
 - `/.well-known/oauth-authorization-server` (RFC 8414), `/oauth/authorize`, `/oauth/token`, `/oauth/register` (Dynamic Client Registration, RFC 7591), plus **Client ID Metadata Documents** (newer MCP spec; ChatGPT's docs list CIMD, DCR, and pre-registered clients). PKCE (S256) required. Audience/resource-bound access tokens. Short-lived access tokens + rotating refresh tokens. Redirect URIs must be HTTPS or loopback.
-- `/oauth/authorize` reuses the Phase 6 login, then shows a consent page: client name, redirect host, requested scope (read / propose / write), target workspace(s). Approving records a grant.
-- Settings → "Connected agents": every grant and token, its scope, last used, and revoke.
+- `/oauth/authorize` reuses the Phase 6 login, then shows a consent page: which account is signed in, client name, redirect host, requested scope (read / propose / write), target workspace(s) from that account. Approving records a grant for that account; authorization codes and refresh tokens are bound to it.
+- Settings → "Connected agents": the signed-in person's own grants and tokens, with scope, last used, and revoke. Registered OAuth clients are server-wide; grants never are.
 - Implementation: start from the SDK's server-side auth helpers (`mcpAuthRouter`, `requireBearerAuth`, an `OAuthServerProvider` backed by a small JSON or SQLite store in `JOTA_HOME`, **not** the per-workspace index, since grants aren't vault content). Verify the helpers' current API before building; if they don't fit, it's a modest hand-written module.
 
-Verify 51: Claude Code connects with a token over HTTPS; read tools work with a read token; writes are refused with a read token and show up in git as `[mcp:<name>:…]` with a write token; revoke cuts it off immediately. Verify 52: add jota as a custom connector in ChatGPT and in Claude.ai; complete the OAuth flow; list open tasks, create a task, see it in the web UI and in History; revoke the grant in Settings; confirm the next call fails and the assistant is prompted to reconnect.
+Verify 52: Claude Code connects with a token over HTTPS; read tools work with a read token; writes are refused with a read token and show up in git as `[mcp:<name>:…]` with a write token; revoke cuts it off immediately; every tool called with A's token and B's workspace or item ids finds nothing. Verify 53: add jota as a custom connector in ChatGPT and in Claude.ai; complete the OAuth flow; list open tasks, create a task, see it in the web UI and in History; revoke the grant in Settings; confirm the next call fails and the assistant is prompted to reconnect.
 
-### Phase 9 — Browser and mobile UX (milestone 53)
+### Phase 9 — Browser and mobile UX (milestone 54)
 
 - Responsive layout pass: collapsible sidebar, single-column Dashboard/Kanban on narrow screens, touch targets, the CodeMirror editor on mobile keyboards. Check the `design/` canvas first, since it's the visual source of truth.
 - PWA on phones: the manifest and service worker exist from Phase 1; this adds mobile icons and checks installing to the Android / iOS home screen. Still shell caching only, with no offline writes from a phone, since those would need a sync/merge story.
-- **Active workspace per device instead of global** (see decision 3): the client sends `X-Jota-Workspace: <id>` on every request (kept in `localStorage`, URL-addressable later), and routes resolve it via the milestone-39 `resolveWorkspaceRef` instead of `getActiveWorkspaceOrThrow()`. Local mode can keep the registry's `activeWorkspaceId` as the fallback. Device-specific preferences (tabs, view modes) move to per-device storage; vault-level ones stay in config.
+- **Per-device preferences:** the workspace per device is done in 6.1. Here, tabs and view modes move to per-device storage; the rest stays in the user's config.
 - Attachments open in a new tab / download (already the no-bridge fallback); check PDFs and large images on mobile.
 - Keyboard shortcuts that collide with browser shortcuts are handled in Phase 3; check them again on mobile keyboards here.
 
@@ -395,11 +461,12 @@ Sources: [Basic Memory README](https://raw.githubusercontent.com/basicmachines-c
 - HTTPS only outside `localhost`; `Secure` cookies; HSTS at the proxy.
 - No CORS headers on `/api`; CORS on `/mcp` and `/.well-known/*` only as the MCP spec requires.
 - Security headers (CSP aligned with markdown preview's `html: false`, `X-Content-Type-Options`, `frame-ancestors 'none'`). Serve attachments with `Content-Disposition: attachment` for anything not an image/PDF, so an uploaded `.html` can't run script on jota's origin.
-- Workspace paths confined to the root (`realpath` check); attachment path checks already exist, re-audit for server mode.
+- Accounts are isolated as in 6.2's table; the every-route isolation test runs in the normal suite.
+- Workspace paths confined to the user's folder (`realpath` check, symlinks refused); attachment path checks already exist, re-audit for server mode.
 - Tokens and refresh tokens stored hashed; never logged; constant-time compare.
-- Bot tokens and the paired chat id live in `JOTA_HOME`, never in a workspace or its git history; request URLs are redacted in logs (Zalo puts the token in the path). Messages from unpaired chats are dropped. The Telegram webhook route is the only unauthenticated route besides login and health: it checks the secret header, is rate-limited, and exists only while webhook mode is on.
+- Bot tokens, calendar links and the paired chat id live in the user's config folder, never in a workspace or its git history; request URLs are redacted in logs (Zalo puts the token in the path). Messages from unpaired chats are dropped. The Telegram webhook route has a separate path and secret per account, and is unauthenticated otherwise, like login, setup and health: it checks the secret header, is rate-limited, and exists only while webhook mode is on.
 - Local mode binds to loopback only. The folder browser and open-in-OS routes exist only in local mode. Binding to anything else turns login on.
-- Git history is the audit log of every write, now with the client name in the origin tag.
+- Git history is the audit log of every write, now with the client name in the origin tag. Account actions (login, add, reset, disable) go to a server log without secrets.
 - Backups: `/data` volume snapshots, plus the existing git-remote/WebDAV providers pushing off-box. The planned `.jota/backups/*.zip` job (milestone 18 leftover) becomes more valuable here.
 - Rate limits on login, `/oauth/token`, `/oauth/register` (DCR is open by design; cap registrations and expire unused clients).
 - Private items (Phase 4) are filtered in the service layer used by MCP, not in each tool, so a new tool can't forget the check; a test runs every read tool against a private fixture.
@@ -407,9 +474,9 @@ Sources: [Basic Memory README](https://raw.githubusercontent.com/basicmachines-c
 ## Decisions needed before PLAN.md changes
 
 1. **Desktop app's role. Decided 2026-12-18: retire Electron.** Desktop use becomes local mode (Phase 1), and Electron is removed in Phase 3 once its replacements have landed. Reverses the settled "Electron desktop app, not a browser-opened web app" decision, so CLAUDE.md and PLAN.md change with Phase 3.
-2. **Exposure.** Public HTTPS (needed for ChatGPT / Claude.ai connectors) vs. private network only (Tailscale; web UI + local MCP clients only). Recommendation: public HTTPS with built-in auth, so hosted assistants work. That's the stated goal.
-3. **Active workspace per device vs. one global.** Recommendation: per device (Phase 9). Global is acceptable in early phases if you mostly use one workspace.
-4. **Server-side time zone for reminders** (reverses the "server never decides local time" rule). Recommendation: yes, single configured zone.
+2. **Exposure. Decided 2026-12-22: public HTTPS, also usable from the local network** at the same address, with built-in login (6.2). Hosted assistants (ChatGPT, Claude.ai) need the public address. Not chosen: a private network only (Tailscale).
+3. **Active workspace per device vs. one global.** *(Settled by decision 18: per request, in milestone 50. With several accounts a global one isn't possible.)*
+4. **Server-side time zone for reminders** (reverses the "server never decides local time" rule). Recommendation: yes. *(Done in milestone 42 with a single zone; one per user from milestone 50.)*
 5. **Hosted assistants' write access.** *(Partly decided 2026-12-19: the three scopes exist from milestone 44, set per local MCP config with `JOTA_MCP_SCOPE`, default `write`; the consent-screen default is still open for Phase 8.)* Three scopes: `read`, `propose` (memory writes wait in an inbox for your approval) and `write`. Recommendation: the consent screen defaults to `propose`; `write` is an explicit choice per grant.
 6. **Pull milestone 22 (concurrent-write safety) ahead of remote write access.** Recommendation: yes.
 7. **Memory storage (Phase 4):** *(Decided 2026-12-19: the new `memory/` content type.)* a new `memory/` content type, or notes with a `kind: memory` field. Recommendation: the new content type, so assistant-written facts don't clutter your notes and the recall briefing can load them cheaply. Adds a content type, so it needs a yes per CLAUDE.md.
@@ -423,12 +490,16 @@ Sources: [Basic Memory README](https://raw.githubusercontent.com/basicmachines-c
 15. **Desktop download format. Decided 2026-12-18: portable Node runtime** + built files + `jota` launcher. No single-file executable, no bundled Git on Windows.
 16. **Zalo. Decided 2026-12-18:** alerts carry a link to the UI instead of reply actions, and polling is used only to learn the chat id at pairing.
 17. **Telegram receiving. Decided 2026-12-18:** long polling by default, webhook as an option in Settings when an HTTPS `JOTA_PUBLIC_URL` is set (Phase 2).
+18. **Accounts. Decided 2026-12-22: several accounts on one server, each with private workspaces.** Considered and not chosen: one server process per person (almost no work, but every person added by hand), and workspaces shared between accounts (roles, assignees, per-person timers and new `#private` rules; a team app, not this one).
+19. **How people get an account. Decided 2026-12-22: an admin adds them by username or email.** No invite, sign-up or email flow. Written into 6.2: jota gives the admin a one-time temporary password to pass on, which the person replaces at first sign-in, so the admin never knows the real one.
+20. **Bots with several accounts.** Recommendation, written into 6.1: each person pairs their own bot, as today. One shared bot for the whole server would be easier to set up, but it needs its own pairing and routing; it can come later without undoing anything.
+21. **Reaching private addresses** (WebDAV or git on a home NAS). Recommendation, written into 6.2: blocked by default, with a list of allowed hosts set by the admin.
 
 ## Suggested order
 
 Phases run in number order, 0 → 9, with 5.1 → 5.5 inside Phase 5.
 
-Phase 0 is independently worth doing now. Phases 1–3 retire Electron without a gap: local mode first, then bot alerts, then deletion. Phase 4 gives Claude Code / Claude Desktop a working memory on this machine, and Phase 5 turns the Dashboard into the daily loop around it (5.3's capture reuses Phase 2's bot). After Phase 6 the same app runs on a server you can reach from anywhere. After Phase 8 ChatGPT and Claude.ai can use it, memory included. Phase 9 makes it pleasant on a phone.
+Phase 0 is independently worth doing now. Phases 1–3 retire Electron without a gap: local mode first, then bot alerts, then deletion. Phase 4 gives Claude Code / Claude Desktop a working memory on this machine, and Phase 5 turns the Dashboard into the daily loop around it (5.3's capture reuses Phase 2's bot). In Phase 6, the user context (50) comes before login (51), because isolation is much harder to add once people have data on the server. After it, the same app runs on a server you and a few others can reach from anywhere. After Phase 8 ChatGPT and Claude.ai can use it, memory included. Phase 9 makes it pleasant on a phone.
 
 ## Open questions to verify during implementation
 
@@ -438,4 +509,6 @@ Phase 0 is independently worth doing now. Phases 1–3 retire Electron without a
 - Whether ChatGPT's and Claude's scheduled tasks can call MCP connectors unattended (5.1's morning brief and end-of-day routines rely on that; Claude Code `/schedule` can).
 - Zalo's webhook for 5.3 capture: its limits for file downloads, and whether polling can be stopped and the webhook set without losing the pairing.
 - Whether the Linux login service needs `loginctl enable-linger` to start before a graphical login, or whether "starts when you log in" is enough (it matches Electron's behavior).
+- Whether `AsyncLocalStorage` keeps the right user through every library callback used in a request (multer uploads, the WebDAV client, streams, the MCP transport); 6.1's tests should cover each.
+- Whether `node:sqlite` connections need a limit once several people's workspaces are open at once.
 - Whether "ChatGPT Dot" (from the original request) is a distinct product with its own integration path, or a ChatGPT surface that uses the same connectors. I couldn't find a product by that name. This plan assumes it uses ChatGPT's remote MCP connectors.

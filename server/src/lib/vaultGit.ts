@@ -7,6 +7,7 @@
 
 import { execFileSync } from 'node:child_process';
 
+import { currentContext } from './context.js';
 import { HttpError } from './httpError.js';
 import { ensureGitRepo } from './workspaces.js';
 
@@ -50,15 +51,6 @@ export interface CommitChangeOptions {
  * one-line subject keeps its `[origin] action target` form. */
 export const CLIENT_TRAILER = 'Jota-Client';
 
-let commitClient: string | null = null;
-
-/** Set by the MCP server before each tool call: the connected client's
- * sanitized name, added as the `Jota-Client` trailer to `mcp:` commits.
- * Tool calls run synchronously, so the value can't leak between calls. */
-export function setCommitClient(name: string | null): void {
-  commitClient = name && name.trim() !== '' ? name.trim() : null;
-}
-
 /**
  * Stages and commits the given paths with a self-documenting message. Logs
  * and returns without throwing if git isn't installed, the repo has no
@@ -78,6 +70,8 @@ export function commitChange(workspacePath: string, opts: CommitChangeOptions): 
     });
     if (staged.trim() === '') return; // nothing changed, e.g. a re-commit of identical content
 
+    // Which assistant: set by the MCP server around each tool call.
+    const { commitClient } = currentContext();
     const trailer = opts.origin.startsWith('mcp:') && commitClient ? ['-m', `${CLIENT_TRAILER}: ${commitClient}`] : [];
     execFileSync('git', ['commit', '-m', `[${opts.origin}] ${opts.message}`, ...trailer], {
       cwd: workspacePath,

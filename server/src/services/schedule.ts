@@ -15,6 +15,7 @@ import { getAlertTimeZone, zonedNow } from '../lib/alerts/clock.js';
 import { addDays, isRealDate } from '../lib/every.js';
 import { HttpError } from '../lib/httpError.js';
 import { expandIcs, parseIcs, type IcsCalendar, type IcsOccurrence } from '../lib/ics.js';
+import { forEachUser } from '../lib/users.js';
 import { readRegistry, writeRegistry, type CalendarFeedConfig } from '../lib/workspaces.js';
 import { getActiveWorkspaceOrThrow } from './workspaces.js';
 
@@ -295,7 +296,7 @@ export async function refreshDueFeeds(homeDir?: string, now = Date.now()): Promi
  * than a 15-minute timer, so a laptop waking up catches up at once. */
 export function startCalendarScheduler(homeDir?: string): () => void {
   const tick = () => {
-    refreshDueFeeds(homeDir).catch((err) => console.error('[calendar] refresh failed:', (err as Error).name));
+    void forEachUser('calendar', homeDir, () => refreshDueFeeds(homeDir));
   };
   tick();
   const timer = setInterval(tick, TICK_MS);

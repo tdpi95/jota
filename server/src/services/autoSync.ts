@@ -7,17 +7,20 @@
 // ever auto-resolved.
 //
 // Runs inside the server process, so it keeps going with no window open.
-// Only the active workspace is synced. Run results are kept in memory; a run
+// Only workspaces in use are synced: the one opened last and any a window is
+// still on. Run results are kept in memory; a run
 // that finds a conflict it hasn't reported before raises an alert
 // (`onAutoSyncRun`, services/alerts.ts).
 
 
+import { runInWorkspace } from '../lib/context.js';
 import { HttpError } from '../lib/httpError.js';
+import { forEachUser } from '../lib/users.js';
 import { getHeadCommit } from '../lib/vaultGit.js';
 import { readRegistry, writeRegistry, type WorkspaceEntry } from '../lib/workspaces.js';
 import * as gitSyncService from './sync.js';
 import * as webdavSyncService from './webdavSync.js';
-import { getActiveWorkspace, getActiveWorkspaceOrThrow } from './workspaces.js';
+import { getActiveWorkspace, getActiveWorkspaceOrThrow, workspacesInUse } from './workspaces.js';
 
 export class AutoSyncServiceError extends HttpError {
   constructor(message: string, statusCode: number) {
@@ -182,12 +185,20 @@ export function onAutoSyncRun(listener: AutoSyncRunListener): () => void {
 }
 
 /**
- * One scheduler tick: runs a sync if the active workspace has auto sync on
+ * One scheduler tick over the workspaces in use; returns the first run made.
+ */
+export async function tick(homeDir?: string, nowMs: number = Date.now()): Promise<AutoSyncRun | null> {
+  const runs = await Promise.all(workspacesInUse(homeDir, nowMs).map((w) => runInWorkspace(w.id, () => tickWorkspace(homeDir, nowMs))));
+  return runs.find((run) => run !== null) ?? null;
+}
+
+/**
+ * Runs a sync if the current workspace has auto sync on
  * and its interval has passed since the later of the last attempt (success
  * or not, so a failing remote isn't retried every tick) and the last
  * successful sync of any kind (a manual Push/Pull also resets the clock).
  */
-export async function tick(homeDir?: string, nowMs: number = Date.now()): Promise<AutoSyncRun | null> {
+async function tickWorkspace(homeDir: string | undefined, nowMs: number): Promise<AutoSyncRun | null> {
   const workspace = getActiveWorkspace(homeDir);
   if (!workspace || !workspace.sync || workspace.sync.provider === 'none') return null;
   const minutes = intervalOf(workspace);
@@ -203,7 +214,7 @@ export async function tick(homeDir?: string, nowMs: number = Date.now()): Promis
 /** Starts the once-a-minute check; returns a function that stops it. */
 export function startAutoSyncScheduler(homeDir?: string): () => void {
   const timer = setInterval(() => {
-    tick(homeDir).catch((err) => console.error('[auto-sync] tick failed:', (err as Error).message));
+    void forEachUser('auto-sync', homeDir, () => tick(homeDir));
   }, TICK_MS);
   timer.unref();
   return () => clearInterval(timer);

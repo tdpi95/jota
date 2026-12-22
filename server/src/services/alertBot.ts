@@ -12,7 +12,9 @@ import path from 'node:path';
 
 import { BotApiError, callBot, downloadTelegramFile, isPublicHttpsUrl, redactToken, sendBotText } from '../lib/alerts/bots.js';
 import { alertStrings } from '../lib/alerts/strings.js';
-import { getPublicUrl } from '../lib/jotaHome.js';
+import { currentContext, runAsUser, userKey } from '../lib/context.js';
+import { getJotaMode, getPublicUrl } from '../lib/jotaHome.js';
+import { forEachUser, listActiveUserIds } from '../lib/users.js';
 import { readRegistry, writeRegistry, type AlertBotConfig, type AlertChannelName } from '../lib/workspaces.js';
 import { AlertServiceError, completeAlert, snoozeAlert } from './alerts.js';
 import { saveAttachment } from './attachments.js';
@@ -47,10 +49,12 @@ function newPairingCode(): string {
   return String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
 }
 
-/** `JOTA_PUBLIC_URL` when it's a public HTTPS URL Telegram will call. */
+/** `JOTA_PUBLIC_URL` when it's a public HTTPS URL Telegram will call. On a
+ * server with accounts each has its own path, so an update finds its user. */
 function webhookUrl(): string | null {
   const base = getPublicUrl();
-  return base && isPublicHttpsUrl(base) ? `${base}${TELEGRAM_WEBHOOK_PATH}` : null;
+  const { userId } = currentContext();
+  return base && isPublicHttpsUrl(base) ? `${base}${TELEGRAM_WEBHOOK_PATH}${userId ? `/${userId}` : ''}` : null;
 }
 
 // --- Status ---
@@ -71,7 +75,29 @@ export interface AlertBotStatus {
   lastError: string | null;
 }
 
-let lastReceiveError: string | null = null;
+/** What receiving keeps in memory, per user: each has their own bot. */
+interface ReceiverState {
+  /** Bumped to retire the running loop. */
+  generation: number;
+  inFlight: AbortController | null;
+  telegramOffset: number;
+  lastError: string | null;
+  /** Telegram update ids already handled, so a press that arrives twice
+   * (once by polling, again by webhook while switching) acts once. */
+  handled: Set<number>;
+}
+
+const receivers = new Map<string, ReceiverState>();
+
+function receiver(homeDir?: string): ReceiverState {
+  const key = userKey(homeDir);
+  let state = receivers.get(key);
+  if (!state) {
+    state = { generation: 0, inFlight: null, telegramOffset: 0, lastError: null, handled: new Set() };
+    receivers.set(key, state);
+  }
+  return state;
+}
 
 /** `GET /api/alerts/bot`. */
 export async function getAlertBotStatus(homeDir?: string): Promise<AlertBotStatus> {
@@ -85,7 +111,7 @@ export async function getAlertBotStatus(homeDir?: string): Promise<AlertBotStatu
     webhookAvailable: webhookUrl() !== null,
     webhookUrl: webhookUrl(),
     webhookInfo: null,
-    lastError: lastReceiveError,
+    lastError: receiver(homeDir).lastError,
   };
   if (bot && pairingActive(bot)) {
     status.pairing = {
@@ -176,7 +202,8 @@ export async function restartPairing(homeDir?: string): Promise<AlertBotStatus> 
 /** `DELETE /api/alerts/bot`. */
 export async function disconnectAlertBot(homeDir?: string): Promise<void> {
   const bot = readBot(homeDir);
-  stopReceiver();
+  const state = receiver(homeDir);
+  stopReceiver(state);
   if (!bot) return;
   if (bot.channel === 'telegram' && bot.telegramMode === 'webhook') {
     try {
@@ -186,7 +213,10 @@ export async function disconnectAlertBot(homeDir?: string): Promise<void> {
     }
   }
   writeBot(null, homeDir);
-  lastReceiveError = null;
+  state.lastError = null;
+  // Another bot numbers its updates separately.
+  state.telegramOffset = 0;
+  state.handled.clear();
 }
 
 /** The text a pairing message carries: the bare code, or Telegram's
@@ -217,13 +247,10 @@ async function tryPair(chatId: string, text: unknown, homeDir?: string): Promise
 
 // --- Handling updates ---
 
-/** Telegram update ids already handled, so a press that arrives twice
- * (once by polling, again by webhook while switching) acts once. */
-const handledUpdates = new Set<number>();
-function firstTime(updateId: number): boolean {
-  if (handledUpdates.has(updateId)) return false;
-  handledUpdates.add(updateId);
-  if (handledUpdates.size > 500) handledUpdates.delete(handledUpdates.values().next().value!);
+function firstTime({ handled }: ReceiverState, updateId: number): boolean {
+  if (handled.has(updateId)) return false;
+  handled.add(updateId);
+  if (handled.size > 500) handled.delete(handled.values().next().value!);
   return true;
 }
 
@@ -249,7 +276,7 @@ interface TelegramUpdate {
 }
 
 export async function handleTelegramUpdate(update: TelegramUpdate, homeDir?: string): Promise<void> {
-  if (typeof update?.update_id !== 'number' || !firstTime(update.update_id)) return;
+  if (typeof update?.update_id !== 'number' || !firstTime(receiver(homeDir), update.update_id)) return;
   const bot = readBot(homeDir);
   if (!bot || bot.channel !== 'telegram') return;
 
@@ -345,23 +372,21 @@ export async function handleZaloUpdate(update: ZaloUpdate, homeDir?: string): Pr
 
 // --- Receiving: long polling ---
 
-let generation = 0;
-let inFlight: AbortController | null = null;
-let telegramOffset = 0;
-
-function stopReceiver(): void {
-  generation += 1;
-  inFlight?.abort();
-  inFlight = null;
+function stopReceiver(state: ReceiverState): void {
+  state.generation += 1;
+  state.inFlight?.abort();
+  state.inFlight = null;
 }
 
 /** (Re)starts the receive loop for the current config. Polls only while
  * there's something to receive: Telegram in polling mode, paired or
  * pairing; Zalo only while pairing. */
 export function restartReceiver(homeDir?: string): void {
-  stopReceiver();
-  const gen = generation;
-  void receiveLoop(gen, homeDir);
+  const state = receiver(homeDir);
+  stopReceiver(state);
+  // A clean context: this is often called from a request, and the loop must
+  // not stay tied to the workspace that request's window was on.
+  runAsUser(currentContext().userId, () => void receiveLoop(state, state.generation, homeDir));
 }
 
 /** A stopped loop may still be asleep; it exits when it wakes. */
@@ -369,9 +394,9 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms).unref());
 }
 
-async function receiveLoop(gen: number, homeDir?: string): Promise<void> {
+async function receiveLoop(state: ReceiverState, gen: number, homeDir?: string): Promise<void> {
   let backoff = 5_000;
-  while (gen === generation) {
+  while (gen === state.generation) {
     const bot = readBot(homeDir);
     if (!bot) return;
     const wanted =
@@ -379,20 +404,20 @@ async function receiveLoop(gen: number, homeDir?: string): Promise<void> {
     if (!wanted) return;
 
     const controller = new AbortController();
-    inFlight = controller;
+    state.inFlight = controller;
     try {
       if (bot.channel === 'telegram') {
         const updates = await callBot<TelegramUpdate[]>(
           'telegram',
           bot.token,
           'getUpdates',
-          { offset: telegramOffset || undefined, timeout: LONG_POLL_SECONDS, allowed_updates: TELEGRAM_UPDATES },
+          { offset: state.telegramOffset || undefined, timeout: LONG_POLL_SECONDS, allowed_updates: TELEGRAM_UPDATES },
           { timeoutMs: (LONG_POLL_SECONDS + 10) * 1000, signal: controller.signal },
         );
-        if (gen !== generation) return; // switched mode meanwhile: the next owner re-reads them
+        if (gen !== state.generation) return; // switched mode meanwhile: the next owner re-reads them
         for (const update of updates) {
           await handleTelegramUpdate(update, homeDir);
-          telegramOffset = Math.max(telegramOffset, update.update_id + 1);
+          state.telegramOffset = Math.max(state.telegramOffset, update.update_id + 1);
         }
       } else {
         // Zalo's sample returns one update object; accept an array too.
@@ -403,25 +428,25 @@ async function receiveLoop(gen: number, homeDir?: string): Promise<void> {
           { timeout: LONG_POLL_SECONDS },
           { timeoutMs: (LONG_POLL_SECONDS + 10) * 1000, signal: controller.signal },
         );
-        if (gen !== generation) return;
+        if (gen !== state.generation) return;
         for (const update of Array.isArray(result) ? result : result ? [result] : []) await handleZaloUpdate(update, homeDir);
       }
-      lastReceiveError = null;
+      state.lastError = null;
       backoff = 5_000;
     } catch (err) {
-      if (gen !== generation) return;
+      if (gen !== state.generation) return;
       const e = err as BotApiError;
       // Zalo answers an empty long poll with 408: that's just "nothing yet".
       if (bot.channel === 'zalo' && e instanceof BotApiError && e.code === 408) {
         await sleep(1_000);
         continue;
       }
-      lastReceiveError = redactToken(e.message, bot.token);
-      console.error(`[alert-bot] receiving failed: ${lastReceiveError}`);
+      state.lastError = redactToken(e.message, bot.token);
+      console.error(`[alert-bot] receiving failed: ${state.lastError}`);
       await sleep(backoff);
       backoff = Math.min(backoff * 2, 60_000);
     } finally {
-      if (inFlight === controller) inFlight = null;
+      if (state.inFlight === controller) state.inFlight = null;
     }
   }
 }
@@ -443,22 +468,23 @@ export async function setTelegramMode(mode: unknown, homeDir?: string): Promise<
   if (mode === 'webhook') {
     const url = webhookUrl();
     if (!url) throw new AlertServiceError('webhook mode needs JOTA_PUBLIC_URL set to this server\'s public https:// address', 409);
-    stopReceiver();
+    const state = receiver(homeDir);
+    stopReceiver(state);
     // Confirm what polling already handled, and handle anything that came
     // in since, so the webhook doesn't get it again.
     for (let i = 0; i < 5; i++) {
       const updates = await callBot<TelegramUpdate[]>('telegram', bot.token, 'getUpdates', {
-        offset: telegramOffset || undefined,
+        offset: state.telegramOffset || undefined,
         timeout: 0,
         allowed_updates: TELEGRAM_UPDATES,
       });
       if (updates.length === 0) break;
       for (const update of updates) {
         await handleTelegramUpdate(update, homeDir);
-        telegramOffset = Math.max(telegramOffset, update.update_id + 1);
+        state.telegramOffset = Math.max(state.telegramOffset, update.update_id + 1);
       }
     }
-    if (telegramOffset) await callBot('telegram', bot.token, 'getUpdates', { offset: telegramOffset, timeout: 0, limit: 1 });
+    if (state.telegramOffset) await callBot('telegram', bot.token, 'getUpdates', { offset: state.telegramOffset, timeout: 0, limit: 1 });
     const secret = crypto.randomBytes(24).toString('base64url');
     try {
       await callBot('telegram', bot.token, 'setWebhook', { url, secret_token: secret, allowed_updates: TELEGRAM_UPDATES });
@@ -505,16 +531,26 @@ export function acceptTelegramWebhook(secretHeader: unknown, body: unknown, home
   return 200;
 }
 
-/** Starts receiving for whatever bot is configured; returns a stop function. */
+/** The webhook of one account (`/bot/telegram/<user id>`), or of local mode
+ * (`/bot/telegram`). An unknown account answers like a wrong secret. */
+export function acceptTelegramWebhookFor(userId: string | null, secretHeader: unknown, body: unknown): number {
+  if ((getJotaMode() === 'server') !== (userId !== null) || !listActiveUserIds().includes(userId)) return 403;
+  return runAsUser(userId, () => acceptTelegramWebhook(secretHeader, body));
+}
+
+/** Starts receiving for every bot configured; returns a function that stops
+ * them all. */
 export function startAlertBot(homeDir?: string): () => void {
-  restartReceiver(homeDir);
-  return stopReceiver;
+  void forEachUser('alert-bot', homeDir, () => restartReceiver(homeDir));
+  return stopAllReceivers;
+}
+
+function stopAllReceivers(): void {
+  for (const state of receivers.values()) stopReceiver(state);
 }
 
 /** Test-only. */
 export function resetAlertBotState(): void {
-  stopReceiver();
-  handledUpdates.clear();
-  telegramOffset = 0;
-  lastReceiveError = null;
+  stopAllReceivers();
+  receivers.clear();
 }

@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { currentContext } from '../lib/context.js';
 import { didYouMean } from '../lib/didYouMean.js';
 import { HttpError } from '../lib/httpError.js';
 import { reconcileWorkspace } from '../lib/index/reindex.js';
@@ -36,8 +37,8 @@ function reconcileOnOpen(workspacePath: string): void {
 
 /** Structured error for the routes layer to translate into an HTTP status. */
 export class WorkspaceServiceError extends HttpError {
-  constructor(message: string, statusCode: number) {
-    super(message, statusCode);
+  constructor(message: string, statusCode: number, code?: string) {
+    super(message, statusCode, code);
     this.name = 'WorkspaceServiceError';
   }
 }
@@ -60,10 +61,53 @@ export function listWorkspaces(homeDir?: string): WorkspaceEntry[] {
   return readRegistry(homeDir).workspaces;
 }
 
+/**
+ * The workspace this work is about (milestone 50): the one the window asked
+ * for (`X-Jota-Workspace`), looked up in the current user's own list, else
+ * the one opened last. An id that isn't in the list is a 404 with a code the
+ * client recovers from, the same whether it was removed or never theirs.
+ */
 export function getActiveWorkspace(homeDir?: string): WorkspaceEntry | null {
   const registry = readRegistry(homeDir);
+  const { workspaceId } = currentContext();
+  if (workspaceId !== null) {
+    const wanted = registry.workspaces.find((w) => w.id === workspaceId);
+    if (!wanted) throw new WorkspaceServiceError('this workspace is no longer in your list', 404, 'unknown-workspace');
+    return wanted;
+  }
   if (!registry.activeWorkspaceId) return null;
   return registry.workspaces.find((w) => w.id === registry.activeWorkspaceId) ?? null;
+}
+
+/** How long after a window's last request its workspace still counts as in
+ * use. Windows poll every few seconds, hidden ones about once a minute. */
+const IN_USE_MS = 10 * 60_000;
+const lastUsed = new Map<string, number>();
+/** Folders scaffolded and indexed since this process started. */
+const prepared = new Set<string>();
+
+function prepareWorkspace(workspacePath: string): void {
+  prepared.add(workspacePath);
+  scaffoldWorkspaceDirs(workspacePath);
+  ensureGitHistory(workspacePath);
+  reconcileOnOpen(workspacePath);
+}
+
+/** Notes that a window is using this workspace. The first time since the
+ * server started it's also brought up to date, as opening it would: a window
+ * can still be on a workspace that isn't the one opened last. */
+export function touchWorkspace(id: string, homeDir?: string): void {
+  const entry = listWorkspaces(homeDir).find((w) => w.id === id);
+  if (!entry) return;
+  lastUsed.set(id, Date.now());
+  if (!prepared.has(entry.path) && fs.existsSync(entry.path)) prepareWorkspace(entry.path);
+}
+
+/** The workspace opened last plus any a window is still on: what auto sync
+ * keeps in sync. */
+export function workspacesInUse(homeDir?: string, nowMs = Date.now()): WorkspaceEntry[] {
+  const registry = readRegistry(homeDir);
+  return registry.workspaces.filter((w) => w.id === registry.activeWorkspaceId || nowMs - (lastUsed.get(w.id) ?? -Infinity) < IN_USE_MS);
 }
 
 /** Same as getActiveWorkspace, but throws a structured 400 instead of
@@ -138,9 +182,7 @@ export function addWorkspace(input: AddWorkspaceInput, homeDir?: string): Worksp
     fs.mkdirSync(resolvedPath, { recursive: true });
   }
 
-  scaffoldWorkspaceDirs(resolvedPath);
-  ensureGitHistory(resolvedPath);
-  reconcileOnOpen(resolvedPath);
+  prepareWorkspace(resolvedPath);
 
   const entry: WorkspaceEntry = {
     id: randomUUID(),
@@ -166,9 +208,7 @@ export function openWorkspace(id: string, homeDir?: string): WorkspaceEntry {
   const entry = registry.workspaces.find((w) => w.id === id);
   if (!entry) throw new WorkspaceServiceError(`no workspace with id ${id}`, 404);
 
-  scaffoldWorkspaceDirs(entry.path);
-  ensureGitHistory(entry.path);
-  reconcileOnOpen(entry.path);
+  prepareWorkspace(entry.path);
 
   entry.lastOpenedAt = new Date().toISOString();
   registry.activeWorkspaceId = entry.id;
@@ -618,7 +658,7 @@ export type { WeatherLocation, WorkspaceEntry };
  */
 export function getTabsPreference(homeDir?: string): { workspaceId: string | null; tabs: TabsState | null } {
   const registry = readRegistry(homeDir);
-  const workspaceId = registry.activeWorkspaceId;
+  const workspaceId = getActiveWorkspace(homeDir)?.id ?? null;
   return { workspaceId, tabs: (workspaceId && registry.tabsByWorkspace?.[workspaceId]) || null };
 }
 

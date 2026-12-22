@@ -19,7 +19,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { appIconPath, launcherInvocation, logsDir, serveInvocation, type Invocation } from './launcher.js';
-import { getJotaHome } from './jotaHome.js';
+import { getServerHome } from './jotaHome.js';
 
 export const SERVICE_NAME = 'jota';
 export const MAC_LABEL = 'com.jota.server';
@@ -293,7 +293,7 @@ function macRemoveAppMenuEntry(): void {
 // --- Windows ----------------------------------------------------------------
 
 function windowsHiddenRunnerPath(): string {
-  return path.join(getJotaHome(), 'jota-hidden.vbs');
+  return path.join(getServerHome(), 'jota-hidden.vbs');
 }
 function windowsStartMenuShortcut(): string {
   return path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Jota.lnk');

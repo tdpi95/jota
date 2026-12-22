@@ -11,6 +11,7 @@
 // it's a structured frontmatter field, not a body-embedded link, so it
 // stores a workspace-relative path directly (see services/projects.ts).
 
+import { workspaceFileUrl } from './workspaceScope';
 import type { MouseEvent } from 'react';
 
 import { canOpenInOs, openAttachment } from './desktop';
@@ -90,7 +91,7 @@ export function parseAttachmentRefs(body: string, folder: AttachmentBodyFolder):
     // The URL needs its filename percent-encoded regardless of which form
     // matched — a raw space (or other reserved character) in an href/src
     // attribute is unreliable, unlike in the markdown source text itself.
-    results.push({ filename: altText || filename, isImage: bang === '!', url: `/api/attachments/${folder}/${encodeURIComponent(filename)}` });
+    results.push({ filename: altText || filename, isImage: bang === '!', url: workspaceFileUrl(`attachments/${folder}/${encodeURIComponent(filename)}`) });
   }
   return results;
 }
@@ -101,7 +102,7 @@ export function parseAttachmentRefs(body: string, folder: AttachmentBodyFolder):
  * whether from `AttachmentField`'s own chip list or a rendered markdown link/
  * image (`renderMarkdown.ts`). */
 function workspaceRelativePath(url: string): string | null {
-  const match = url.match(/^\/api\/(attachments\/[^/]+\/[^/]+)$/);
+  const match = url.match(/^\/api\/(attachments\/[^/]+\/[^/?]+)(?:\?.*)?$/);
   return match ? match[1] : null;
 }
 

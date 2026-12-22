@@ -75,10 +75,11 @@ router.post('/:id/done', (req, res, next) => {
 
 export default router;
 
-/** `POST /bot/telegram`, mounted ahead of the local-request guard: Telegram
+/** `POST /bot/telegram` (with the account's id in server mode), mounted ahead of the local-request guard: Telegram
  * calls it through the reverse proxy, and its secret header is the check. */
 export const telegramWebhookRouter = Router();
-telegramWebhookRouter.post('/', (req, res) => {
-  const status = alertBot.acceptTelegramWebhook(req.get('X-Telegram-Bot-Api-Secret-Token'), req.body);
+telegramWebhookRouter.post(['/', '/:userId'], (req, res) => {
+  const { userId } = req.params as { userId?: string };
+  const status = alertBot.acceptTelegramWebhookFor(userId ?? null, req.get('X-Telegram-Bot-Api-Secret-Token'), req.body);
   res.status(status).json(status === 200 ? { ok: true } : { error: 'forbidden' });
 });

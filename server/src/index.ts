@@ -8,10 +8,11 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { HttpError } from './lib/httpError.js';
-import { reconcileWorkspace } from './lib/index/reindex.js';
 import { getJotaMode, getPort } from './lib/jotaHome.js';
 import { appVersion } from './lib/launcher.js';
 import { localRequestGuard } from './lib/localRequestGuard.js';
+import { requestContext, type IdentifyUser } from './lib/requestContext.js';
+import { forEachUser } from './lib/users.js';
 import alertsRouter, { telegramWebhookRouter } from './routes/alerts.js';
 import attachmentsRouter from './routes/attachments.js';
 import autoSyncRouter from './routes/autoSync.js';
@@ -47,10 +48,15 @@ const handleServiceError: ErrorRequestHandler = (err, _req, res, _next) => {
   const statusCode = err instanceof HttpError ? err.statusCode : 500;
   const message = err instanceof Error ? err.message : 'internal error';
   if (statusCode === 500) console.error(err);
-  res.status(statusCode).json({ error: message });
+  res.status(statusCode).json({ error: message, ...(err instanceof HttpError && err.code ? { code: err.code } : {}) });
 };
 
-export function createApp() {
+export interface AppOptions {
+  /** Server mode: who a request is from (milestone 51's session check). */
+  identifyUser?: IdentifyUser;
+}
+
+export function createApp(options: AppOptions = {}) {
   const app = express();
   // No CORS headers at all (milestone 40): the client is same-origin when
   // packaged and goes through Vite's proxy in dev, so only other sites would
@@ -65,6 +71,8 @@ export function createApp() {
   // `app: 'jota'` lets the launcher tell a jota server from another program
   // that happens to hold the port (milestone 41).
   app.get('/api/health', (_req, res) => res.json({ ok: true, app: 'jota', version: appVersion(), mode: getJotaMode(), pid: process.pid }));
+  // One place, ahead of every router: no route can be added without it.
+  app.use('/api', requestContext(options.identifyUser));
   app.use('/api/fs', fsRouter);
   app.use('/api/alerts', alertsRouter);
   app.use('/api/attachments', attachmentsRouter);
@@ -111,9 +119,9 @@ export function createApp() {
 }
 
 /** Binds to 127.0.0.1 only — no external network exposure (PLAN.md). */
-export function startServer(port = 0, host = '127.0.0.1'): Promise<{ server: Server; port: number }> {
+export function startServer(port = 0, host = '127.0.0.1', options: AppOptions = {}): Promise<{ server: Server; port: number }> {
   return new Promise((resolve, reject) => {
-    const app = createApp();
+    const app = createApp(options);
     const server = app.listen(port, host, () => {
       // Reconcile whatever workspace is already active at process boot
       // (PLAN.md "Sync strategy — reconciliation ... runs whenever a
@@ -126,13 +134,14 @@ export function startServer(port = 0, host = '127.0.0.1'): Promise<{ server: Ser
       // triggers neither `addWorkspace` nor `openWorkspace`, just this).
       // Best-effort, same footing as every other reconcile call: log and
       // continue, never fail startup over it.
-      const active = workspaceService.getActiveWorkspace();
-      if (active) {
-        try {
-          reconcileWorkspace(active.path);
-        } catch (err) {
-          console.error(`[index] startup index reconcile failed for ${active.path}:`, (err as Error).message);
-        }
+      // Per user since milestone 50; a workspace another window is still on
+      // is brought up to date by its first request.
+      void forEachUser('index', undefined, () => {
+        const active = workspaceService.getActiveWorkspace();
+        if (active) workspaceService.touchWorkspace(active.id);
+      });
+      if (getJotaMode() === 'server' && !options.identifyUser) {
+        console.warn('server mode has no sign-in yet (milestone 51): every API request will be refused');
       }
       // Auto sync (PLAN.md "Auto sync") lives with the listening server, not
       // createApp, so tests that build an app never start a timer.

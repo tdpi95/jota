@@ -3,7 +3,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 
-import { ApiError, getAccentPalettePreference, getLanguagePreference, getThemePreference } from './api/client';
+import { ApiError, getActiveWorkspace, getAccentPalettePreference, getLanguagePreference, getThemePreference } from './api/client';
 import App from './App';
 import { loadSystemInfo } from './lib/desktop';
 import i18n from './i18n';
@@ -56,6 +56,10 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 Promise.all([
   // Local vs. server mode (milestone 41), read synchronously by lib/desktop.ts.
   loadSystemInfo(),
+  // Settles which workspace this window is on before anything reads from it.
+  getActiveWorkspace().catch(() => {
+    /* the pages show their own errors */
+  }),
   getLanguagePreference()
     .then(({ language }) => i18n.changeLanguage(language))
     .catch(() => {

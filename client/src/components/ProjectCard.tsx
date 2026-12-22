@@ -1,3 +1,4 @@
+import { workspaceFileUrl } from '../lib/workspaceScope';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
@@ -57,7 +58,7 @@ export default function ProjectCard({
 
   const avatar = frontmatter.profileImage ? (
     <span className="project-avatar-wrap">
-      <img className="project-avatar-tab" src={`/api/${frontmatter.profileImage}`} alt="" />
+      <img className="project-avatar-tab" src={workspaceFileUrl(frontmatter.profileImage)} alt="" />
       <span className="project-color-badge" style={{ background: frontmatter.color }} />
     </span>
   ) : (

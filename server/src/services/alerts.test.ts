@@ -8,11 +8,12 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { after, afterEach, before, beforeEach, describe, test } from 'node:test';
+import { after, afterEach, before, beforeEach, describe, test as nodeTest } from 'node:test';
 
 import { redactToken, renderTelegram, splitForZalo } from '../lib/alerts/bots.js';
 import { getAlertTimeZone, zonedNow } from '../lib/alerts/clock.js';
 import { readAlertStore } from '../lib/alerts/store.js';
+import { runAsUser } from '../lib/context.js';
 import { commitChange } from '../lib/vaultGit.js';
 import { ensureGitRepo, readRegistry, writeRegistry } from '../lib/workspaces.js';
 import {
@@ -43,6 +44,12 @@ import { getInbox } from './inbox.js';
 import { addWorkspace } from './workspaces.js';
 
 const TOKEN = '123456:SECRET-token_abc';
+/** These tests run in server mode, so each runs as an account (milestone
+ * 50); its own folder is scratch too, for calls that take no `homeDir`. */
+const USER = 'u_alerttest1';
+function test(name: string, fn: () => unknown): void {
+  void nodeTest(name, () => runAsUser(USER, fn) as Promise<void>);
+}
 const FILE_BYTES = Buffer.from('fake image bytes');
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'jota-alerts-'));
 
@@ -117,11 +124,12 @@ beforeEach(() => {
   process.env.JOTA_TELEGRAM_API = fakeUrl;
   process.env.JOTA_ZALO_API = fakeUrl;
   process.env.JOTA_MODE = 'server';
+  process.env.JOTA_HOME = path.join(scratch, 'server');
   delete process.env.JOTA_PUBLIC_URL;
 });
 afterEach(() => {
   resetAlertBotState();
-  for (const key of ['JOTA_TELEGRAM_API', 'JOTA_ZALO_API', 'JOTA_MODE', 'JOTA_PUBLIC_URL', 'TZ']) {
+  for (const key of ['JOTA_TELEGRAM_API', 'JOTA_ZALO_API', 'JOTA_MODE', 'JOTA_HOME', 'JOTA_PUBLIC_URL', 'TZ']) {
     if (savedEnv[key] === undefined) delete process.env[key];
     else process.env[key] = savedEnv[key];
   }
@@ -479,7 +487,7 @@ describe('Telegram webhook', () => {
     updatesQueue.push([{ update_id: 40, message: { chat: { id: 1 }, text: 'hi' } }]);
     await setTelegramMode('webhook', f.home);
     const set = callsTo('setWebhook')[0].body;
-    assert.equal(set.url, 'https://jota.example.com/bot/telegram');
+    assert.equal(set.url, `https://jota.example.com/bot/telegram/${USER}`);
     const secret = readRegistry(f.home).alertBot!.webhookSecret!;
     assert.equal(set.secret_token, secret);
     assert.equal(callsTo('getUpdates').at(-1)?.body.offset, 41);
@@ -498,19 +506,22 @@ describe('Telegram webhook', () => {
     const f = setup();
     pairTelegram(f);
     process.env.JOTA_PUBLIC_URL = 'https://jota.example.com';
-    const savedHome = process.env.JOTA_HOME;
-    process.env.JOTA_HOME = path.join(f.home, '.jota');
-    try {
+    const serverHome = path.join(f.home, '.jota');
+    process.env.JOTA_HOME = serverHome;
+    fs.mkdirSync(path.join(serverHome, 'users', USER), { recursive: true });
+    fs.copyFileSync(path.join(serverHome, 'config.json'), path.join(serverHome, 'users', USER, 'config.json'));
+    fs.writeFileSync(path.join(serverHome, 'users.json'), JSON.stringify({ users: [{ id: USER }, { id: 'u_disabled01', disabled: true }] }));
+    {
       await setTelegramMode('webhook');
       const secret = readRegistry().alertBot!.webhookSecret!;
       const { createApp } = await import('../index.js');
       const server = createApp().listen(0, '127.0.0.1');
       await new Promise<void>((resolve) => server.once('listening', () => resolve()));
       const port = (server.address() as AddressInfo).port;
-      const post = (headers: Record<string, string>) =>
+      const post = (headers: Record<string, string>, account = `/${USER}`) =>
         new Promise<number>((resolve, reject) => {
           const req = http.request(
-            { host: '127.0.0.1', port, path: '/bot/telegram', method: 'POST', headers: { 'Content-Type': 'application/json', Host: 'jota.example.com', ...headers } },
+            { host: '127.0.0.1', port, path: `/bot/telegram${account}`, method: 'POST', headers: { 'Content-Type': 'application/json', Host: 'jota.example.com', ...headers } },
             (res) => {
               res.resume();
               resolve(res.statusCode!);
@@ -522,12 +533,12 @@ describe('Telegram webhook', () => {
       try {
         assert.equal(await post({ 'X-Telegram-Bot-Api-Secret-Token': 'nope' }), 403);
         assert.equal(await post({ 'X-Telegram-Bot-Api-Secret-Token': secret }), 200);
+        for (const other of ['', '/u_disabled01', '/u_nobody0001', '/..%2f..']) {
+          assert.equal(await post({ 'X-Telegram-Bot-Api-Secret-Token': secret }, other), 403, other);
+        }
       } finally {
         server.close();
       }
-    } finally {
-      if (savedHome === undefined) delete process.env.JOTA_HOME;
-      else process.env.JOTA_HOME = savedHome;
     }
   });
 });

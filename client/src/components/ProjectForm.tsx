@@ -1,3 +1,4 @@
+import { workspaceFileUrl } from '../lib/workspaceScope';
 import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -155,7 +156,7 @@ export default function ProjectForm({
           <label>{t('projectForm.profileImageLabel')}</label>
           <div className="profile-image-field">
             {profileImage ? (
-              <img className="profile-image-preview" src={`/api/${profileImage}`} alt="" />
+              <img className="profile-image-preview" src={workspaceFileUrl(profileImage)} alt="" />
             ) : (
               <span className="profile-image-preview profile-image-preview-empty" style={{ background: color }} />
             )}

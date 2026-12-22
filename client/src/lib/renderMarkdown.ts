@@ -1,3 +1,4 @@
+import { workspaceFileUrl } from './workspaceScope';
 import MarkdownIt from 'markdown-it';
 
 import { highlightFence } from './codeHighlight';
@@ -38,7 +39,7 @@ const md = new MarkdownIt({ html: false, linkify: true, breaks: false, highlight
 const ATTACHMENT_HREF_RE = /^(?:\.\.\/)+attachments\//;
 
 function resolveAttachmentHref(href: string): string {
-  return ATTACHMENT_HREF_RE.test(href) ? href.replace(ATTACHMENT_HREF_RE, '/api/attachments/') : href;
+  return ATTACHMENT_HREF_RE.test(href) ? workspaceFileUrl(href.replace(ATTACHMENT_HREF_RE, 'attachments/')) : href;
 }
 
 const defaultImageRule = md.renderer.rules.image ?? ((tokens, idx, options, _env, self) => self.renderToken(tokens, idx, options));

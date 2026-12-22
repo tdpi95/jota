@@ -6,6 +6,8 @@ export class HttpError extends Error {
   constructor(
     message: string,
     public readonly statusCode: number,
+    /** For an error the client reacts to rather than just shows. */
+    public readonly code?: string,
   ) {
     super(message);
     this.name = 'HttpError';

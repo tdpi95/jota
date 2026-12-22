@@ -1,3 +1,4 @@
+import { workspaceFileUrl } from '../lib/workspaceScope';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -254,7 +255,7 @@ export default function ProjectDetailPage() {
           <div className="pd-head">
             {frontmatter.profileImage ? (
               <span className="pd-avatar-wrap">
-                <img className="pd-avatar" src={`/api/${frontmatter.profileImage}`} alt="" />
+                <img className="pd-avatar" src={workspaceFileUrl(frontmatter.profileImage)} alt="" />
                 <span className="pd-color-badge" style={{ background: frontmatter.color }} />
               </span>
             ) : (

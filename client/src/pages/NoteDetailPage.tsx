@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 
+import { registerPendingSave } from '../lib/workspaceScope';
 import * as api from '../api/client';
 import Backlinks from '../components/Backlinks';
 import HistoryPanel from '../components/HistoryPanel';
@@ -111,15 +112,21 @@ function NoteDetailPageInner({ slug }: { slug: string }) {
   // JournalDayPage: without this, an edit made just before leaving is
   // dropped when unmount clears the pending debounce timer before it fires.
   useEffect(() => {
-    return () => {
+    const flush = async () => {
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
       if (!dirtyRef.current) return;
+      dirtyRef.current = false;
       const latest = latestRef.current;
       const trimmedTitle = latest.title.trim();
       if (!trimmedTitle) return; // never flush a blank title; the last valid one stands
-      api.updateNote(slug, { title: trimmedTitle, tags: latest.tags, body: latest.body }).catch((err) => {
+      await api.updateNote(slug, { title: trimmedTitle, tags: latest.tags, body: latest.body }).catch((err) => {
         console.error('failed to flush note autosave on navigation:', err);
       });
+    };
+    const unregister = registerPendingSave(flush);
+    return () => {
+      unregister();
+      void flush();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

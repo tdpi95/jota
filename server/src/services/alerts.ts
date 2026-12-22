@@ -13,6 +13,8 @@
 
 import fs from 'node:fs';
 
+import { userKey } from '../lib/context.js';
+import { forEachUser } from '../lib/users.js';
 import { callBot, sendBotMessage, BotApiError, type AlertButton, type BotMessage } from '../lib/alerts/bots.js';
 import { getAlertTimeZone, isValidTimeZone, systemTimeZone, zonedNow, type ZonedNow } from '../lib/alerts/clock.js';
 import { alertStrings } from '../lib/alerts/strings.js';
@@ -55,10 +57,12 @@ const ORIGIN = 'reminder';
 // Every read-modify-write of alerts.json goes through this, one at a time:
 // a tick can wait on the network for seconds, and a Snooze that lands
 // meanwhile must not be overwritten by the tick's older copy.
-let queue: Promise<unknown> = Promise.resolve();
-function exclusive<T>(fn: () => Promise<T>): Promise<T> {
-  const run = queue.then(fn, fn);
-  queue = run.catch(() => undefined);
+// One queue per user, so one person's slow bot never holds up another's.
+const queues = new Map<string, Promise<unknown>>();
+function exclusive<T>(fn: () => Promise<T>, homeDir?: string): Promise<T> {
+  const key = userKey(homeDir);
+  const run = (queues.get(key) ?? Promise.resolve()).then(fn);
+  queues.set(key, run.catch(() => undefined));
   return run;
 }
 
@@ -320,7 +324,7 @@ function stillMatters(alert: AlertRecord, now: ZonedNow, homeDir?: string): bool
 /** Retries the outbox once its backoff has passed. One alert left goes as
  * itself; several go as one "While you were offline" summary. */
 export function flushOutbox(homeDir?: string, at: Date = new Date()): Promise<void> {
-  return exclusive(() => flushOutboxNow(homeDir, at));
+  return exclusive(() => flushOutboxNow(homeDir, at), homeDir);
 }
 
 async function flushOutboxNow(homeDir?: string, at: Date = new Date()): Promise<void> {
@@ -447,7 +451,7 @@ function journalAlert(store: AlertStoreData, ws: WorkspaceEntry, now: ZonedNow, 
 
 /** One scheduler tick over every registered workspace whose folder exists. */
 export function runAlertTick(homeDir?: string, at: Date = new Date()): Promise<AlertRecord[]> {
-  return exclusive(() => runAlertTickNow(homeDir, at));
+  return exclusive(() => runAlertTickNow(homeDir, at), homeDir);
 }
 
 async function runAlertTickNow(homeDir: string | undefined, at: Date): Promise<AlertRecord[]> {
@@ -484,13 +488,13 @@ export function raiseSyncConflictAlert(workspace: WorkspaceEntry, newConflicts: 
   await deliver(store, [record], homeDir);
   writeAlertStore(store, homeDir);
   return record;
-  });
+  }, homeDir);
 }
 
 /** `POST /api/alerts/test`: straight to the bot, never queued, so Settings
  * can show whether it worked. */
 export function sendTestAlert(homeDir?: string): Promise<AlertRecord> {
-  return exclusive(() => sendTestAlertNow(homeDir));
+  return exclusive(() => sendTestAlertNow(homeDir), homeDir);
 }
 
 async function sendTestAlertNow(homeDir?: string): Promise<AlertRecord> {
@@ -606,7 +610,7 @@ function findForAction(store: AlertStoreData, id: string, homeDir?: string): { a
 /** Snooze 10 min: a task's `@remind` moves to ten minutes from now (alert
  * zone); the journal reminder comes back in ten minutes if still empty. */
 export function snoozeAlert(id: string, homeDir?: string, at: Date = new Date()): Promise<AlertView & { until: string }> {
-  return exclusive(() => snoozeAlertNow(id, homeDir, at));
+  return exclusive(() => snoozeAlertNow(id, homeDir, at), homeDir);
 }
 
 async function snoozeAlertNow(id: string, homeDir: string | undefined, at: Date): Promise<AlertView & { until: string }> {
@@ -630,7 +634,7 @@ async function snoozeAlertNow(id: string, homeDir: string | undefined, at: Date)
 
 /** Done: marks the task done (same status change as the board). */
 export function completeAlert(id: string, homeDir?: string, at: Date = new Date()): Promise<AlertView> {
-  return exclusive(() => completeAlertNow(id, homeDir, at));
+  return exclusive(() => completeAlertNow(id, homeDir, at), homeDir);
 }
 
 async function completeAlertNow(id: string, homeDir: string | undefined, at: Date): Promise<AlertView> {
@@ -650,7 +654,7 @@ async function completeAlertNow(id: string, homeDir: string | undefined, at: Dat
 
 // --- Scheduler ---
 
-let ticking = false;
+const ticking = new Set<string>();
 
 /** Starts the once-a-minute tick and the sync-conflict hook; returns a
  * function that stops both. */
@@ -662,13 +666,16 @@ export function startAlertScheduler(homeDir?: string): () => void {
     );
   });
   const timer = setInterval(() => {
-    if (ticking) return;
-    ticking = true;
-    runAlertTick(homeDir)
-      .catch((err) => console.error('[alerts] tick failed:', (err as Error).message))
-      .finally(() => {
-        ticking = false;
-      });
+    void forEachUser('alerts', homeDir, async () => {
+      const key = userKey(homeDir);
+      if (ticking.has(key)) return;
+      ticking.add(key);
+      try {
+        await runAlertTick(homeDir);
+      } finally {
+        ticking.delete(key);
+      }
+    });
   }, TICK_MS);
   timer.unref();
   return () => {

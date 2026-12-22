@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 
+import { registerPendingSave } from '../lib/workspaceScope';
 import * as api from '../api/client';
 import AttachmentField, { useAttachmentField } from '../components/AttachmentField';
 import { useBodyEncryption } from '../components/BodyEncryption';
@@ -185,13 +186,19 @@ function JournalDayPageInner({ date }: { date: string }) {
   // outlives the component (it's a plain fetch, not tied to React), and
   // there's nothing left mounted to show a result against.
   useEffect(() => {
-    return () => {
+    const flush = async () => {
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
       if (!dirtyRef.current) return;
+      dirtyRef.current = false;
       const latest = latestRef.current;
-      api.putJournalEntry(year, date, { body: latest.body, tags: latest.tags }).catch((err) => {
+      await api.putJournalEntry(year, date, { body: latest.body, tags: latest.tags }).catch((err) => {
         console.error('failed to flush journal autosave on navigation:', err);
       });
+    };
+    const unregister = registerPendingSave(flush);
+    return () => {
+      unregister();
+      void flush();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

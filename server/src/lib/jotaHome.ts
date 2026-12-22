@@ -5,11 +5,13 @@
 // registry has always lived. `JOTA_MODE` picks between `local` (the desktop
 // app on this machine: folder browser and open-in-OS routes exist) and
 // `server` (self-hosted, Phase 6 of the self-hosting proposal; those routes
-// don't). Only `local` exists in practice today; `server` just turns the
-// local-only routes off.
+// don't). In server mode every account has its own config folder under
+// `JOTA_HOME/users/` (milestone 50); signing in comes with milestone 51.
 
 import os from 'node:os';
 import path from 'node:path';
+
+import { currentContext } from './context.js';
 
 export type JotaMode = 'local' | 'server';
 
@@ -20,15 +22,27 @@ export function getJotaMode(env: NodeJS.ProcessEnv = process.env): JotaMode {
 }
 
 /**
- * The app config folder. `homeDir`, when given, is a home directory and the
- * result is `<homeDir>/.jota`: tests pass a scratch home this way, and so
- * did every caller before `JOTA_HOME` existed. Without it, `JOTA_HOME` wins,
- * then `~/.jota`.
+ * The installation's own folder: `JOTA_HOME`, else `~/.jota`. For what
+ * belongs to the server rather than a person (run lock, logs, accounts).
+ * `homeDir`, when given, is a home directory: tests pass a scratch one.
  */
-export function getJotaHome(homeDir?: string, env: NodeJS.ProcessEnv = process.env): string {
+export function getServerHome(homeDir?: string, env: NodeJS.ProcessEnv = process.env): string {
   if (homeDir !== undefined) return path.join(homeDir, '.jota');
   if (env.JOTA_HOME) return path.resolve(env.JOTA_HOME);
   return path.join(os.homedir(), '.jota');
+}
+
+/**
+ * The current user's config folder: their workspace list, preferences, bot
+ * and alerts. In local mode that's the installation's folder; in server mode
+ * `users/<id>` inside it, and an error when no user is known, so a mistake
+ * can't read or write someone else's.
+ */
+export function getJotaHome(homeDir?: string, env: NodeJS.ProcessEnv = process.env): string {
+  if (homeDir !== undefined || getJotaMode(env) === 'local') return getServerHome(homeDir, env);
+  const { userId } = currentContext();
+  if (userId === null) throw new Error('no user for this work: refusing to guess whose settings to use');
+  return path.join(getServerHome(undefined, env), 'users', userId);
 }
 
 /** The port the server listens on: `JOTA_PORT`, then `PORT`, then 4174. Fixed rather than random in local

@@ -19,7 +19,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 
-import { DEFAULT_PORT, getJotaHome, getPort } from '../lib/jotaHome.js';
+import { DEFAULT_PORT, getServerHome, getPort } from '../lib/jotaHome.js';
 import {
   appVersion,
   cliScriptPath,
@@ -156,7 +156,7 @@ async function serve(): Promise<void> {
     if (dist) process.env.CLIENT_DIST_DIR = dist;
   }
   teeToLogFile();
-  console.log(`[${new Date().toISOString()}] jota ${appVersion()} starting (pid ${process.pid}, JOTA_HOME ${getJotaHome()})`);
+  console.log(`[${new Date().toISOString()}] jota ${appVersion()} starting (pid ${process.pid}, JOTA_HOME ${getServerHome()})`);
   if (!process.env.CLIENT_DIST_DIR) console.warn('No built client found (client/dist): only the API will be served.');
 
   // Imported here so `jota mcp` / `jota status` don't load the whole server.
@@ -340,7 +340,7 @@ async function status(): Promise<number> {
         ? `running: no, port ${port} is held by another program`
         : `running: no (port ${port})`,
     `starts at login: ${reason ? `unavailable (${reason})` : isLoginServiceInstalled() ? 'yes' : 'no'}`,
-    `JOTA_HOME: ${getJotaHome()}`,
+    `JOTA_HOME: ${getServerHome()}`,
     `log: ${serverLogPath()}`,
   ];
   console.log(lines.join('\n'));
@@ -419,10 +419,10 @@ async function uninstall(): Promise<number> {
   uninstallLoginService(true);
   removeAppMenuEntry();
   await stop(true);
-  for (const leftover of [runFilePath(), path.join(getJotaHome(), 'logs')]) fs.rmSync(leftover, { recursive: true, force: true });
+  for (const leftover of [runFilePath(), path.join(getServerHome(), 'logs')]) fs.rmSync(leftover, { recursive: true, force: true });
   console.log(
     `Removed the login service and the app-menu entry, and stopped jota.\n` +
-      `Kept: your workspaces and ${path.join(getJotaHome(), 'config.json')} (the workspace list and settings).`,
+      `Kept: your workspaces and ${path.join(getServerHome(), 'config.json')} (the workspace list and settings).`,
   );
   return 0;
 }

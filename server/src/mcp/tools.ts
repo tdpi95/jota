@@ -13,7 +13,8 @@ import { z } from 'zod';
 
 import { addDays, isRealDate } from '../lib/every.js';
 import { HttpError } from '../lib/httpError.js';
-import { ensureGitHistory, setCommitClient } from '../lib/vaultGit.js';
+import { runWithCommitClient } from '../lib/context.js';
+import { ensureGitHistory } from '../lib/vaultGit.js';
 import { scaffoldWorkspaceDirs } from '../lib/workspaces.js';
 import * as workspaceService from '../services/workspaces.js';
 import * as journalService from '../services/journal.js';
@@ -173,12 +174,12 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
    * hidden items' names out of any "did you mean" hint. */
   const run = (workspace: string | undefined, fn: (ctx: Ctx) => unknown): CallToolResult => {
     let ctx: Ctx | null = null;
-    // Commits this call makes name the assistant (milestone 46's activity feed).
-    setCommitClient(clientName() || null);
     try {
       const wsPath = ws(workspace);
       ctx = { path: wsPath, privacy: privacy.mcpPrivacyFor(wsPath, opts.homeDir) };
-      return ok(fn(ctx));
+      const target = ctx;
+      // Commits this call makes name the assistant (milestone 46's activity feed).
+      return ok(runWithCommitClient(clientName(), () => fn(target)));
     } catch (err) {
       if (err instanceof HttpError && ctx && err.message.includes('did you mean')) {
         const message = privacy.redactHint(err.message, privacy.hiddenNames(ctx.privacy, ctx.path));

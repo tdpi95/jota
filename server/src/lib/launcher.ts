@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { getJotaHome } from './jotaHome.js';
+import { getServerHome } from './jotaHome.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -80,11 +80,11 @@ export function loginServiceUnavailableReason(env: NodeJS.ProcessEnv = process.e
 }
 
 export function runFilePath(homeDir?: string): string {
-  return path.join(getJotaHome(homeDir), 'run.json');
+  return path.join(getServerHome(homeDir), 'run.json');
 }
 
 export function logsDir(homeDir?: string): string {
-  return path.join(getJotaHome(homeDir), 'logs');
+  return path.join(getServerHome(homeDir), 'logs');
 }
 
 export function serverLogPath(homeDir?: string): string {
