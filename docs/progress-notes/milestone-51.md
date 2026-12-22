@@ -25,3 +25,11 @@ Phase 6.2 of the [self-hosting proposal](../proposals/self-hosted.md). Design: P
 - Live with the Compose stack on this machine (Caddy's own certificate, `jota.localhost`): setup, adding a person, temporary password, workspace in their folder, admin kept out, git/calendar links to other containers refused, sign-in limit with faked `X-Forwarded-For`, `jota users reset`, a restart. `git ls-remote` over the pinned HTTPS connection; SSH reached GitHub with the account's own key.
 - In a browser on localhost: setup, users, first password, signing in again mid-typing with the text kept and saved, Vietnamese, and local mode without any of it.
 - **Not covered**: a real domain and certificate, a second device, local-network access, a real bot per account, `JOTA_AUTH=proxy` with a real proxy, encryption over HTTPS.
+
+## Added later (2026-12-22): page policy and account log
+
+Two leftovers from the proposal's security checklist. Design: PLAN.md "Accounts — milestone 51", last two paragraphs.
+
+- The offline page's inline script moved to `offline.js`, as the policy allows none. The service worker's cache is now `jota-shell-v2`.
+- Refused attempts are logged once per address per 15 minutes, or guessing would flood the log.
+- Checked with the built app in the browser: every main page, the editor, note preview with a remote image, weather requests and the offline page work without a violation; an injected script, an inline handler and a request to another site are blocked.

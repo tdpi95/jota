@@ -23,6 +23,7 @@ import {
   type NewGrant,
   type TokenPair,
 } from '../lib/agentGrants.js';
+import { actor, logAccount } from '../lib/accountLog.js';
 import { HttpError } from '../lib/httpError.js';
 import { getJotaMode } from '../lib/jotaHome.js';
 import { isLoopbackHost } from '../lib/localRequestGuard.js';
@@ -103,13 +104,17 @@ export function createAgentToken(body: Record<string, unknown>): { agent: AgentV
   const userId = currentUser().id;
   if (listGrants(userId).length >= 100) throw new HttpError('too many connected assistants; revoke some first', 409);
   const { grant, token } = createToken({ userId, name: parseName(body.name), ...parseAccess(body) });
+  logAccount(`${actor()} made an access token for "${grant.name}" (${grant.scope})`);
   return { agent: agentView(grant), token };
 }
 
 export function revokeAgent(id: string): void {
   requireServerMode();
   const userId = currentUser().id;
-  if (deleteGrants((g) => g.id === id && g.userId === userId) === 0) throw new HttpError('no such assistant', 404);
+  const grant = listGrants(userId).find((g) => g.id === id);
+  if (!grant) throw new HttpError('no such assistant', 404);
+  deleteGrants((g) => g.id === id);
+  logAccount(`${actor()} revoked "${grant.name}"`);
 }
 
 // --- Checking a call ---
@@ -410,6 +415,7 @@ export async function approveAuthorization(req: Request, params: AuthorizeParams
     grantId: null,
   });
   markClientApproved(request.client.id);
+  logAccount(`${actor()} let "${request.client.name}" connect (${access.scope}), returning to ${new URL(request.redirectUri).host}`);
   return { redirectTo: redirectBack(request, origin, { code }) };
 }
 
@@ -433,6 +439,7 @@ export function exchangeToken(req: Request, body: Record<string, unknown>) {
     if (!entry || entry.clientId !== clientId || entry.expiresAt <= Date.now()) throw invalid;
     if (entry.grantId !== null) {
       deleteGrants((g) => g.id === entry.grantId);
+      logAccount(`"${entry.grant.name}" disconnected: its sign-in code was used twice`, req.ip);
       throw invalid;
     }
     const verifier = body.code_verifier;
@@ -445,7 +452,8 @@ export function exchangeToken(req: Request, body: Record<string, unknown>) {
   }
   if (type === 'refresh_token') {
     checkResource(body.resource, originOf(req));
-    const refreshed = typeof body.refresh_token === 'string' ? refreshGrant(body.refresh_token, clientId, canConnect) : null;
+    const reused = (g: Grant) => logAccount(`${findUser(g.userId)?.username}: "${g.name}" disconnected, an old token was used again`, req.ip);
+    const refreshed = typeof body.refresh_token === 'string' ? refreshGrant(body.refresh_token, clientId, canConnect, reused) : null;
     if (!refreshed) throw new OAuthError('invalid_grant', 'sign in to jota again');
     return tokenReply(refreshed);
   }

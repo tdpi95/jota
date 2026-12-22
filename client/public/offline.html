@@ -44,21 +44,8 @@
       <h1 id="title">jota isn't running</h1>
       <p id="body">Start it from your app menu, or run <code>jota</code> in a terminal.</p>
       <p class="muted" id="hint">This page reloads by itself once jota is up.</p>
-      <button type="button" id="retry" onclick="location.reload()">Retry</button>
+      <button type="button" id="retry">Retry</button>
     </main>
-    <script>
-      if ((navigator.language || '').toLowerCase().startsWith('vi')) {
-        document.documentElement.lang = 'vi';
-        document.getElementById('title').textContent = 'jota chưa chạy';
-        document.getElementById('body').innerHTML = 'Mở jota từ menu ứng dụng, hoặc chạy <code>jota</code> trong terminal.';
-        document.getElementById('hint').textContent = 'Trang này sẽ tự tải lại khi jota đã chạy.';
-        document.getElementById('retry').textContent = 'Thử lại';
-      }
-      setInterval(function () {
-        fetch('/api/health', { cache: 'no-store' })
-          .then(function (r) { if (r.ok) location.reload(); })
-          .catch(function () {});
-      }, 3000);
-    </script>
+    <script src="/offline.js"></script>
   </body>
 </html>

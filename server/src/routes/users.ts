@@ -2,6 +2,7 @@
 
 import { Router } from 'express';
 
+import { actor, logAccount } from '../lib/accountLog.js';
 import { HttpError } from '../lib/httpError.js';
 import { readServerSettings, writeServerSettings } from '../lib/serverConfig.js';
 import * as accounts from '../services/accounts.js';
@@ -44,6 +45,7 @@ router.put('/settings', (req, res, next) => {
       throw new HttpError('allowedPrivateHosts must be a list of host names or addresses', 400);
     }
     writeServerSettings({ allowedPrivateHosts: [...new Set(hosts.map((h: string) => h.toLowerCase()))] });
+    logAccount(`allowed private hosts changed by ${actor()}`);
     res.json(readServerSettings());
   } catch (err) {
     next(err);

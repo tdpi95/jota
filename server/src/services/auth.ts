@@ -4,6 +4,7 @@
 import type { Request, Response } from 'express';
 import crypto from 'node:crypto';
 
+import { logAccount } from '../lib/accountLog.js';
 import { HttpError } from '../lib/httpError.js';
 import { getJotaMode } from '../lib/jotaHome.js';
 import { hashPassword, passwordProblem, randomCode, verifyPassword } from '../lib/password.js';
@@ -93,6 +94,8 @@ export function getAuthStatus(req: Request): AuthStatus {
 function limited(res: Response, limits: Record<string, number>): void {
   const wait = countAttempt(limits);
   if (wait === null) return;
+  // Once per address and quarter of an hour, or guessing would flood the log.
+  if (countAttempt({ [`logged:${res.req.ip}`]: 1 }) === null) logAccount('too many attempts, now refused', res.req.ip);
   res.set('Retry-After', String(wait));
   throw new HttpError(`too many attempts; try again in ${Math.ceil(wait / 60)} min`, 429, 'too-many-attempts');
 }
@@ -106,6 +109,7 @@ export async function setUp(req: Request, res: Response): Promise<void> {
   const given = Buffer.from(typeof code === 'string' ? code.trim().toLowerCase() : '');
   const expected = Buffer.from(setupCode);
   if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) {
+    logAccount('wrong setup code', req.ip);
     throw new HttpError('wrong setup code; it is in the server\'s log', 403);
   }
   const user = await createFirstAdmin({ username, email, password });
@@ -139,11 +143,13 @@ export async function signIn(req: Request, res: Response): Promise<void> {
   const correct = await verifyPassword(password, user?.passwordHash ?? null);
   const current = user && findUser(user.id); // may have changed meanwhile
   if (!correct || !current || !isActiveUser(current) || current.passwordHash !== user.passwordHash) {
+    logAccount(user ? `failed sign-in as ${user.username}` : 'failed sign-in with an unknown username', req.ip);
     throw new HttpError('wrong username, email or password', 401, 'wrong-login');
   }
   if (isExpired(current)) throw new HttpError('this temporary password has expired; ask an admin for a new one', 401, 'temporary-expired');
   clearAttempts([`${account}|${address}`, account], [address]);
   startSession(req, res, current);
+  logAccount(`${current.username} signed in`, req.ip);
 }
 
 export function signOut(req: Request, res: Response, everywhere = false): void {
@@ -151,7 +157,10 @@ export function signOut(req: Request, res: Response, everywhere = false): void {
   const token = readToken(req);
   const user = signedInUser(req);
   if (token) endSession(token);
-  if (everywhere && user) endUserSessions(user.id);
+  if (everywhere && user) {
+    endUserSessions(user.id);
+    logAccount(`${user.username} signed out everywhere`, req.ip);
+  }
   setCookie(req, res, null);
 }
 
@@ -164,7 +173,10 @@ export async function changePassword(req: Request, res: Response): Promise<void>
   const { currentPassword, newPassword } = (req.body ?? {}) as Record<string, unknown>;
   const key = `change:${user.id}`;
   limited(res, { [key]: 10 });
-  if (!(await verifyPassword(currentPassword, user.passwordHash))) throw new HttpError('the current password is wrong', 403, 'wrong-password');
+  if (!(await verifyPassword(currentPassword, user.passwordHash))) {
+    logAccount(`${user.username}: wrong current password when changing it`, req.ip);
+    throw new HttpError('the current password is wrong', 403, 'wrong-password');
+  }
   const problem = passwordProblem(newPassword);
   if (problem) throw new HttpError(problem, 400);
   if (newPassword === currentPassword) throw new HttpError('choose a different password', 400);
@@ -175,5 +187,6 @@ export async function changePassword(req: Request, res: Response): Promise<void>
   });
   clearAttempts([key]);
   endUserSessions(user.id);
+  logAccount(`${user.username} changed their password`, req.ip);
   setCookie(req, res, createSession(user.id));
 }

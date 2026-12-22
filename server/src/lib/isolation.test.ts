@@ -442,6 +442,24 @@ describe('isolation', () => {
     assert.equal((await call('POST', '/notes', { cookie, body: { title: 'still fine' } })).status, 201);
   });
 
+  test('the account log says who did what, never a secret', async () => {
+    const bossId = await account('boss', { role: 'admin' });
+    const boss = cookieFor(bossId);
+    const made = await call('POST', '/users', { cookie: boss, body: { username: 'an' } });
+    await signIn('an', 'wrong password here');
+    await signIn('MyPassw0rd-typed-here');
+    await signIn('boss');
+    await call('PATCH', `/users/${made.body.account.id}`, { cookie: boss, body: { disabled: true } });
+    await call('DELETE', `/users/${made.body.account.id}`, { cookie: boss });
+    const file = path.join(home, 'logs', 'accounts.log');
+    const log = fs.readFileSync(file, 'utf8');
+    for (const line of [/ an \(user\) added by boss$/m, / failed sign-in as an from 127/, / failed sign-in with an unknown username from /, / boss signed in from /, / an: disabled by boss$/m, / an deleted by boss$/m]) assert.match(log, line);
+    for (const secret of [made.body.temporaryPassword, PASSWORD, 'wrong password', 'MyPassw0rd', 'scrypt']) assert.ok(!log.includes(secret));
+    assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+    for (let i = 0; i < 40; i++) await signIn('an', 'x');
+    assert.equal(fs.readFileSync(file, 'utf8').match(/too many attempts/g)!.length, 1);
+  });
+
   test('users.json that can’t be read never reopens setup', async () => {
     await account('an');
     fs.writeFileSync(path.join(home, 'users.json'), '{oops');

@@ -10,6 +10,7 @@ import { pathToFileURL } from 'node:url';
 import { HttpError } from './lib/httpError.js';
 import { ChangedElsewhereError } from './lib/editGuard.js';
 import { getJotaMode, getPort } from './lib/jotaHome.js';
+import { setPageHeaders } from './lib/appHeaders.js';
 import { appVersion } from './lib/launcher.js';
 import { localRequestGuard } from './lib/localRequestGuard.js';
 import { runAsUser } from './lib/context.js';
@@ -124,12 +125,13 @@ export function createApp() {
   // Vite's own dev server serves the client instead and this is unset.
   const clientDistDir = process.env.CLIENT_DIST_DIR;
   if (clientDistDir) {
-    app.use(express.static(clientDistDir));
+    app.use(express.static(clientDistDir, { setHeaders: (res, file) => file.endsWith('.html') && setPageHeaders(res) }));
     // SPA fallback: a hard refresh (or a window opened on a deep link)
     // on a client-side route like /projects/foo has no matching static
     // file — hand it index.html so react-router can take over, exactly
     // like Vite's dev server already does for the same paths.
     app.get(/^\/(?!api\/).*/, (_req, res) => {
+      setPageHeaders(res);
       res.sendFile(path.join(clientDistDir, 'index.html'));
     });
   }

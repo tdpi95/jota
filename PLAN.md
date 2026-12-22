@@ -241,6 +241,10 @@ Server mode only. Setup guide: [docs/self-hosting.md](docs/self-hosting.md).
 
 **Deployment.** `Dockerfile` (non-root, git and ssh), `docker-compose.yml` with Caddy for HTTPS; jota's own port isn't published.
 
+**Account log** (`lib/accountLog.ts`): sign-ins, failed attempts, password and account changes, and assistants connecting go to the server's output and `JOTA_HOME/logs/accounts.log` (two files of 5 MB at most; `jota users log` prints it). It never holds a password, code or token, nor what was typed as an unknown username, which may have been a password.
+
+**Page policy** (`lib/appHeaders.ts`, both modes): the app's pages carry a content security policy. Scripts only from jota itself, so none inline; requests only to jota and the two weather services; no framing. Images may come from anywhere, since notes can show remote ones. A feature that calls a new outside address from the browser must add it there. Vite's dev server doesn't send the policy, so check such a change with the built app.
+
 ## Concurrent writes — milestone 22
 
 The app on several devices and several assistants can edit the same content. Two separate problems:

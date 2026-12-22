@@ -466,13 +466,13 @@ Sources: [Basic Memory README](https://raw.githubusercontent.com/basicmachines-c
 
 - HTTPS only outside `localhost`; `Secure` cookies; HSTS at the proxy.
 - No CORS headers on `/api`; CORS on `/mcp` and `/.well-known/*` only as the MCP spec requires.
-- Security headers (CSP aligned with markdown preview's `html: false`, `X-Content-Type-Options`, `frame-ancestors 'none'`). Serve attachments with `Content-Disposition: attachment` for anything not an image/PDF, so an uploaded `.html` can't run script on jota's origin.
+- *(Built 2026-12-22, for the app's pages in both modes.)* Security headers (CSP aligned with markdown preview's `html: false`, `X-Content-Type-Options`, `frame-ancestors 'none'`). Serve attachments with `Content-Disposition: attachment` for anything not an image/PDF, so an uploaded `.html` can't run script on jota's origin.
 - Accounts are isolated as in 6.2's table; the every-route isolation test runs in the normal suite.
 - Workspace paths confined to the user's folder (`realpath` check, symlinks refused); attachment path checks already exist, re-audit for server mode.
 - Tokens and refresh tokens stored hashed; never logged; constant-time compare.
 - Bot tokens, calendar links and the paired chat id live in the user's config folder, never in a workspace or its git history; request URLs are redacted in logs (Zalo puts the token in the path). Messages from unpaired chats are dropped. The Telegram webhook route has a separate path and secret per account, and is unauthenticated otherwise, like login, setup and health: it checks the secret header, is rate-limited, and exists only while webhook mode is on.
 - Local mode binds to loopback only. The folder browser and open-in-OS routes exist only in local mode. Binding to anything else turns login on.
-- Git history is the audit log of every write, now with the client name in the origin tag. Account actions (login, add, reset, disable) go to a server log without secrets.
+- Git history is the audit log of every write, now with the client name in the origin tag. Account actions (login, add, reset, disable) go to a server log without secrets *(built 2026-12-22, `jota users log`)*.
 - Backups: `/data` volume snapshots, plus the existing git-remote/WebDAV providers pushing off-box. The planned `.jota/backups/*.zip` job (milestone 18 leftover) becomes more valuable here.
 - Rate limits on login, `/oauth/token`, `/oauth/register` (DCR is open by design; cap registrations and expire unused clients).
 - Private items (Phase 4) are filtered in the service layer used by MCP, not in each tool, so a new tool can't forget the check; a test runs every read tool against a private fixture.

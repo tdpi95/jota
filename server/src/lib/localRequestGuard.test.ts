@@ -1,8 +1,11 @@
 // Milestone 40: Host/Origin guard, no CORS headers, upload size cap.
 
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
 import { isLoopbackHost, isOwnOrigin } from './localRequestGuard.js';
@@ -148,4 +151,27 @@ describe('local request guard over HTTP', () => {
     assert.equal(res.status, 413);
     assert.match(JSON.parse(res.body).error, /1 MB upload limit/);
   });
+});
+
+test('the app’s own pages carry the content security policy', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jota-dist-'));
+  fs.writeFileSync(path.join(dir, 'index.html'), '<p>app</p>');
+  fs.writeFileSync(path.join(dir, 'app.js'), '1');
+  const saved = process.env.CLIENT_DIST_DIR;
+  process.env.CLIENT_DIST_DIR = dir;
+  const app = createApp().listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => app.once('listening', () => resolve()));
+  const { port } = app.address() as AddressInfo;
+  try {
+    for (const page of ['/', '/index.html', '/projects/foo']) {
+      const reply = await rawRequest(port, { path: page, headers: { Host: `127.0.0.1:${port}` } });
+      assert.equal(reply.status, 200);
+      assert.match(String(reply.headers['content-security-policy']), /script-src 'self';.*frame-ancestors 'none'/, page);
+    }
+  } finally {
+    app.close();
+    if (saved === undefined) delete process.env.CLIENT_DIST_DIR;
+    else process.env.CLIENT_DIST_DIR = saved;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

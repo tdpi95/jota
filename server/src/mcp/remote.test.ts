@@ -287,7 +287,7 @@ describe('signing in (OAuth)', () => {
     assert.equal(refreshGrant(second.refresh_token, 'c_other', yes), null);
     assert.ok(refreshGrant(second.refresh_token, params.client_id, yes), 'neither spent it');
     assert.equal(grantForToken(second.access_token, Date.now() + 3601_000), null, 'expires');
-    assert.equal(refreshGrant(first.refresh_token, params.client_id, yes, Date.now() + 600_000), null);
+    assert.equal(refreshGrant(first.refresh_token, params.client_id, yes, undefined, Date.now() + 600_000), null);
     assert.equal(listGrants(an.id).length, 0);
   });
 

@@ -13,6 +13,7 @@ import { hashPassword, isPasswordHash, passwordProblem, randomCode } from '../li
 import { getAuthMethod, getWorkspacesRoot } from '../lib/serverConfig.js';
 import { endUserSessions } from '../lib/sessions.js';
 import { currentUser, isActiveUser, readUsers, writeUsers, type UserRecord, type UserRole } from '../lib/users.js';
+import { actor, logAccount } from '../lib/accountLog.js';
 import { deleteGrants } from '../lib/agentGrants.js';
 import { folderSizeOf } from '../lib/diskUsage.js';
 
@@ -155,9 +156,10 @@ async function newTemporaryPassword(): Promise<{ password: string; fields: Pick<
 /** The temporary password is returned once and never stored readable. Null
  * when a proxy signs people in. */
 export async function createAccount(input: NewAccount): Promise<{ account: AccountView; temporaryPassword: string | null }> {
-  if (getAuthMethod() === 'proxy') return { account: accountView(addUser(input, { passwordHash: null, temporaryUntil: null }, readUsers())), temporaryPassword: null };
-  const { password, fields } = await newTemporaryPassword();
-  return { account: accountView(addUser(input, fields, readUsers())), temporaryPassword: password };
+  const made = getAuthMethod() === 'proxy' ? null : await newTemporaryPassword();
+  const user = addUser(input, made?.fields ?? { passwordHash: null, temporaryUntil: null }, readUsers());
+  logAccount(`${user.username} (${user.role}) added by ${actor()}`);
+  return { account: accountView(user), temporaryPassword: made?.password ?? null };
 }
 
 /** First run: the first admin, who picks their own password. */
@@ -167,7 +169,9 @@ export async function createFirstAdmin(input: { username?: unknown; email?: unkn
   const passwordHash = await hashPassword(input.password as string);
   const users = readUsers(); // after the hashing: two requests can race
   if (users.length > 0) throw new HttpError('jota is already set up', 409);
-  return addUser({ ...input, role: 'admin', useExistingFolder: true }, { passwordHash, temporaryUntil: null }, users);
+  const user = addUser({ ...input, role: 'admin', useExistingFolder: true }, { passwordHash, temporaryUntil: null }, users);
+  logAccount(`${user.username} (admin) added with the setup code`);
+  return user;
 }
 
 /** `JOTA_ADMIN_USER` with `JOTA_ADMIN_PASSWORD_HASH` (or a proxy login):
@@ -180,7 +184,8 @@ export function createAdminFromEnv(env: NodeJS.ProcessEnv = process.env): boolea
     throw new Error('JOTA_ADMIN_USER needs JOTA_ADMIN_PASSWORD_HASH, made with `jota users hash`');
   }
   const name = login.includes('@') ? { email: login } : { username: login };
-  addUser({ ...name, role: 'admin', useExistingFolder: true }, { passwordHash: isPasswordHash(hash) ? hash : null, temporaryUntil: null }, []);
+  const user = addUser({ ...name, role: 'admin', useExistingFolder: true }, { passwordHash: isPasswordHash(hash) ? hash : null, temporaryUntil: null }, []);
+  logAccount(`${user.username} (admin) added from JOTA_ADMIN_USER`);
   return true;
 }
 
@@ -239,6 +244,13 @@ export function updateAccount(id: string, patch: AccountPatch): AccountView {
     }
     return next;
   });
+  const changes = [
+    user.email !== before.email && 'email changed',
+    user.role !== before.role && `made ${user.role}`,
+    user.disabled !== before.disabled && (user.disabled ? 'disabled' : 'enabled'),
+    user.quotaMb !== before.quotaMb && 'space limit changed',
+  ].filter(Boolean);
+  if (changes.length > 0) logAccount(`${user.username}: ${changes.join(', ')} by ${actor()}`);
   if (user.disabled) endUserSessions(id);
   if (user.disabled !== before.disabled) onActiveChange(id, !user.disabled);
   return accountView(user);
@@ -251,6 +263,7 @@ export async function resetPassword(id: string): Promise<{ account: AccountView;
   const { password, fields } = await newTemporaryPassword();
   const user = patchUser(id, () => fields);
   endUserSessions(id);
+  logAccount(`${user.username}: password reset by ${actor()}`);
   return { account: accountView(user), temporaryPassword: password };
 }
 
@@ -265,6 +278,7 @@ export function deleteAccount(id: string, deleteFiles: boolean): void {
   onActiveChange(id, false);
   writeUsers(readUsers().filter((u) => u.id !== id));
   fs.rmSync(path.join(getServerHome(), 'users', id), { recursive: true, force: true });
+  logAccount(`${user.username} deleted by ${actor()}${deleteFiles ? ', with their files' : ''}`);
   if (deleteFiles) fs.rmSync(folderOf(user.username), { recursive: true, force: true });
 }
 

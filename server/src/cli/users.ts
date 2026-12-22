@@ -1,6 +1,9 @@
 // `jota users`: accounts from the server's command line (milestone 51), for
 // scripts and for an admin who is locked out.
 
+import fs from 'node:fs';
+
+import { accountLogPath, onlyLogToFile } from '../lib/accountLog.js';
 import { getJotaMode } from '../lib/jotaHome.js';
 import { hashPassword, passwordProblem } from '../lib/password.js';
 import * as accounts from '../services/accounts.js';
@@ -12,6 +15,7 @@ const HELP = `Usage: jota users <command>
   reset <username or email>         New temporary password
   disable <username or email>       Block the account and sign it out
   enable <username or email>
+  log                               Sign-ins and account changes, newest last
   hash                              Read a password from stdin and print its
                                     hash, for JOTA_ADMIN_PASSWORD_HASH
 
@@ -40,12 +44,18 @@ export async function usersCommand(argv: string[]): Promise<number> {
     console.log(await hashPassword(password));
     return 0;
   }
-  if (!['list', 'add', 'reset', 'disable', 'enable'].includes(command)) {
+  if (!['list', 'log', 'add', 'reset', 'disable', 'enable'].includes(command)) {
     console.log(HELP);
     return command === undefined || command === 'help' ? 0 : 64;
   }
   if (getJotaMode() !== 'server') throw new Error('accounts only exist on a server: set JOTA_MODE=server and the same JOTA_HOME as the server');
 
+  onlyLogToFile();
+
+  if (command === 'log') {
+    for (const file of [`${accountLogPath()}.1`, accountLogPath()]) if (fs.existsSync(file)) process.stdout.write(fs.readFileSync(file));
+    return 0;
+  }
   if (command === 'list') {
     for (const a of accounts.listAccounts()) {
       const notes = [a.role, a.disabled && 'disabled', a.temporary && (a.temporaryExpired ? 'temporary password expired' : 'temporary password')].filter(Boolean);

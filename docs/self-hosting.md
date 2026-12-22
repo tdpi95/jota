@@ -42,6 +42,13 @@ docker compose exec jota jota users add an@example.com
 docker compose exec jota jota users reset an
 ```
 
+Sign-ins, failed attempts, password and account changes, and connected
+assistants are logged with their time and address:
+
+```bash
+docker compose exec jota jota users log
+```
+
 ## At home, on the same network
 
 Use the same address. Many routers handle this on their own. If

@@ -6,8 +6,8 @@
 // caches /api: the vault is only ever read from the running server, so
 // there's no second copy of anything to go stale.
 
-const CACHE = 'jota-shell-v1';
-const PRECACHE = ['/offline.html', '/icons/icon-192.png', '/icons/icon-512.png'];
+const CACHE = 'jota-shell-v2';
+const PRECACHE = ['/offline.html', '/offline.js', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(PRECACHE)).then(() => self.skipWaiting()));
@@ -31,6 +31,11 @@ self.addEventListener('fetch', (event) => {
   if (request.mode === 'navigate') {
     // Always the live page when the server answers; the offline page when not.
     event.respondWith(fetch(request).catch(() => caches.match('/offline.html')));
+    return;
+  }
+
+  if (url.pathname === '/offline.js') {
+    event.respondWith(fetch(request).catch(() => caches.match(request)));
     return;
   }
 

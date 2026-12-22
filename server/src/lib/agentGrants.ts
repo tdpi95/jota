@@ -136,7 +136,7 @@ export function createOAuthGrant(input: NewGrant, client: { clientId: string; re
 
 /** New tokens for a refresh token, which then counts as used. Used again
  * later, someone else has a copy: the whole sign-in ends. */
-export function refreshGrant(refreshToken: string, clientId: string, allowed: (userId: string) => boolean, now = Date.now()): TokenPair | null {
+export function refreshGrant(refreshToken: string, clientId: string, allowed: (userId: string) => boolean, onReuse: (grant: Grant) => void = () => {}, now = Date.now()): TokenPair | null {
   const store = read(now);
   const hash = hashSecret(refreshToken);
   const grant = store.grants.find((g) => g.clientId === clientId && g.refresh.some((r) => r.hash === hash));
@@ -145,6 +145,7 @@ export function refreshGrant(refreshToken: string, clientId: string, allowed: (u
   const entry = grant.refresh.find((r) => r.hash === hash)!;
   if (entry.usedAt !== null && now - entry.usedAt > REUSE_GRACE_MS) {
     write({ ...store, grants: store.grants.filter((g) => g !== grant) });
+    onReuse(grant);
     return null;
   }
   entry.usedAt ??= now;
