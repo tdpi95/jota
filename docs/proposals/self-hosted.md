@@ -384,6 +384,8 @@ Verify:
 
 ### Phase 7 — Concurrent-write safety (pull milestone 22 forward)
 
+> **Built 2026-12-22.** PLAN.md "Concurrent writes — milestone 22" is the current design; this is the original proposal. The app compares field by field instead of one version per item, and a stdio MCP server beside the app is now safe.
+
 Milestone 22 was deferred because one person on one machine rarely races themself. Self-hosting changes that: the same person on two devices plus ChatGPT plus Claude can all write. (Accounts don't add to this: two people never write to the same workspace.) In-process interleaving can't happen (sync writes, one process), but these can:
 
 - **Stale edit forms:** `TaskForm` resubmits every field, so an agent's change made while the form was open gets silently reverted. Fix with optimistic concurrency: each task/note/journal/project response carries a version (file mtime+size, or a content hash); `PATCH`/`PUT` sends `If-Match`; a mismatch is a `409` the UI turns into a "changed elsewhere — reload / overwrite" prompt. MCP updates use the same check with an optional `expectedVersion`, and the tool error tells the model to re-read.
@@ -393,6 +395,8 @@ Milestone 22 was deferred because one person on one machine rarely races themsel
 This is still milestone 22's call. The proposal only argues it must land before Phase 8 ships write access to hosted assistants.
 
 ### Phase 8 — Remote MCP (milestones 52–53)
+
+*(Built 2026-12-22, see PLAN.md "Remote agent access". Different from below: the assistant's name stays in the commit trailer, connections start with full `write`, and the OAuth part is hand-written. Checks with ChatGPT and Claude.ai on a real server are open.)*
 
 **52: Streamable HTTP transport + personal access tokens.**
 
@@ -479,7 +483,7 @@ Sources: [Basic Memory README](https://raw.githubusercontent.com/basicmachines-c
 2. **Exposure. Decided 2026-12-22: public HTTPS, also usable from the local network** at the same address, with built-in login (6.2). Hosted assistants (ChatGPT, Claude.ai) need the public address. Not chosen: a private network only (Tailscale).
 3. **Active workspace per device vs. one global.** *(Settled by decision 18: per request, in milestone 50. With several accounts a global one isn't possible.)*
 4. **Server-side time zone for reminders** (reverses the "server never decides local time" rule). Recommendation: yes. *(Done in milestone 42 with a single zone; one per user from milestone 50.)*
-5. **Hosted assistants' write access.** *(Partly decided 2026-12-19: the three scopes exist from milestone 44, set per local MCP config with `JOTA_MCP_SCOPE`, default `write`; the consent-screen default is still open for Phase 8.)* Three scopes: `read`, `propose` (memory writes wait in an inbox for your approval) and `write`. Recommendation: the consent screen defaults to `propose`; `write` is an explicit choice per grant.
+5. **Hosted assistants' write access.** *(Partly decided 2026-12-19: the three scopes exist from milestone 44, set per local MCP config with `JOTA_MCP_SCOPE`, default `write`; decided 2026-12-22: the consent page and new tokens start at `write`.)* Three scopes: `read`, `propose` (memory writes wait in an inbox for your approval) and `write`. Recommendation: the consent screen defaults to `propose`; `write` is an explicit choice per grant.
 6. **Pull milestone 22 (concurrent-write safety) ahead of remote write access.** Recommendation: yes.
 7. **Memory storage (Phase 4):** *(Decided 2026-12-19: the new `memory/` content type.)* a new `memory/` content type, or notes with a `kind: memory` field. Recommendation: the new content type, so assistant-written facts don't clutter your notes and the recall briefing can load them cheaply. Adds a content type, so it needs a yes per CLAUDE.md.
 8. **Private boundary (Phase 4):** *(Decided 2026-12-19: both — a `private` tag and excluded projects.)* a `private` tag, excluded projects/folders, or both. Recommendation: both, with the tag as the everyday tool.

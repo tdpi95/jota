@@ -87,9 +87,9 @@ export const guardedAgents = { httpAgent: new GuardedHttpAgent(), httpsAgent: ne
 const MAX_REDIRECTS = 5;
 
 /** GET that follows redirects, each checked like the first. */
-export async function guardedGet(url: string, opts: { headers?: Record<string, string>; signal?: AbortSignal } = {}): Promise<http.IncomingMessage> {
+export async function guardedGet(url: string, opts: { headers?: Record<string, string>; signal?: AbortSignal; maxRedirects?: number } = {}): Promise<http.IncomingMessage> {
   let target = new URL(url);
-  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+  for (let hop = 0; hop <= (opts.maxRedirects ?? MAX_REDIRECTS); hop++) {
     if (target.protocol !== 'https:' && target.protocol !== 'http:') throw new Error('unsupported redirect');
     const secure = target.protocol === 'https:';
     const response = await new Promise<http.IncomingMessage>((resolve, reject) => {

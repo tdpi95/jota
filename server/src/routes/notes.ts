@@ -63,8 +63,8 @@ router.put('/:slug/raw', (req, res, next) => {
 router.patch('/:slug', (req, res, next) => {
   try {
     const workspace = workspaceService.getActiveWorkspaceOrThrow();
-    const { title, tags, body, newSlug } = req.body ?? {};
-    const note = noteService.updateNote(workspace.path, req.params.slug, { title, tags, body, newSlug }, 'api');
+    const { title, tags, body, newSlug, base } = req.body ?? {};
+    const note = noteService.updateNote(workspace.path, req.params.slug, { title, tags, body, newSlug, base }, 'api');
     res.json({ note });
   } catch (err) {
     next(err);

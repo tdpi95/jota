@@ -40,11 +40,11 @@ router.get('/:slug', (req, res, next) => {
 router.patch('/:slug', (req, res, next) => {
   try {
     const workspace = workspaceService.getActiveWorkspaceOrThrow();
-    const { name, description, group, color, archived, profileImage } = req.body ?? {};
+    const { name, description, group, color, archived, profileImage, base } = req.body ?? {};
     const project = projectService.updateProject(
       workspace.path,
       req.params.slug,
-      { name, description, group, color, archived, profileImage },
+      { name, description, group, color, archived, profileImage, base },
       'api',
     );
     res.json({ project });

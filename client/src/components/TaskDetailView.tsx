@@ -55,6 +55,7 @@ export default function TaskDetailView({
   function toggleChecklistItem(index: number) {
     onSave({
       checklist: task.checklist.map((item, i) => (i === index ? { ...item, done: !item.done } : item)),
+      base: { checklist: task.checklist },
     });
   }
 

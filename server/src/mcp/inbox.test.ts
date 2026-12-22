@@ -12,6 +12,7 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 
 import { readRegistry, writeRegistry } from '../lib/workspaces.js';
 import { getInbox } from '../services/inbox.js';
+import { getJournalEntry, linkTask } from '../services/journal.js';
 import { createProject, getProject } from '../services/projects.js';
 import { createTask } from '../services/tasks.js';
 import { addWorkspace } from '../services/workspaces.js';
@@ -116,4 +117,45 @@ test('recurring tasks over MCP: create with a rule, complete, one next occurrenc
   assert.deepEqual([done.id, done.status, next.status, next.every], [task.id, 'done', 'todo', '3 days!']);
   assert.ok(next.series && next.series === done.series);
   assert.match(await callError(client, 'update_task', { projectSlug: 'home', taskId: next.id, every: 'fortnight' }), /every must be a rule/);
+});
+
+test('an assistant working from an old version is told to read again (milestone 22)', async () => {
+  const s = setup();
+  createProject(s.ws, { name: 'Home' });
+  const task = createTask(s.ws, 'home', { text: 'Paint', description: 'white' });
+  const hidden = createTask(s.ws, 'home', { text: 'Secret', tags: ['private'] });
+  const client = await connect(s);
+  type Versioned = { version: string; tasks: { id: string; version: string }[] };
+
+  const project = await call<Versioned>(client, 'get_project', { slug: 'home' });
+  const seen = project.tasks[0].version;
+  const target = { projectSlug: 'home', taskId: task.id };
+  const updated = await call<{ version: string }>(client, 'update_task', { ...target, description: 'blue', expectedVersion: seen });
+  assert.match(await callError(client, 'update_task', { ...target, description: 'red', expectedVersion: seen }), /Read it again/);
+  assert.equal(getProject(s.ws, 'home').tasks[0].description, 'blue');
+  // What an update returns works for the next one.
+  await call(client, 'update_task', { ...target, description: 'red', expectedVersion: updated.version });
+  await call(client, 'update_project', { slug: 'home', description: 'x', expectedVersion: project.version });
+
+  const note = await call<{ slug: string }>(client, 'create_note', { title: 'N', body: 'one' });
+  const read = await call<{ version: string }>(client, 'get_note', { slug: note.slug });
+  const edited = await call<{ version: string }>(client, 'update_note', { slug: note.slug, body: 'two', expectedVersion: read.version });
+  assert.match(await callError(client, 'update_note', { slug: note.slug, body: 'three', expectedVersion: read.version }), /Read it again/);
+  await call(client, 'update_note', { slug: note.slug, tags: ['private'], expectedVersion: edited.version });
+
+  // A day not written yet has a version too, and one with a hidden link still matches.
+  const date = '2027-01-01';
+  const empty = await call<{ version: string }>(client, 'get_journal_entry', { date });
+  linkTask(s.ws, '2027', date, hidden.id);
+  assert.match(await callError(client, 'upsert_journal_entry', { date, body: 'b', expectedVersion: empty.version }), /Read it again/);
+  const day = await call<{ version: string }>(client, 'get_journal_entry', { date });
+  await call(client, 'upsert_journal_entry', { date, body: 'b', linkedTasks: [task.id], expectedVersion: day.version });
+  assert.deepEqual(getJournalEntry(s.ws, '2027', date).frontmatter.linkedTasks, [task.id, hidden.id]);
+
+  const { memory } = await call<{ memory: { slug: string } }>(client, 'remember', { type: 'fact', description: 'Has a cat' });
+  const known = await call<{ version: string }>(client, 'get_memory', { slug: memory.slug });
+  await call(client, 'update_memory', { slug: memory.slug, body: 'Named Miu', expectedVersion: known.version });
+  assert.match(await callError(client, 'update_memory', { slug: memory.slug, body: 'x', expectedVersion: known.version }), /Read it again/);
+  const proposer = await connect(s, 'propose');
+  assert.match(await callError(proposer, 'update_memory', { slug: memory.slug, body: 'x', expectedVersion: known.version }), /Read it again/);
 });

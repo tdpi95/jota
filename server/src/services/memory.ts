@@ -22,6 +22,8 @@ import { ENCRYPTED_TOKEN_GUARD_MESSAGE, isMcpOrigin, missingEncryptedTokens } fr
 import { slugify } from '../lib/slug.js';
 import { commitChange } from '../lib/vaultGit.js';
 import type { MemoryFrontmatter, MemoryType } from '../types.js';
+import { locked } from '../lib/vaultLock.js';
+import { guardEdit, type EditGuard } from '../lib/editGuard.js';
 
 export class MemoryServiceError extends HttpError {
   constructor(message: string, statusCode: number) {
@@ -55,7 +57,7 @@ export interface MemoryInput {
   validUntil?: string | null;
 }
 
-export interface UpdateMemoryInput extends MemoryInput {
+export interface UpdateMemoryInput extends MemoryInput, EditGuard {
   /** Explicit rename of the file, like notes' `newSlug`. */
   newSlug?: string;
 }
@@ -326,7 +328,7 @@ export type RememberResult =
  * nothing and returns them, so the caller updates one instead of piling up
  * near-copies. `pending` writes a proposal for the inbox (propose scope).
  */
-export function createMemory(
+export const createMemory = locked(function createMemory(
   workspacePath: string,
   input: MemoryInput,
   writer: MemoryWriter,
@@ -352,11 +354,13 @@ export function createMemory(
   const parsed = { frontmatter, body };
   commitFiles(workspacePath, [{ slug, parsed }], [], writer.origin, `${opts.pending ? 'propose_memory' : 'remember'} ${slug}`);
   return { created: true, memory: { slug, frontmatter, body } };
-}
+});
 
 /** Applies `input` to `parsed` in place; fields left out keep their value. */
-function applyUpdate(workspacePath: string, slug: string, parsed: ParsedMemoryFile, input: UpdateMemoryInput, origin: string): void {
+function applyUpdate(workspacePath: string, slug: string, parsed: ParsedMemoryFile, edit: UpdateMemoryInput, origin: string): void {
   const fm = parsed.frontmatter;
+  const { type, description, tags, validUntil, supersedes } = fm;
+  const input = guardEdit('This memory', edit, { type, description, tags, validUntil, supersedes, body: parsed.body }, { slug, frontmatter: fm, body: parsed.body });
   if (input.type !== undefined) fm.type = cleanType(input.type);
   if (input.description !== undefined) fm.description = cleanDescription(input.description);
   if (input.tags !== undefined) fm.tags = cleanTags(input.tags);
@@ -372,7 +376,7 @@ function applyUpdate(workspacePath: string, slug: string, parsed: ParsedMemoryFi
 }
 
 /** `update_memory` / `PATCH /api/memory/:slug`: edits in place. */
-export function updateMemory(workspacePath: string, slug: string, input: UpdateMemoryInput, writer: MemoryWriter): Memory {
+export const updateMemory = locked(function updateMemory(workspacePath: string, slug: string, input: UpdateMemoryInput, writer: MemoryWriter): Memory {
   const parsed = loadMemoryFile(workspacePath, slug);
   applyUpdate(workspacePath, slug, parsed, input, writer.origin);
   parsed.frontmatter.source = writer.source;
@@ -392,20 +396,20 @@ export function updateMemory(workspacePath: string, slug: string, input: UpdateM
   const message = target !== slug ? `rename_memory ${slug} -> ${target}` : `update_memory ${slug}`;
   commitFiles(workspacePath, [{ slug: target, parsed }], target !== slug ? [slug] : [], writer.origin, message);
   return { slug: target, frontmatter: parsed.frontmatter, body: parsed.body };
-}
+});
 
 /** `forget` / `DELETE /api/memory/:slug`: removes the file (git keeps it). */
-export function deleteMemory(workspacePath: string, slug: string, writer: Pick<MemoryWriter, 'origin'>): void {
+export const deleteMemory = locked(function deleteMemory(workspacePath: string, slug: string, writer: Pick<MemoryWriter, 'origin'>): void {
   if (!fs.existsSync(memoryFilePath(workspacePath, slug))) throw notFound(workspacePath, slug);
   commitFiles(workspacePath, [], [slug], writer.origin, `forget ${slug}`);
-}
+});
 
 // ---------------------------------------------------------------- proposals (propose scope)
 
 /** An update under propose scope: a pending copy with the change applied,
  * superseding the original. Approving it makes it the active memory and the
  * original history. */
-export function proposeUpdate(workspacePath: string, slug: string, input: UpdateMemoryInput, writer: MemoryWriter): Memory {
+export const proposeUpdate = locked(function proposeUpdate(workspacePath: string, slug: string, input: UpdateMemoryInput, writer: MemoryWriter): Memory {
   const original = loadMemoryFile(workspacePath, slug);
   if (original.frontmatter.status === 'pending') {
     throw new MemoryServiceError(`"${slug}" is itself a pending proposal; it can only be approved or rejected in the Memory page`, 409);
@@ -417,10 +421,10 @@ export function proposeUpdate(workspacePath: string, slug: string, input: Update
   const target = uniqueSlug(workspacePath, parsed.frontmatter.description);
   commitFiles(workspacePath, [{ slug: target, parsed }], [], writer.origin, `propose_memory ${target} (update ${slug})`);
   return { slug: target, frontmatter: parsed.frontmatter, body: parsed.body };
-}
+});
 
 /** A forget under propose scope: a pending deletion marker. */
-export function proposeForget(workspacePath: string, slug: string, writer: MemoryWriter): Memory {
+export const proposeForget = locked(function proposeForget(workspacePath: string, slug: string, writer: MemoryWriter): Memory {
   const original = loadMemoryFile(workspacePath, slug);
   if (original.frontmatter.status === 'pending') {
     throw new MemoryServiceError(`"${slug}" is itself a pending proposal; it can only be approved or rejected in the Memory page`, 409);
@@ -441,7 +445,7 @@ export function proposeForget(workspacePath: string, slug: string, writer: Memor
   const target = uniqueSlug(workspacePath, `forget ${slug}`);
   commitFiles(workspacePath, [{ slug: target, parsed: { frontmatter, body: '' } }], [], writer.origin, `propose_forget ${slug}`);
   return { slug: target, frontmatter, body: '' };
-}
+});
 
 function loadPending(workspacePath: string, slug: string): ParsedMemoryFile {
   const parsed = loadMemoryFile(workspacePath, slug);
@@ -451,7 +455,7 @@ function loadPending(workspacePath: string, slug: string): ParsedMemoryFile {
 
 /** `POST /api/memory/:slug/approve`: one commit. A forget marker deletes
  * itself and the memory it names; anything else becomes active. */
-export function approveMemory(workspacePath: string, slug: string, origin = 'api'): Memory | null {
+export const approveMemory = locked(function approveMemory(workspacePath: string, slug: string, origin = 'api'): Memory | null {
   const parsed = loadPending(workspacePath, slug);
   const target = parsed.frontmatter.supersedes;
   if (parsed.frontmatter.proposal === 'forget') {
@@ -463,10 +467,10 @@ export function approveMemory(workspacePath: string, slug: string, origin = 'api
   parsed.frontmatter.updated = new Date().toISOString();
   commitFiles(workspacePath, [{ slug, parsed }], [], origin, `approve_memory ${slug}`);
   return { slug, frontmatter: parsed.frontmatter, body: parsed.body };
-}
+});
 
 /** `POST /api/memory/:slug/reject`: deletes the proposal. */
-export function rejectMemory(workspacePath: string, slug: string, origin = 'api'): void {
+export const rejectMemory = locked(function rejectMemory(workspacePath: string, slug: string, origin = 'api'): void {
   loadPending(workspacePath, slug);
   commitFiles(workspacePath, [], [slug], origin, `reject_memory ${slug}`);
-}
+});

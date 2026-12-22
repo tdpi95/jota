@@ -88,6 +88,22 @@ A workspace that contains symbolic links is refused.
   unless an admin lists the host in Settings → Users.
 - Each person connects their own Telegram or Zalo bot.
 
+## AI assistants
+
+Each person connects their own, in **Settings → Agent access**, and can revoke
+them there at any time. An assistant only reaches the account that connected it.
+
+- **ChatGPT, Claude.ai**: add a custom connector with
+  `https://jota.example.com/mcp`. You're sent to jota to sign in and choose what
+  it may do. The server must be reachable from the internet.
+- **Claude Code, Codex, Cursor**: make an access token in the same place and
+  paste the config shown with it. Claude Code can also sign in: add the address
+  without a token.
+- **On the server itself**: `jota mcp --user an`.
+
+New connections may read and write by default. "Propose memories" and "Read
+only" are the narrower choices.
+
 ## Backups
 
 Everything is in two Docker volumes. `workspaces` holds the markdown files and
@@ -128,6 +144,10 @@ and `JOTA_ADMIN_USER`. jota then believes the username or email in the
 `JOTA_TRUSTED_PROXY`. Each person still needs a jota account. Your proxy must
 remove that header from incoming requests, and nothing else may be able to
 reach jota's port from those addresses.
+
+For AI assistants to connect, the proxy must let `/mcp`, `/.well-known/`,
+`/oauth/token`, `/oauth/register` and `/oauth/revoke` through without its
+login. They bring jota's own token instead.
 
 ### Without Docker
 

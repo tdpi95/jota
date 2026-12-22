@@ -439,7 +439,8 @@ const HELP = `Usage: jota [command]
   logs [-f]   Print the server log (-f: keep following it)
   install     Start jota at login and add it to the app menu
   uninstall   Undo install and stop jota
-  mcp         Run the MCP server on stdio (for Claude Code, Claude Desktop, ...)
+  mcp         Run the MCP server on stdio (for Claude Code, Claude Desktop, ...);
+              on a server, add --user <name>
   users ...   Manage accounts on a server (jota users help)
   version     Print the version
 

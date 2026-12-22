@@ -111,10 +111,10 @@ function FirstPasswordForm({ onDone }: { onDone: () => void }) {
   );
 }
 
-function AuthCard({ title, intro, children }: { title: string; intro: string; children?: ReactNode }) {
+export function AuthCard({ title, intro, wide = false, children }: { title: string; intro: string; wide?: boolean; children?: ReactNode }) {
   return (
     <main className="auth-screen">
-      <div className="modal auth-card">
+      <div className={wide ? 'modal auth-card auth-card-wide' : 'modal auth-card'}>
         <img src="/icons/icon-192.png" alt="" width={48} height={48} />
         <h1>{title}</h1>
         <p className="empty-note">{intro}</p>

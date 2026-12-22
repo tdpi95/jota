@@ -1,25 +1,22 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 
-import { registerPendingSave } from '../lib/workspaceScope';
 import * as api from '../api/client';
 import Backlinks from '../components/Backlinks';
+import { ConflictBanner } from '../components/ConflictDialog';
 import HistoryPanel from '../components/HistoryPanel';
 import NoteBodyEditor from '../components/NoteBodyEditor';
 import { VIEW_MODE_ICONS } from '../components/ViewModeToggle';
 import RawFileRepair, { isUnparsableFileError } from '../components/RawFileRepair';
 import TagInput from '../components/TagInput';
 import { formatTimestamp } from '../lib/date';
+import { useAutosave } from '../lib/useAutosave';
+import type { Note } from '../types';
 
-// Same reasoning/default as JournalDayPage's autosave — every autosave is
-// also a git commit (the undo mechanism), so a short fixed delay would fire
-// on every normal thinking pause. This is only the value shown before the
-// shared `autosaveIntervalPreference` has loaded; it must match that
-// preference's own server-side default (30s) or the debounce would visibly
-// jump once the real value arrives.
-const DEFAULT_AUTOSAVE_DELAY_MS = 30_000;
+const editable = (note: Note) => ({ title: note.frontmatter.title, tags: note.frontmatter.tags, body: note.body });
+const EMPTY = { title: '', tags: [] as string[], body: '' };
 
 export default function NoteDetailPage() {
   const { slug } = useParams();
@@ -38,17 +35,22 @@ function NoteDetailPageInner({ slug }: { slug: string }) {
   const queryClient = useQueryClient();
 
   const noteQuery = useQuery({ queryKey: ['note', slug], queryFn: () => api.getNote(slug) });
-  const autosaveIntervalQuery = useQuery({ queryKey: ['autosaveIntervalPreference'], queryFn: api.getAutosaveIntervalPreference });
-  const autosaveDelayMsRef = useRef(DEFAULT_AUTOSAVE_DELAY_MS);
-  autosaveDelayMsRef.current = autosaveIntervalQuery.data ? autosaveIntervalQuery.data.autosaveIntervalSeconds * 1000 : DEFAULT_AUTOSAVE_DELAY_MS;
-
-  const [title, setTitle] = useState('');
-  const [tags, setTags] = useState<string[]>([]);
-  const [body, setBody] = useState('');
-  // Same 'unsaved' (waiting out the debounce) vs 'saving' (PUT in flight)
-  // split, for the same reason as JournalDayPage: labeling the whole
-  // debounce window "Saving…" reads as stuck once the interval grows.
-  const [saveState, setSaveState] = useState<'idle' | 'unsaved' | 'saving' | 'saved'>('idle');
+  const loaded = useMemo(() => noteQuery.data && editable(noteQuery.data.note), [noteQuery.data]);
+  const autosave = useAutosave({
+    path: `/notes/${slug}`,
+    label: loaded?.title ?? slug,
+    empty: EMPTY,
+    loaded,
+    // A blank title is never saved; the last one stands.
+    prepare: (values, base) => (values.title.trim() ? values : { ...values, title: base.title }),
+    save: async (values, base) => {
+      const result = await api.updateNote(slug, { ...values, base });
+      queryClient.setQueryData(['note', slug], result);
+      queryClient.invalidateQueries({ queryKey: ['notes'] });
+      return editable(result.note);
+    },
+  });
+  const { title, tags, body } = autosave.values;
   // Filename/slug editing — a separate, explicit action from the
   // continuous title/tags/body autosave above: unlike those, a rename
   // moves the actual file on disk, so it commits only when the user
@@ -57,87 +59,6 @@ function NoteDetailPageInner({ slug }: { slug: string }) {
   const [editingSlug, setEditingSlug] = useState(false);
   const [slugDraft, setSlugDraft] = useState(slug);
   const [slugError, setSlugError] = useState<string | null>(null);
-
-  // `dirty` is set only by the edit handlers below, never inferred by
-  // diffing against loaded data — same race JournalDayPage's own comment
-  // documents (the load-sync effect and the debounce-scheduling effect can't
-  // both react to the same state change safely).
-  const dirtyRef = useRef(false);
-  const latestRef = useRef({ title: '', tags: [] as string[], body: '' });
-  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  latestRef.current = { title, tags, body };
-
-  useEffect(() => {
-    if (noteQuery.data && !dirtyRef.current) {
-      setTitle(noteQuery.data.note.frontmatter.title);
-      setTags(noteQuery.data.note.frontmatter.tags);
-      setBody(noteQuery.data.note.body);
-    }
-  }, [noteQuery.data]);
-
-  const saveMutation = useMutation({
-    mutationFn: (input: api.UpdateNoteInput) => api.updateNote(slug, input),
-    onSuccess: (result) => {
-      setSaveState('saved');
-      queryClient.setQueryData(['note', slug], result);
-      queryClient.invalidateQueries({ queryKey: ['notes'] });
-    },
-    // Still unsaved, so a reload of the data can't replace it, and signing
-    // in again (or the next edit) saves it.
-    onError: () => {
-      dirtyRef.current = true;
-      setSaveState('unsaved');
-    },
-  });
-
-  function scheduleSave(nextTitle: string, nextTags: string[], nextBody: string) {
-    dirtyRef.current = true;
-    setSaveState('unsaved');
-    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-    saveTimerRef.current = setTimeout(() => {
-      dirtyRef.current = false;
-      setSaveState('saving');
-      saveMutation.mutate({ title: nextTitle, tags: nextTags, body: nextBody });
-    }, autosaveDelayMsRef.current);
-  }
-
-  function handleTitleChange(next: string) {
-    setTitle(next);
-    scheduleSave(next, tags, body);
-  }
-  function handleTagsChange(next: string[]) {
-    setTags(next);
-    scheduleSave(title, next, body);
-  }
-  function handleBodyChange(next: string) {
-    setBody(next);
-    scheduleSave(title, tags, next);
-  }
-
-  // Flush a pending edit on navigate-away — same reasoning/pattern as
-  // JournalDayPage: without this, an edit made just before leaving is
-  // dropped when unmount clears the pending debounce timer before it fires.
-  useEffect(() => {
-    const flush = async () => {
-      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-      if (!dirtyRef.current) return;
-      dirtyRef.current = false;
-      const latest = latestRef.current;
-      const trimmedTitle = latest.title.trim();
-      if (!trimmedTitle) return; // never flush a blank title; the last valid one stands
-      await api.updateNote(slug, { title: trimmedTitle, tags: latest.tags, body: latest.body }).catch((err) => {
-        console.error('failed to flush note autosave on navigation:', err);
-        dirtyRef.current = true;
-      });
-      setSaveState(dirtyRef.current ? 'unsaved' : 'saved');
-    };
-    const unregister = registerPendingSave(flush);
-    return () => {
-      unregister();
-      void flush();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   const renameMutation = useMutation({
     mutationFn: (input: api.UpdateNoteInput) => api.updateNote(slug, input),
@@ -154,7 +75,7 @@ function NoteDetailPageInner({ slug }: { slug: string }) {
     },
   });
 
-  function commitSlugEdit() {
+  async function commitSlugEdit() {
     const nextSlug = slugDraft.trim();
     setEditingSlug(false);
     if (!nextSlug || nextSlug === slug) {
@@ -162,19 +83,19 @@ function NoteDetailPageInner({ slug }: { slug: string }) {
       setSlugError(null);
       return;
     }
-    // Cancel any pending autosave and fold its latest values into the same
-    // rename request — the old file is about to be removed, so a separately
-    // scheduled autosave firing afterward against the old slug would 404.
-    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-    dirtyRef.current = false;
-    const latest = latestRef.current;
     setSlugError(null);
-    renameMutation.mutate({ newSlug: nextSlug, title: latest.title, tags: latest.tags, body: latest.body });
+    // Pending text first: it can't be saved under the old name afterwards.
+    if (!(await autosave.flush())) {
+      setSlugError(t('noteDetail.renameUnsaved'));
+      return;
+    }
+    renameMutation.mutate({ newSlug: nextSlug });
   }
 
   const deleteMutation = useMutation({
     mutationFn: () => api.deleteNote(slug),
     onSuccess: () => {
+      autosave.discard();
       queryClient.invalidateQueries({ queryKey: ['notes'] });
       navigate('/notes');
     },
@@ -185,9 +106,7 @@ function NoteDetailPageInner({ slug }: { slug: string }) {
     // back the new shape — refetch rather than setQueryData (HistoryPanel's
     // own convention).
     // A pending edit would otherwise hide the reverted text, then overwrite it.
-    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-    dirtyRef.current = false;
-    setSaveState('idle');
+    autosave.discard();
     queryClient.invalidateQueries({ queryKey: ['note', slug] });
     queryClient.invalidateQueries({ queryKey: ['notes'] });
   }
@@ -223,11 +142,13 @@ function NoteDetailPageInner({ slug }: { slug: string }) {
         {t('noteDetail.allNotes')}
       </Link>
 
+      <ConflictBanner fields={autosave.conflict} onResolve={autosave.resolve} />
+
       <div className="note-detail-head">
         <input
           className="note-title-input"
           value={title}
-          onChange={(e) => handleTitleChange(e.target.value)}
+          onChange={(e) => autosave.change({ title: e.target.value })}
           placeholder={t('noteDetail.titlePlaceholder')}
         />
         <button
@@ -281,14 +202,14 @@ function NoteDetailPageInner({ slug }: { slug: string }) {
       </div>
 
       <div className="journal-tags">
-        <TagInput value={tags} onChange={handleTagsChange} placeholder={t('noteDetail.tagPlaceholder')} />
+        <TagInput value={tags} onChange={(next) => autosave.change({ tags: next })} placeholder={t('noteDetail.tagPlaceholder')} />
       </div>
 
-      <NoteBodyEditor body={body} onChange={handleBodyChange} disabled={noteQuery.isLoading} forceEdit={forceEdit} />
+      <NoteBodyEditor body={body} onChange={(next) => autosave.change({ body: next })} disabled={noteQuery.isLoading} forceEdit={forceEdit} />
       <div className="journal-save-status">
-        {saveState === 'unsaved' && t('noteDetail.unsaved')}
-        {saveState === 'saving' && t('noteDetail.saving')}
-        {saveState === 'saved' && t('noteDetail.saved')}
+        {autosave.state === 'unsaved' && t('noteDetail.unsaved')}
+        {autosave.state === 'saving' && t('noteDetail.saving')}
+        {autosave.state === 'saved' && t('noteDetail.saved')}
       </div>
 
       <Backlinks kind="note" id={slug} />

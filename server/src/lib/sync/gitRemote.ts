@@ -15,6 +15,7 @@ import { execFileSync } from 'node:child_process';
 import { gitEnv, remoteGitEnv } from '../gitEnv.js';
 import { getJotaMode } from '../jotaHome.js';
 import type { PullResult, SyncStatus } from './types.js';
+import { withVaultLock } from '../vaultLock.js';
 
 /** Options for a push/pull nobody is watching (auto sync, PLAN.md "Auto
  * sync"). `unattended` makes git fail fast instead of waiting on a
@@ -104,6 +105,12 @@ export function pull(workspacePath: string, opts: GitRunOptions = {}): PullResul
     return { conflict: false }; // remote has no history for this branch yet — nothing to pull
   }
 
+  return withVaultLock(workspacePath, () => mergeFetched(workspacePath, branch));
+}
+
+/** Pull's local half: under the write lock, unlike the fetch, which can
+ * take as long as the network does. */
+function mergeFetched(workspacePath: string, branch: string): PullResult {
   // Fast path: a strict fast-forward never touches file content beyond the
   // incoming diff and can't conflict.
   try {

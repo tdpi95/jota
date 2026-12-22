@@ -5,6 +5,7 @@ import { BrowserRouter } from 'react-router-dom';
 
 import { ApiError, getActiveWorkspace, getAccentPalettePreference, getLanguagePreference, getThemePreference } from './api/client';
 import App from './App';
+import AgentConsent from './components/AgentConsent';
 import AuthScreen, { SignInAgain } from './components/AuthScreen';
 import { loadAuth } from './lib/auth';
 import { loadSystemInfo } from './lib/desktop';
@@ -69,6 +70,9 @@ async function start(): Promise<void> {
     return;
   }
 
+  // An assistant's sign-in lands here (milestone 53), outside the app.
+  const consent = auth?.mode === 'server' && window.location.pathname === '/oauth/authorize';
+
   await Promise.all([
     // Local vs. server mode (milestone 41), read synchronously by lib/desktop.ts.
     loadSystemInfo(),
@@ -91,10 +95,14 @@ async function start(): Promise<void> {
       createRoot(document.getElementById('root')!).render(
         <StrictMode>
           <QueryClientProvider client={queryClient}>
-            <BrowserRouter>
-              <App />
-              <SignInAgain />
-            </BrowserRouter>
+            {consent ? (
+              <AgentConsent />
+            ) : (
+              <BrowserRouter>
+                <App />
+                <SignInAgain />
+              </BrowserRouter>
+            )}
           </QueryClientProvider>
         </StrictMode>,
       );

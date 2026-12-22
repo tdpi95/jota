@@ -18,6 +18,8 @@ import { commitChange } from '../lib/vaultGit.js';
 import { queryJournalLinksForTask } from '../lib/index/queries.js';
 import { listProjects } from './projects.js';
 import type { JournalFrontmatter } from '../types.js';
+import { locked } from '../lib/vaultLock.js';
+import { guardEdit, type EditGuard } from '../lib/editGuard.js';
 
 export class JournalServiceError extends HttpError {
   constructor(message: string, statusCode: number) {
@@ -116,7 +118,7 @@ function writeJournalFile(workspacePath: string, date: string, parsed: ParsedJou
   commitChange(workspacePath, { origin, message, paths: [journalRelPath(date)] });
 }
 
-export interface PutJournalInput {
+export interface PutJournalInput extends EditGuard {
   tags?: string[];
   linkedTasks?: string[];
   body?: string;
@@ -134,7 +136,7 @@ export function getJournalRaw(workspacePath: string, year: string, date: string)
 /** `PUT /api/journal/:year/:date/raw` — writes `content` verbatim, but only
  * once it parses (still-broken frontmatter → the same 422, nothing
  * written). Same as notes.ts's `putNoteRaw`. */
-export function putJournalRaw(workspacePath: string, year: string, date: string, content: string, origin = 'api'): JournalEntry {
+export const putJournalRaw = locked(function putJournalRaw(workspacePath: string, year: string, date: string, content: string, origin = 'api'): JournalEntry {
   validateDate(year, date);
   if (typeof content !== 'string') throw new JournalServiceError('content must be a string', 400);
   const parsed = parseJournalFile(content);
@@ -148,14 +150,16 @@ export function putJournalRaw(workspacePath: string, year: string, date: string,
   }
   commitChange(workspacePath, { origin, message: `fix_journal_file ${date}`, paths: [journalRelPath(date)] });
   return { date, frontmatter: parsed.frontmatter, body: parsed.body };
-}
+});
 
 /** `PUT /api/journal/:year/:date` — full-replace of the given fields (PLAN.md
  * "PUT accepts linkedTasks full-replace"); fields omitted from the input
  * keep whatever the entry already had (or the default, if new). */
-export function putJournalEntry(workspacePath: string, year: string, date: string, input: PutJournalInput, origin = 'api'): JournalEntry {
+export const putJournalEntry = locked(function putJournalEntry(workspacePath: string, year: string, date: string, edit: PutJournalInput, origin = 'api'): JournalEntry {
   validateDate(year, date);
   const existing = getJournalEntry(workspacePath, year, date);
+  const { tags, linkedTasks } = existing.frontmatter;
+  const input = guardEdit('This journal entry', edit, { tags, linkedTasks, body: existing.body }, existing);
   const frontmatter: JournalFrontmatter = {
     date,
     tags: input.tags ?? existing.frontmatter.tags,
@@ -171,7 +175,7 @@ export function putJournalEntry(workspacePath: string, year: string, date: strin
 
   writeJournalFile(workspacePath, date, { frontmatter, body }, origin, `upsert_journal_entry ${date}`);
   return { date, frontmatter, body };
-}
+});
 
 /** `POST /api/journal/:year/:date/append` — adds `text` as its own
  * paragraph at the end of the day's body, creating the file if needed (the
@@ -179,7 +183,7 @@ export function putJournalEntry(workspacePath: string, year: string, date: strin
  * rather than a client get-then-PUT so it can't clobber an edit made in
  * between. Idempotent: a no-op (no write/commit) if the body already
  * contains `text` verbatim. */
-export function appendToJournalBody(workspacePath: string, year: string, date: string, text: string, origin = 'api'): JournalEntry {
+export const appendToJournalBody = locked(function appendToJournalBody(workspacePath: string, year: string, date: string, text: string, origin = 'api'): JournalEntry {
   validateDate(year, date);
   if (typeof text !== 'string' || text.trim() === '') throw new JournalServiceError('text must be a non-empty string', 400);
   const block = text.trim();
@@ -190,7 +194,7 @@ export function appendToJournalBody(workspacePath: string, year: string, date: s
   const body = trimmed === '' ? `${block}\n` : `${trimmed}\n\n${block}\n`;
   writeJournalFile(workspacePath, date, { frontmatter: existing.frontmatter, body }, origin, `append_journal_entry ${date}`);
   return { date, frontmatter: existing.frontmatter, body };
-}
+});
 
 /** The day's plan (milestone 45): replaces what's under `## Plan` in the
  * body, creating the entry or the heading if missing and leaving the rest of
@@ -198,7 +202,7 @@ export function appendToJournalBody(workspacePath: string, year: string, date: s
  * the section. No write (and no commit) when nothing would change, so a
  * cleared plan on a day with no file never creates one. An MCP write that
  * would drop an encrypted token is refused, as for every journal write. */
-export function setDailyPlan(workspacePath: string, date: string, markdown: string, origin = 'api'): JournalEntry & { plan: string | null } {
+export const setDailyPlan = locked(function setDailyPlan(workspacePath: string, date: string, markdown: string, origin = 'api'): JournalEntry & { plan: string | null } {
   validateDate(yearOf(date), date);
   if (typeof markdown !== 'string') throw new JournalServiceError('markdown must be a string', 400);
   const existing = getJournalEntry(workspacePath, yearOf(date), date);
@@ -209,12 +213,12 @@ export function setDailyPlan(workspacePath: string, date: string, markdown: stri
   }
   writeJournalFile(workspacePath, date, { frontmatter: existing.frontmatter, body }, origin, `set_daily_plan ${date}`);
   return { date, frontmatter: existing.frontmatter, body, plan: extractPlan(body) };
-}
+});
 
 /** `POST /api/journal/:year/:date/links/:taskId` — idempotent add, and
  * auto-creates the day's file if it doesn't exist yet (PLAN.md). A no-op
  * (no write/reindex/commit) if already linked. */
-export function linkTask(workspacePath: string, year: string, date: string, taskId: string, origin = 'api'): JournalEntry {
+export const linkTask = locked(function linkTask(workspacePath: string, year: string, date: string, taskId: string, origin = 'api'): JournalEntry {
   validateDate(year, date);
   const existing = getJournalEntry(workspacePath, year, date);
   if (existing.frontmatter.linkedTasks.includes(taskId)) return existing;
@@ -222,12 +226,12 @@ export function linkTask(workspacePath: string, year: string, date: string, task
   const frontmatter: JournalFrontmatter = { ...existing.frontmatter, linkedTasks: [...existing.frontmatter.linkedTasks, taskId] };
   writeJournalFile(workspacePath, date, { frontmatter, body: existing.body }, origin, `link_task ${taskId} to ${date}`);
   return { date, frontmatter, body: existing.body };
-}
+});
 
 /** `DELETE /api/journal/:year/:date/links/:taskId` — idempotent remove. A
  * no-op if the entry doesn't exist yet or the task isn't linked; there's
  * nothing to remove either way, so this never needs to create a file. */
-export function unlinkTask(workspacePath: string, year: string, date: string, taskId: string, origin = 'api'): JournalEntry {
+export const unlinkTask = locked(function unlinkTask(workspacePath: string, year: string, date: string, taskId: string, origin = 'api'): JournalEntry {
   validateDate(year, date);
   const existing = getJournalEntry(workspacePath, year, date);
   if (!existing.frontmatter.linkedTasks.includes(taskId)) return existing;
@@ -238,12 +242,12 @@ export function unlinkTask(workspacePath: string, year: string, date: string, ta
   };
   writeJournalFile(workspacePath, date, { frontmatter, body: existing.body }, origin, `unlink_task ${taskId} from ${date}`);
   return { date, frontmatter, body: existing.body };
-}
+});
 
 /** Rewrites the "Linked tasks" block of every journal entry linking `taskId`
  * after the task is renamed or deleted, as a single commit. Entries whose
  * file wouldn't change are left alone. */
-export function refreshLinkedTaskTitles(workspacePath: string, taskId: string, origin = 'api'): void {
+export const refreshLinkedTaskTitles = locked(function refreshLinkedTaskTitles(workspacePath: string, taskId: string, origin = 'api'): void {
   const changed: string[] = [];
   for (const date of queryJournalLinksForTask(workspacePath, taskId)) {
     const filePath = journalFilePath(workspacePath, date);
@@ -267,7 +271,7 @@ export function refreshLinkedTaskTitles(workspacePath: string, taskId: string, o
     console.error(`[journal] index reconcile failed for ${workspacePath}:`, (err as Error).message);
   }
   commitChange(workspacePath, { origin, message: `refresh_linked_titles ${taskId}`, paths: changed });
-}
+});
 
 /** `GET /api/journal/:year` — the one aggregate view here; reads from the
  * index rather than walking `journal/<year>/*.md` directly (PLAN.md "which

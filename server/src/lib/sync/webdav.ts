@@ -23,6 +23,7 @@ import { createClient, type FileStat, type WebDAVClient } from 'webdav';
 import { guardedAgents } from '../netGuard.js';
 import { diffHunks, merge2, merge3, type DiffHunk, type MergeChunk } from '../textMerge.js';
 import { isInFileHistory } from '../vaultGit.js';
+import { withVaultLock } from '../vaultLock.js';
 
 export interface WebDavConfig {
   url: string;
@@ -539,6 +540,18 @@ export async function push(workspacePath: string, config: WebDavConfig): Promise
   return { synced, conflicts };
 }
 
+/** Changes one local file, unless it's no longer the file the sync looked
+ * at: a sync waits on the network between looking and writing, and an edit
+ * saved meanwhile must not be overwritten. `seenMtimeMs` is undefined for a
+ * file that didn't exist. Returns whether it ran. */
+function changeLocalFile(workspacePath: string, abs: string, seenMtimeMs: number | undefined, change: () => void): boolean {
+  return withVaultLock(workspacePath, () => {
+    if (fs.statSync(abs, { throwIfNoEntry: false })?.mtimeMs !== seenMtimeMs) return false;
+    change();
+    return true;
+  });
+}
+
 export async function pull(workspacePath: string, config: WebDavConfig): Promise<WebDavSyncResult> {
   const client = createWebDavClient(config);
   const local = listLocalFiles(workspacePath);
@@ -561,15 +574,26 @@ export async function pull(workspacePath: string, config: WebDavConfig): Promise
       continue;
     }
     const abs = path.join(workspacePath, ...entry.path.split('/'));
+    const seen = local.get(entry.path);
     if (entry.remote === 'deleted') {
-      fs.rmSync(abs, { force: true });
+      if (!changeLocalFile(workspacePath, abs, seen, () => fs.rmSync(abs, { force: true }))) {
+        conflicts.push(entry.path);
+        continue;
+      }
       delete baseline[entry.path];
       removeBaseSnapshot(workspacePath, entry.path);
     } else {
-      fs.mkdirSync(path.dirname(abs), { recursive: true });
       const data = (await client.getFileContents(toRemotePath(entry.path))) as Buffer;
-      fs.writeFileSync(abs, data);
-      const mtimeMs = fs.statSync(abs).mtimeMs;
+      let mtimeMs = 0;
+      const written = changeLocalFile(workspacePath, abs, seen, () => {
+        fs.mkdirSync(path.dirname(abs), { recursive: true });
+        fs.writeFileSync(abs, data);
+        mtimeMs = fs.statSync(abs).mtimeMs;
+      });
+      if (!written) {
+        conflicts.push(entry.path);
+        continue;
+      }
       baseline[entry.path] = { localMtimeMs: mtimeMs, remoteEtag: remote.get(entry.path)! };
       writeBaseSnapshot(workspacePath, entry.path, data);
     }
@@ -774,6 +798,12 @@ export async function getConflict(workspacePath: string, config: WebDavConfig, r
   return detail;
 }
 
+const CHANGED_AGAIN: WebDavResolveResult = {
+  ok: false,
+  reason: 'changed',
+  message: 'This file changed again since the conflict was opened — reopen it to see the latest versions.',
+};
+
 /** Applies one resolution to both sides and records a fresh baseline (and
  * base snapshot) for the file. `expected` is the `version` from the
  * `getConflict` the user was looking at — if either side changed since,
@@ -790,8 +820,9 @@ export async function resolveConflict(
   const baseline = loadSyncState(workspacePath);
   const { version } = await snapshotPath(workspacePath, client, relPath, baseline);
   if (version.localMtimeMs !== expected.localMtimeMs || version.remoteEtag !== expected.remoteEtag) {
-    return { ok: false, reason: 'changed', message: 'This file changed again since the conflict was opened — reopen it to see the latest versions.' };
+    return CHANGED_AGAIN;
   }
+  const seen = version.localMtimeMs ?? undefined;
 
   const abs = path.join(workspacePath, ...relPath.split('/'));
   const remotePath = toRemotePath(relPath);
@@ -821,12 +852,15 @@ export async function resolveConflict(
     localChanged = true;
     if (version.remoteEtag !== null) {
       const data = (await client.getFileContents(remotePath)) as Buffer;
-      fs.mkdirSync(path.dirname(abs), { recursive: true });
-      fs.writeFileSync(abs, data);
+      const written = changeLocalFile(workspacePath, abs, seen, () => {
+        fs.mkdirSync(path.dirname(abs), { recursive: true });
+        fs.writeFileSync(abs, data);
+      });
+      if (!written) return CHANGED_AGAIN;
       baseline[relPath] = { localMtimeMs: fs.statSync(abs).mtimeMs, remoteEtag: version.remoteEtag };
       writeBaseSnapshot(workspacePath, relPath, data);
     } else {
-      fs.rmSync(abs, { force: true });
+      if (!changeLocalFile(workspacePath, abs, seen, () => fs.rmSync(abs, { force: true }))) return CHANGED_AGAIN;
       forget();
     }
   } else {
@@ -835,7 +869,7 @@ export async function resolveConflict(
     }
     localChanged = true;
     const data = Buffer.from(resolution.content, 'utf8');
-    fs.writeFileSync(abs, data);
+    if (!changeLocalFile(workspacePath, abs, seen, () => fs.writeFileSync(abs, data))) return CHANGED_AGAIN;
     await upload(data, fs.statSync(abs).mtimeMs);
   }
 

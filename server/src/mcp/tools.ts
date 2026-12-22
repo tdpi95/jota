@@ -28,6 +28,14 @@ import * as searchService from '../services/search.js';
 import * as taskService from '../services/tasks.js';
 import * as scheduleService from '../services/schedule.js';
 import * as todayService from '../services/today.js';
+import { versionOf } from '../lib/editGuard.js';
+
+// Hosts use these to decide when to ask the user first. Left out, a tool
+// counts as destructive and as reaching the open internet.
+const READS = { readOnlyHint: true, openWorldHint: false };
+const ADDS = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
+const CHANGES = { ...ADDS, idempotentHint: true };
+const DELETES = { ...ADDS, destructiveHint: true };
 
 const TASK_STATUS = z.enum(['todo', 'doing', 'done']);
 const TASK_PRIORITY = z.enum(['high', 'medium', 'low']);
@@ -102,6 +110,36 @@ export function parseMcpScope(value: string | undefined): McpScope {
   throw new Error(`JOTA_MCP_SCOPE must be read, propose or write (got "${value}")`);
 }
 
+const EXPECTED_VERSION = z
+  .string()
+  .optional()
+  .describe('The `version` from when you last read this item. If it changed since, nothing is saved and you are told to read it again.');
+
+/** An item with its `version`, for a later `expectedVersion`. Always from a
+ * fresh read, so it's the one the next write compares with. */
+const readTask = (workspacePath: string, projectSlug: string, taskId: string) => {
+  const task = projectService.getProject(workspacePath, projectSlug).tasks.find((t) => t.id === taskId)!;
+  return { ...task, version: versionOf(task) };
+};
+const withProjectVersions = (project: projectService.ProjectSummary) => ({
+  ...project,
+  version: versionOf(project.frontmatter),
+  tasks: project.tasks.map((task) => ({ ...task, version: versionOf(task) })),
+});
+const readNote = (workspacePath: string, slug: string) => {
+  const note = privacy.visibleNote(workspacePath, slug);
+  return { ...note, version: versionOf(note) };
+};
+/** The version covers links this connection can't see, as the write does. */
+const readJournal = (p: privacy.McpPrivacy, workspacePath: string, date: string) => ({
+  ...privacy.visibleJournalEntry(p, workspacePath, date),
+  version: versionOf(journalService.getJournalEntry(workspacePath, yearOf(date), date)),
+});
+const memoryVersion = (workspacePath: string, slug: string) => {
+  const { frontmatter, body } = memoryService.getMemory(workspacePath, slug);
+  return versionOf({ slug, frontmatter, body });
+};
+
 /** The MCP `initialize` instructions (milestone 44): how to use jota as the
  * user's memory. Hosts that pass them to the model (Claude Code does) get
  * the habit without the user setting anything up. */
@@ -119,6 +157,8 @@ export const MCP_INSTRUCTIONS = [
   'When the user asks you to note or remember to do something and the project is unclear, `create_task` it in the',
   "`inbox` project. To sort the inbox, read it with `get_project('inbox')`, then `move_task` each item to its project (and",
   '`update_task` for due dates, priority or tags); an item that is not a task becomes a note or memory, then `delete_task`.',
+  'The user and other assistants edit the same content. Before replacing a body, description or checklist, read the item and',
+  'pass its `version` as `expectedVersion`; if it changed, read it again and redo your change on the new content.',
 ].join(' ');
 
 export interface RegisterToolsOptions {
@@ -126,7 +166,16 @@ export interface RegisterToolsOptions {
   homeDir?: string;
   /** Defaults to `write`. */
   scope?: McpScope;
+  /** Runs every call; the server host's `jota mcp --user` sets it. */
+  run?: <T>(fn: () => T) => T;
+  /** Over `/mcp` (milestone 52): the connection lasts one request, so the
+   * assistant's name comes from its token, and folder paths on the server
+   * mean nothing to it. */
+  remote?: { clientName: string; onlyDefaultWorkspace: boolean; run: <T>(fn: () => T) => T };
 }
+
+/** Folders the self-heal already ran on, across `/mcp` requests. */
+const preparedRemotely = new Set<string>();
 
 /** Turns a tool call's optional `workspace` argument into a folder path
  * (milestone 39). Left out, it's the startup default — never whatever the
@@ -134,11 +183,18 @@ export interface RegisterToolsOptions {
  * mid-conversation. Named, it's looked up in the registry on every call.
  * Each folder gets the same `.jota/`/git self-heal mcp/index.ts does for the
  * default, once per process. */
-function workspaceResolver(defaultWorkspace: DefaultWorkspace, homeDir: string | undefined): (ref?: string) => string {
-  const prepared = new Set<string>([defaultWorkspace.path]);
+function workspaceResolver(defaultWorkspace: DefaultWorkspace, { homeDir, remote }: RegisterToolsOptions): (ref?: string) => string {
+  const prepared = remote ? preparedRemotely : new Set<string>([defaultWorkspace.path]);
   return (ref) => {
     let target: string;
-    if (ref === undefined || ref.trim() === '') {
+    if (remote) {
+      const own = workspaceService.listWorkspaces().find((w) => w.id === defaultWorkspace.id);
+      if (!own) throw new HttpError('the workspace this connection was set up for is gone from jota; ask the user to connect again', 409);
+      const named = ref !== undefined && ref.trim() !== '';
+      const isOwn = named && (ref.trim() === own.id || ref.trim().toLowerCase() === own.name.toLowerCase());
+      if (named && !isOwn && remote.onlyDefaultWorkspace) throw new HttpError(`this connection may only use the workspace "${own.name}"`, 403);
+      target = workspaceService.resolveWorkspaceRef(named && !isOwn ? ref : own.id).path;
+    } else if (ref === undefined || ref.trim() === '') {
       const current = defaultWorkspace.id
         ? workspaceService.listWorkspaces(homeDir).find((w) => w.id === defaultWorkspace.id)
         : undefined;
@@ -160,10 +216,12 @@ function workspaceResolver(defaultWorkspace: DefaultWorkspace, homeDir: string |
  * it, the call goes to `defaultWorkspace`. Every result passes through the
  * workspace's MCP privacy policy (services/privacy.ts). */
 export function registerTools(server: McpServer, defaultWorkspace: DefaultWorkspace, opts: RegisterToolsOptions = {}): void {
-  const ws = workspaceResolver(defaultWorkspace, opts.homeDir);
+  const ws = workspaceResolver(defaultWorkspace, opts);
   const scope = opts.scope ?? 'write';
   const canWrite = scope === 'write';
   const canProposeMemory = scope !== 'read';
+
+  const runIn = opts.remote?.run ?? opts.run ?? (<T>(fn: () => T): T => fn());
 
   interface Ctx {
     path: string;
@@ -172,7 +230,7 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
 
   /** Resolves the workspace and its privacy policy, runs `fn`, and keeps
    * hidden items' names out of any "did you mean" hint. */
-  const run = (workspace: string | undefined, fn: (ctx: Ctx) => unknown): CallToolResult => {
+  const run = (workspace: string | undefined, fn: (ctx: Ctx) => unknown): CallToolResult => runIn(() => {
     let ctx: Ctx | null = null;
     try {
       const wsPath = ws(workspace);
@@ -189,11 +247,11 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
         throw err;
       });
     }
-  };
+  });
 
   /** The MCP client's own name, sanitized (`Claude Code` → `claude-code`). */
   const clientName = (): string => {
-    const raw = server.server.getClientVersion()?.name ?? '';
+    const raw = opts.remote?.clientName ?? server.server.getClientVersion()?.name ?? '';
     return raw.toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
   };
 
@@ -209,21 +267,21 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
         'other tool uses when its `workspace` argument is left out. Pass an id or name as `workspace` to any other ' +
         'tool to read or write that workspace instead. Listing or targeting a workspace never changes what the app has open.',
       inputSchema: {},
-      annotations: { readOnlyHint: true },
+      annotations: READS,
     },
     () =>
-      wrap(() => {
+      runIn(() => wrap(() => {
         const defaultPath = ws();
         const registered = workspaceService.listWorkspaces(opts.homeDir).map((w) => ({
           id: w.id,
           name: w.name,
-          path: w.path,
+          ...(opts.remote ? {} : { path: w.path }),
           isDefault: path.resolve(w.path) === path.resolve(defaultPath),
-        }));
+        })).filter((w) => w.isDefault || !opts.remote?.onlyDefaultWorkspace);
         if (registered.some((w) => w.isDefault)) return registered;
         // JOTA_WORKSPACE pointed at a folder the app never registered.
         return [{ id: null, name: path.basename(defaultPath), path: defaultPath, isDefault: true }, ...registered];
-      }),
+      })),
   );
 
   // ------------------------------------------------------------ memory
@@ -243,7 +301,7 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
         types: z.array(CONTENT_TYPE).optional().describe('With `query`: restrict to these content types.'),
         dateRange: z.object({ from: z.string().optional(), to: z.string().optional() }).optional(),
       },
-      annotations: { readOnlyHint: true },
+      annotations: READS,
     },
     ({ query, types, dateRange, workspace }) =>
       run(workspace, (c) =>
@@ -259,14 +317,14 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
       title: 'Get memory',
       description: 'One memory by slug, with its body (longer context) and whether recall returns it.',
       inputSchema: { slug: z.string(), workspace: WORKSPACE },
-      annotations: { readOnlyHint: true },
+      annotations: READS,
     },
     ({ slug, workspace }) =>
       run(workspace, (c) => {
         const memory = memoryService.getMemory(c.path, slug);
         privacy.assertMemoryVisible(memory.frontmatter.tags, slug);
         const state = memoryService.listMemories(c.path).find((m) => m.slug === slug);
-        return { ...memory, recallable: state?.recallable ?? false, supersededBy: state?.supersededBy ?? null, expired: state?.expired ?? false };
+        return { ...memory, version: memoryVersion(c.path, slug), recallable: state?.recallable ?? false, supersededBy: state?.supersededBy ?? null, expired: state?.expired ?? false };
       }),
   );
 
@@ -278,7 +336,7 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
         'Every memory (no bodies), newest first, with `recallable`, `supersededBy`, `expired` and `status` ' +
         '(`pending` = waiting for the user to approve it). Filter by `type` or `source` (which assistant wrote it).',
       inputSchema: { type: MEMORY_TYPE.optional(), source: z.string().optional(), workspace: WORKSPACE },
-      annotations: { readOnlyHint: true },
+      annotations: READS,
     },
     ({ type, source, workspace }) =>
       run(workspace, (c) => privacy.filterMemories(memoryService.listMemories(c.path, { type, source })).map(({ body: _body, ...m }) => m)),
@@ -311,6 +369,7 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
           validUntil: DATE.optional().describe('After this date recall stops returning the memory (e.g. "on leave until March").'),
           force: z.boolean().optional().describe('Write even though related memories exist.'),
         },
+        annotations: ADDS,
       },
       ({ type, description, body, tags, supersedes, validUntil, force, workspace }) =>
         run(workspace, (c) => {
@@ -340,14 +399,17 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
           body: z.string().optional().describe(ENCRYPTED_BODY_NOTE),
           tags: z.array(z.string()).optional(),
           validUntil: DATE.nullable().optional().describe('null clears it.'),
+          expectedVersion: EXPECTED_VERSION,
         },
+        annotations: CHANGES,
       },
-      ({ slug, type, description, body, tags, validUntil, workspace }) =>
+      ({ slug, type, description, body, tags, validUntil, expectedVersion, workspace }) =>
         run(workspace, (c) => {
           privacy.assertMemoryVisible(memoryService.getMemory(c.path, slug).frontmatter.tags, slug);
-          const input = { type, description, body, tags, validUntil };
+          const input = { type, description, body, tags, validUntil, expectedVersion };
           if (scope === 'propose') return { pending: true, memory: memoryService.proposeUpdate(c.path, slug, input, writer('update_memory')) };
-          return memoryService.updateMemory(c.path, slug, input, writer('update_memory'));
+          const memory = memoryService.updateMemory(c.path, slug, input, writer('update_memory'));
+          return { ...memory, version: memoryVersion(c.path, slug) };
         }),
     );
 
@@ -357,7 +419,7 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
         title: 'Forget',
         description: `Deletes a memory that is wrong or no longer wanted. It stays in the vault's git history.${pendingNote}`,
         inputSchema: { slug: z.string(), workspace: WORKSPACE },
-        annotations: { destructiveHint: true },
+        annotations: DELETES,
       },
       ({ slug, workspace }) =>
         run(workspace, (c) => {
@@ -391,6 +453,7 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
           description: z.string().optional().describe('Free-text description.'),
           checklist: z.array(CHECKLIST_ITEM).optional().describe('Sub-task checklist items, in order.'),
         },
+        annotations: ADDS,
       },
       ({ projectSlug, text, due, priority, remind, every, tags, description, checklist, workspace }) =>
         run(workspace, (c) => {
@@ -421,18 +484,21 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
           tags: z.array(z.string()).optional(),
           checklist: z.array(CHECKLIST_ITEM).optional().describe('Full replacement of the sub-task checklist.'),
           status: TASK_STATUS.optional(),
+          expectedVersion: EXPECTED_VERSION,
         },
+        annotations: CHANGES,
       },
-      ({ projectSlug, taskId, text, description, due, priority, remind, every, tags, checklist, status, workspace }) =>
+      ({ projectSlug, taskId, text, description, due, priority, remind, every, tags, checklist, status, expectedVersion, workspace }) =>
         run(workspace, (c) => {
           privacy.assertTaskWritable(c.privacy, c.path, projectSlug, taskId);
-          return taskService.updateTask(
+          taskService.updateTask(
             c.path,
             projectSlug,
             taskId,
-            { text, description, due, priority, remind, every, tags, checklist, status },
+            { text, description, due, priority, remind, every, tags, checklist, status, expectedVersion },
             'mcp:update_task',
           );
+          return readTask(c.path, projectSlug, taskId);
         }),
     );
 
@@ -449,6 +515,7 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
           taskId: z.string(),
           toProject: z.string().describe('The project to move it to — see list_projects.'),
         },
+        annotations: CHANGES,
       },
       ({ projectSlug, taskId, toProject, workspace }) =>
         run(workspace, (c) => {
@@ -465,7 +532,7 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
         title: 'Delete task',
         description: 'Permanently removes a task from its project.',
         inputSchema: { projectSlug: z.string(), taskId: z.string(), workspace: WORKSPACE },
-        annotations: { destructiveHint: true },
+        annotations: DELETES,
       },
       ({ projectSlug, taskId, workspace }) =>
         run(workspace, (c) => {
@@ -482,7 +549,7 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
       title: 'Search tasks',
       description: 'Case-insensitive substring search over task text/description, across all projects.',
       inputSchema: { query: z.string(), workspace: WORKSPACE },
-      annotations: { readOnlyHint: true },
+      annotations: READS,
     },
     ({ query, workspace }) => run(workspace, (c) => privacy.filterTasks(c.privacy, taskService.searchTasks(c.path, query))),
   );
@@ -493,7 +560,7 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
       title: 'List open tasks',
       description: 'Every not-done (todo or doing) task across all projects, due-soonest first.',
       inputSchema: { workspace: WORKSPACE },
-      annotations: { readOnlyHint: true },
+      annotations: READS,
     },
     ({ workspace }) => run(workspace, (c) => privacy.filterTasks(c.privacy, taskService.listOpenTasks(c.path))),
   );
@@ -515,6 +582,7 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
           group: z.string().optional().describe('Left out or blank falls back to "Default". See list_projects for groups in use.'),
           color: z.string().optional().describe('Hex color, e.g. "#4f86f7". Auto-assigned if omitted.'),
         },
+        annotations: ADDS,
       },
       ({ name, description, group, color, workspace }) =>
         run(workspace, (c) => projectService.createProject(c.path, { name, description, group, color }, 'mcp:create_project')),
@@ -535,12 +603,15 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
           group: z.string().optional(),
           color: z.string().optional(),
           archived: z.boolean().optional(),
+          expectedVersion: EXPECTED_VERSION,
         },
+        annotations: CHANGES,
       },
-      ({ slug, name, description, group, color, archived, workspace }) =>
+      ({ slug, name, description, group, color, archived, expectedVersion, workspace }) =>
         run(workspace, (c) => {
           privacy.assertProjectWritable(c.privacy, slug);
-          return projectService.updateProject(c.path, slug, { name, description, group, color, archived }, 'mcp:update_project');
+          projectService.updateProject(c.path, slug, { name, description, group, color, archived, expectedVersion }, 'mcp:update_project');
+          return withProjectVersions(privacy.visibleProject(c.privacy, c.path, slug));
         }),
     );
   }
@@ -551,9 +622,9 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
       title: 'List projects',
       description: 'Every project in the workspace, each with its tasks.',
       inputSchema: { workspace: WORKSPACE },
-      annotations: { readOnlyHint: true },
+      annotations: READS,
     },
-    ({ workspace }) => run(workspace, (c) => privacy.visibleProjects(c.privacy, c.path)),
+    ({ workspace }) => run(workspace, (c) => privacy.visibleProjects(c.privacy, c.path).map(withProjectVersions)),
   );
 
   server.registerTool(
@@ -562,9 +633,9 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
       title: 'Get project',
       description: 'One project by slug, with its tasks.',
       inputSchema: { slug: z.string(), workspace: WORKSPACE },
-      annotations: { readOnlyHint: true },
+      annotations: READS,
     },
-    ({ slug, workspace }) => run(workspace, (c) => privacy.visibleProject(c.privacy, c.path, slug)),
+    ({ slug, workspace }) => run(workspace, (c) => withProjectVersions(privacy.visibleProject(c.privacy, c.path, slug))),
   );
 
   // ------------------------------------------------------------ journal
@@ -581,9 +652,11 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
           tags: z.array(z.string()).optional(),
           linkedTasks: z.array(z.string()).optional().describe('Full-replace list of linked task ids.'),
           body: z.string().optional().describe(ENCRYPTED_BODY_NOTE),
+          expectedVersion: EXPECTED_VERSION,
         },
+        annotations: CHANGES,
       },
-      ({ date, tags, linkedTasks, body, workspace }) =>
+      ({ date, tags, linkedTasks, body, expectedVersion, workspace }) =>
         run(workspace, (c) => {
           privacy.assertJournalWritable(c.path, date);
           // Links to tasks the agent can't see are kept, not dropped.
@@ -593,8 +666,8 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
             const hidden = current.filter((id) => !privacy.visibleJournalEntry(c.privacy, c.path, date).frontmatter.linkedTasks.includes(id));
             links = [...links.filter((id) => !hidden.includes(id)), ...hidden];
           }
-          journalService.putJournalEntry(c.path, yearOf(date), date, { tags, linkedTasks: links, body }, 'mcp:upsert_journal_entry');
-          return privacy.visibleJournalEntry(c.privacy, c.path, date);
+          journalService.putJournalEntry(c.path, yearOf(date), date, { tags, linkedTasks: links, body, expectedVersion }, 'mcp:upsert_journal_entry');
+          return readJournal(c.privacy, c.path, date);
         }),
     );
   }
@@ -609,7 +682,7 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
         'with totals in `counts`), and the previous journal day\'s first lines and plan. Call it with `recall` at the ' +
         'start of a planning conversation, then save the plan you agree on with set_daily_plan.',
       inputSchema: { date: DATE.optional().describe("YYYY-MM-DD; defaults to today in the user's time zone."), workspace: WORKSPACE },
-      annotations: { readOnlyHint: true },
+      annotations: READS,
     },
     ({ date, workspace }) => run(workspace, (c) => todayService.getToday(c.path, { date, privacy: c.privacy, homeDir: opts.homeDir })),
   );
@@ -630,7 +703,7 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
           .describe('YYYY-MM-DD, both inclusive. `from` defaults to today, `to` to 6 days after `from`; at most 92 days.'),
         workspace: WORKSPACE,
       },
-      annotations: { readOnlyHint: true },
+      annotations: READS,
     },
     ({ dateRange, workspace }) =>
       run(workspace, (c) => {
@@ -655,6 +728,7 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
           date: DATE,
           markdown: z.string().describe('The plan, without the `## Plan` heading. ' + ENCRYPTED_BODY_NOTE),
         },
+        annotations: CHANGES,
       },
       ({ date, markdown, workspace }) =>
         run(workspace, (c) => {
@@ -671,9 +745,9 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
       title: 'Get journal entry',
       description: "One day's journal entry — returns empty defaults if that day has never been written.",
       inputSchema: { date: DATE, workspace: WORKSPACE },
-      annotations: { readOnlyHint: true },
+      annotations: READS,
     },
-    ({ date, workspace }) => run(workspace, (c) => privacy.visibleJournalEntry(c.privacy, c.path, date)),
+    ({ date, workspace }) => run(workspace, (c) => readJournal(c.privacy, c.path, date)),
   );
 
   if (canWrite) {
@@ -683,6 +757,7 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
         title: 'Link task to journal',
         description: "Links a task to a day's journal entry. Idempotent; auto-creates the entry if it doesn't exist yet.",
         inputSchema: { date: DATE, taskId: z.string(), workspace: WORKSPACE },
+        annotations: CHANGES,
       },
       ({ date, taskId, workspace }) =>
         run(workspace, (c) => {
@@ -699,6 +774,7 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
         title: 'Unlink task from journal',
         description: "Removes a task link from a day's journal entry. Idempotent.",
         inputSchema: { date: DATE, taskId: z.string(), workspace: WORKSPACE },
+        annotations: CHANGES,
       },
       ({ date, taskId, workspace }) =>
         run(workspace, (c) => {
@@ -723,7 +799,7 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
         status: TASK_STATUS.optional(),
         dateRange: z.object({ from: z.string().optional(), to: z.string().optional() }).optional(),
       },
-      annotations: { readOnlyHint: true },
+      annotations: READS,
     },
     ({ projectSlug, status, dateRange, workspace }) =>
       run(workspace, (c) => {
@@ -750,6 +826,7 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
           tags: z.array(z.string()).optional(),
           body: z.string().optional().describe('Freeform markdown body.'),
         },
+        annotations: ADDS,
       },
       ({ title, tags, body, workspace }) => run(workspace, (c) => noteService.createNote(c.path, { title, tags, body }, 'mcp:create_note')),
     );
@@ -769,12 +846,16 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
           tags: z.array(z.string()).optional(),
           body: z.string().optional().describe(ENCRYPTED_BODY_NOTE),
           newSlug: z.string().optional(),
+          expectedVersion: EXPECTED_VERSION,
         },
+        annotations: CHANGES,
       },
-      ({ slug, title, tags, body, newSlug, workspace }) =>
+      ({ slug, title, tags, body, newSlug, expectedVersion, workspace }) =>
         run(workspace, (c) => {
           privacy.assertNoteWritable(c.path, slug);
-          return noteService.updateNote(c.path, slug, { title, tags, body, newSlug }, 'mcp:update_note');
+          const note = noteService.updateNote(c.path, slug, { title, tags, body, newSlug, expectedVersion }, 'mcp:update_note');
+          // Not a visible read: the edit may just have made it private.
+          return { ...note, version: versionOf(noteService.getNote(c.path, note.slug)) };
         }),
     );
 
@@ -784,7 +865,7 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
         title: 'Delete note',
         description: 'Permanently removes a note.',
         inputSchema: { slug: z.string(), workspace: WORKSPACE },
-        annotations: { destructiveHint: true },
+        annotations: DELETES,
       },
       ({ slug, workspace }) =>
         run(workspace, (c) => {
@@ -801,9 +882,9 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
       title: 'Get note',
       description: 'One note by slug, full body included.',
       inputSchema: { slug: z.string(), workspace: WORKSPACE },
-      annotations: { readOnlyHint: true },
+      annotations: READS,
     },
-    ({ slug, workspace }) => run(workspace, (c) => privacy.visibleNote(c.path, slug)),
+    ({ slug, workspace }) => run(workspace, (c) => readNote(c.path, slug)),
   );
 
   server.registerTool(
@@ -814,7 +895,7 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
         "Every note's metadata (title, tags, created/updated), most-recently-updated first — no body, use get_note for " +
         'that. Pass `query` to instead do a case-insensitive substring search over title/tags (never body text).',
       inputSchema: { query: z.string().optional(), workspace: WORKSPACE },
-      annotations: { readOnlyHint: true },
+      annotations: READS,
     },
     ({ query, workspace }) =>
       run(workspace, (c) => privacy.filterNotes(query ? noteService.searchNotes(c.path, query) : noteService.listNotes(c.path))),
@@ -840,7 +921,7 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
         dateRange: z.object({ from: z.string().optional(), to: z.string().optional() }).optional(),
         types: z.array(CONTENT_TYPE).optional().describe('Restrict to these content types; searches all of them if omitted.'),
       },
-      annotations: { readOnlyHint: true },
+      annotations: READS,
     },
     ({ query, dateRange, types, workspace }) =>
       run(workspace, (c) => {
@@ -859,7 +940,7 @@ export function registerTools(server: McpServer, defaultWorkspace: DefaultWorksp
         'body or task description as [[target]] or [[target|label]], where target is a task id (t_a1b2c3), a journal ' +
         'date (2026-09-30), or a note slug or title. `id` is the task id, journal date, or note slug.',
       inputSchema: { kind: z.enum(['task', 'journal', 'note']), id: z.string(), workspace: WORKSPACE },
-      annotations: { readOnlyHint: true },
+      annotations: READS,
     },
     ({ kind, id, workspace }) =>
       run(workspace, (c) => privacy.filterBacklinks(c.privacy, c.path, kind, id, linksService.getBacklinks(c.path, kind, id))),

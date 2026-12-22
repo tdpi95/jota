@@ -13,6 +13,7 @@ import { hashPassword, isPasswordHash, passwordProblem, randomCode } from '../li
 import { getAuthMethod, getWorkspacesRoot } from '../lib/serverConfig.js';
 import { endUserSessions } from '../lib/sessions.js';
 import { currentUser, isActiveUser, readUsers, writeUsers, type UserRecord, type UserRole } from '../lib/users.js';
+import { deleteGrants } from '../lib/agentGrants.js';
 import { folderSizeOf } from '../lib/diskUsage.js';
 
 const TEMPORARY_DAYS = 7;
@@ -260,6 +261,7 @@ export function deleteAccount(id: string, deleteFiles: boolean): void {
   // Same rule and message as disabling the last admin.
   patchUser(id, () => ({ disabled: true }));
   endUserSessions(id);
+  deleteGrants((g) => g.userId === id);
   onActiveChange(id, false);
   writeUsers(readUsers().filter((u) => u.id !== id));
   fs.rmSync(path.join(getServerHome(), 'users', id), { recursive: true, force: true });

@@ -8,6 +8,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { HttpError } from './lib/httpError.js';
+import { ChangedElsewhereError } from './lib/editGuard.js';
 import { getJotaMode, getPort } from './lib/jotaHome.js';
 import { appVersion } from './lib/launcher.js';
 import { localRequestGuard } from './lib/localRequestGuard.js';
@@ -16,6 +17,7 @@ import { requestContext } from './lib/requestContext.js';
 import { checkServerSettings, getHost, getTrustedProxies } from './lib/serverConfig.js';
 import { serverRequestGuard } from './lib/serverRequestGuard.js';
 import { forEachUser } from './lib/users.js';
+import agentsRouter from './routes/agents.js';
 import alertsRouter, { telegramWebhookRouter } from './routes/alerts.js';
 import attachmentsRouter from './routes/attachments.js';
 import authRouter from './routes/auth.js';
@@ -33,6 +35,7 @@ import scheduleRouter from './routes/schedule.js';
 import notesRouter from './routes/notes.js';
 import preferencesRouter from './routes/preferences.js';
 import projectsRouter from './routes/projects.js';
+import remoteMcpRouter from './routes/remoteMcp.js';
 import reportsRouter from './routes/reports.js';
 import searchRouter from './routes/search.js';
 import syncRouter from './routes/sync.js';
@@ -55,7 +58,7 @@ const handleServiceError: ErrorRequestHandler = (err, _req, res, _next) => {
   const statusCode = err instanceof HttpError ? err.statusCode : 500;
   const message = err instanceof Error ? err.message : 'internal error';
   if (statusCode === 500) console.error(err);
-  res.status(statusCode).json({ error: message, ...(err instanceof HttpError && err.code ? { code: err.code } : {}) });
+  res.status(statusCode).json({ error: message, ...(err instanceof HttpError && err.code ? { code: err.code } : {}), ...(err instanceof ChangedElsewhereError ? err.details : {}) });
 };
 
 /** Every signed-in API router, in matching order. The isolation test walks
@@ -87,6 +90,7 @@ export const API_ROUTERS: [string, Router][] = [
   ['/api/preferences', preferencesRouter],
   ['/api/system', systemRouter],
   ['/api/users', usersRouter],
+  ['/api/agents', agentsRouter],
 ];
 
 export function createApp() {
@@ -101,6 +105,8 @@ export function createApp() {
   // with the public Host, so it sits ahead of the guard; its secret header
   // is its check.
   app.use('/bot/telegram', express.json({ limit: '1mb' }), telegramWebhookRouter);
+  // Assistants from outside (milestones 52-53): tokens, never the cookie.
+  if (server) app.use(remoteMcpRouter);
   app.use(server ? serverRequestGuard : localRequestGuard);
   app.use(express.json());
 

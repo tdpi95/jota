@@ -459,6 +459,39 @@
     "showOlder": "+{{count}} older",
     "hideOlder": "Show fewer"
   },
+  "conflict": {
+    "title": "Changed elsewhere",
+    "dialogText": "This was changed on another device or by an assistant while you were editing it. Which version do you want to keep? Your other changes are saved either way.",
+    "bannerText": "This was changed on another device or by an assistant while you were editing. Your text isn't saved until you choose. If you keep yours, the other version stays in History.",
+    "showTheirs": "Show the other version",
+    "mine": "Yours",
+    "theirs": "The other version",
+    "keepMine": "Keep mine",
+    "useTheirs": "Use the other version",
+    "empty": "Empty",
+    "draft": "Your last changes to {{label}} aren't saved.",
+    "discard": "Discard",
+    "confirmDiscard": "Discard these changes? They can't be recovered.",
+    "fields": {
+      "text": "Title",
+      "title": "Title",
+      "name": "Name",
+      "description": "Description",
+      "body": "Text",
+      "due": "Due date",
+      "priority": "Priority",
+      "remind": "Reminder",
+      "every": "Repeats",
+      "tags": "Tags",
+      "checklist": "Checklist",
+      "group": "Group",
+      "color": "Color",
+      "archived": "Archived",
+      "profileImage": "Image",
+      "type": "Type",
+      "validUntil": "Valid until"
+    }
+  },
   "modal": {
     "close": "Close"
   },
@@ -799,6 +832,7 @@
     }
   },
   "noteDetail": {
+    "renameUnsaved": "Not renamed: your latest text couldn't be saved first.",
     "allNotes": "← All notes",
     "titlePlaceholder": "Untitled note",
     "tagPlaceholder": "Add tag…",
@@ -1047,5 +1081,50 @@
     "today": "Today's events",
     "allDay": "All day",
     "untitled": "(No title)"
+  },
+  "agents": {
+    "intro": "Connect AI assistants to your jota from anywhere. Each connection works only for your account, and you can end it here at any time.",
+    "address": "Address",
+    "addressHint": "For ChatGPT and Claude.ai, add a custom connector with this address. They send you here to sign in and choose what they may do.",
+    "connected": "Connected assistants",
+    "none": "None yet.",
+    "kindToken": "access token",
+    "kindSignIn": "signed in through {{host}}",
+    "workspaceOnly": "only {{name}}",
+    "workspacePlus": "{{name}} and your other workspaces",
+    "workspaceGone": "its workspace was removed, so it no longer works",
+    "lastUsed": "last used {{time}}",
+    "neverUsed": "never used",
+    "revoke": "Revoke",
+    "confirmRevoke": "Disconnect {{name}}? It stops working right away.",
+    "createTitle": "New access token",
+    "createIntro": "For assistants that take a token, such as Claude Code, Codex and Cursor. Make one for each, so you can revoke them separately.",
+    "name": "Name",
+    "nameHint": "Shown in Activity next to every change it makes.",
+    "workspace": "Workspace",
+    "allWorkspaces": "It may also use my other workspaces",
+    "create": "Create token",
+    "noWorkspace": "Create a workspace first.",
+    "privateNote": "It never sees items tagged private or projects you've hidden from agents.",
+    "newToken": {
+      "title": "Token for {{name}}",
+      "intro": "Copy what you need now: the token won't be shown again. Anyone who has it can use your jota, so keep it secret.",
+      "token": "Token",
+      "json": "Cursor and others — JSON"
+    },
+    "consent": {
+      "loading": "One moment…",
+      "failed": "Can't connect this assistant",
+      "title": "Connect {{name}} to jota?",
+      "account": "You're signed in as {{name}}.",
+      "returns": "You'll be sent back to",
+      "returnsLocal": "You'll be sent back to an app on this computer:",
+      "verified": "Its details were published by {{host}}.",
+      "unverified": "The name is what the assistant calls itself; jota can't check it.",
+      "onlyIfYou": "Continue only if you just started this yourself.",
+      "noWorkspace": "You have no workspace yet. Open jota, create one, then try again.",
+      "allow": "Allow",
+      "cancel": "Cancel"
+    }
   }
 }

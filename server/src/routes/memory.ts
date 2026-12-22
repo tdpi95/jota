@@ -57,11 +57,11 @@ router.get('/:slug', (req, res, next) => {
 router.patch('/:slug', (req, res, next) => {
   try {
     const workspace = workspaceService.getActiveWorkspaceOrThrow();
-    const { type, description, body, tags, supersedes, validUntil, newSlug } = req.body ?? {};
+    const { type, description, body, tags, supersedes, validUntil, newSlug, base } = req.body ?? {};
     const memory = memoryService.updateMemory(
       workspace.path,
       req.params.slug,
-      { type, description, body, tags, supersedes, validUntil, newSlug },
+      { type, description, body, tags, supersedes, validUntil, newSlug, base },
       APP_WRITER,
     );
     res.json({ memory });

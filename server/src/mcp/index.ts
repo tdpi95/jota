@@ -10,8 +10,12 @@ import path from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 
+import { runAsUser } from '../lib/context.js';
+import { getJotaMode } from '../lib/jotaHome.js';
+import { isActiveUser } from '../lib/users.js';
 import { ensureGitHistory } from '../lib/vaultGit.js';
 import { scaffoldWorkspaceDirs } from '../lib/workspaces.js';
+import { findByLogin } from '../services/accounts.js';
 import { getActiveWorkspace, listWorkspaces } from '../services/workspaces.js';
 import { MCP_INSTRUCTIONS, parseMcpScope, registerTools, type DefaultWorkspace } from './tools.js';
 
@@ -43,7 +47,25 @@ function resolveDefaultWorkspace(): DefaultWorkspace {
   return { path: active.path, id: active.id };
 }
 
+/** On a server host, whose data this is must be said: `jota mcp --user an`
+ * (or JOTA_MCP_USER). Null in local mode, which has no accounts. */
+function resolveUser(): string | null {
+  if (getJotaMode() === 'local') return null;
+  const flag = process.argv.indexOf('--user');
+  const login = (flag > 0 ? process.argv[flag + 1] : process.env.JOTA_MCP_USER)?.trim();
+  if (!login) throw new Error('this jota has accounts: say whose with `jota mcp --user <name>`');
+  const user = findByLogin(login);
+  if (!user || !isActiveUser(user)) throw new Error(`no active account "${login}"`);
+  return user.id;
+}
+
 async function main() {
+  const userId = resolveUser();
+  const run = <T>(fn: () => T): T => runAsUser(userId, fn);
+  await run(() => serve(run));
+}
+
+async function serve(run: <T>(fn: () => T) => T) {
   const defaultWorkspace = resolveDefaultWorkspace();
   const workspacePath = defaultWorkspace.path;
 
@@ -59,7 +81,7 @@ async function main() {
   // the same scope for remote MCP.
   const scope = parseMcpScope(process.env.JOTA_MCP_SCOPE);
   const server = new McpServer({ name: 'jota', version: '0.1.0' }, { instructions: MCP_INSTRUCTIONS });
-  registerTools(server, defaultWorkspace, { scope });
+  registerTools(server, defaultWorkspace, { scope, run });
 
   const transport = new StdioServerTransport();
   await server.connect(transport);

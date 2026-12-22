@@ -11,6 +11,7 @@ import { gitEnv } from './gitEnv.js';
 import { currentContext } from './context.js';
 import { HttpError } from './httpError.js';
 import { ensureGitRepo } from './workspaces.js';
+import { locked } from './vaultLock.js';
 
 /** Whether the `git` CLI is invokable at all — every workspace's undo
  * history and remote sync depend on it (PLAN.md "Backup & recovery"), but
@@ -59,7 +60,7 @@ export const CLIENT_TRAILER = 'Jota-Client';
  * the caller's file write already succeeded and is authoritative; versioning
  * is a safety net, not a dependency for the app to function (PLAN.md).
  */
-export function commitChange(workspacePath: string, opts: CommitChangeOptions): void {
+export const commitChange = locked(function commitChange(workspacePath: string, opts: CommitChangeOptions): void {
   try {
     const addArgs = opts.paths && opts.paths.length > 0 ? opts.paths : ['-A'];
     execFileSync('git', ['add', ...addArgs], { env: gitEnv(), cwd: workspacePath, stdio: 'ignore' });
@@ -79,7 +80,7 @@ export function commitChange(workspacePath: string, opts: CommitChangeOptions): 
   } catch (err) {
     console.error(`[vaultGit] commit failed for ${workspacePath}:`, (err as Error).message);
   }
-}
+});
 
 /**
  * Ensures the workspace is a git repo (reusing lib/workspaces.ts's
@@ -261,7 +262,7 @@ function isRevertInProgress(workspacePath: string): boolean {
  * by hand. `git revert --abort` puts the conflicted files back to HEAD and
  * leaves any unrelated uncommitted changes alone.
  */
-export function revertCommit(workspacePath: string, commit: string): CommitInfo {
+export const revertCommit = locked(function revertCommit(workspacePath: string, commit: string): CommitInfo {
   assertCommitId(commit);
   try {
     execFileSync('git', ['revert', '--no-edit', commit], { env: gitEnv(), cwd: workspacePath, stdio: 'pipe' });
@@ -284,4 +285,4 @@ export function revertCommit(workspacePath: string, commit: string): CommitInfo 
   const [latest] = getHistory(workspacePath, { limit: 1 });
   if (!latest) throw new Error('git revert produced no commit');
   return latest;
-}
+});

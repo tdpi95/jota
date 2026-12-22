@@ -32,6 +32,8 @@ let httpServer: Server;
 let davServer: InstanceType<typeof webdavServer.WebDAVServer>;
 let remoteRoot: string;
 let config: WebDavConfig;
+/** Runs while a sync waits for a file from the server. */
+let onDownload: (() => void) | null = null;
 
 before(async () => {
   remoteRoot = scratchDir('jota-webdav-remote-');
@@ -49,7 +51,10 @@ before(async () => {
   // Not `davServer.start(0)`: webdav-server reads a port of 0 as "unset" and
   // falls back to its default 1900, so two test files using it at once
   // collide and the second never starts. Serve it on a real ephemeral port.
-  httpServer = http.createServer((req, res) => davServer.executeRequest(req, res));
+  httpServer = http.createServer((req, res) => {
+    if (req.method === 'GET') onDownload?.();
+    davServer.executeRequest(req, res);
+  });
   await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', resolve));
   const address = httpServer.address();
   const port = typeof address === 'object' && address !== null ? address.port : 0;
@@ -64,6 +69,7 @@ after(async () => {
 // baseline state never leaks between tests despite sharing one running
 // server process.
 beforeEach(() => {
+  onDownload = null;
   fs.rmSync(remoteRoot, { recursive: true, force: true });
   fs.mkdirSync(remoteRoot, { recursive: true });
 });
@@ -625,4 +631,30 @@ test('status lists exactly which files a push and a pull would act on, and how',
   // The lists are what the operations actually do.
   assert.deepEqual((await push(a, config)).synced.sort(), s.pushFiles.map((f) => f.path));
   assert.deepEqual((await pull(a, config)).synced.sort(), s.pullFiles.map((f) => f.path));
+});
+
+test('an edit saved while a pull is downloading is kept and reported as a conflict (milestone 22)', async () => {
+  const a = seededWorkspace();
+  const file = path.join(a, 'projects', 'x.md');
+  fs.writeFileSync(file, 'v1\n', 'utf8');
+  await push(a, config);
+  fs.writeFileSync(path.join(remoteRoot, 'projects', 'x.md'), 'v2 from elsewhere\n', 'utf8');
+  onDownload = () => fs.writeFileSync(file, 'typed just now\n', 'utf8');
+
+  assert.deepEqual(await pull(a, config), { synced: [], conflicts: ['projects/x.md'] });
+  assert.equal(fs.readFileSync(file, 'utf8'), 'typed just now\n');
+  onDownload = null;
+  assert.deepEqual((await status(a, config, null)).conflicts, ['projects/x.md']);
+});
+
+test('a file created while a pull is downloading the same path is kept', async () => {
+  const a = seededWorkspace();
+  fs.mkdirSync(path.join(remoteRoot, 'notes'), { recursive: true });
+  fs.writeFileSync(path.join(remoteRoot, 'notes', 'n.md'), 'theirs\n', 'utf8');
+  onDownload = () => {
+    fs.mkdirSync(path.join(a, 'notes'), { recursive: true });
+    fs.writeFileSync(path.join(a, 'notes', 'n.md'), 'mine\n', 'utf8');
+  };
+  assert.deepEqual(await pull(a, config), { synced: [], conflicts: ['notes/n.md'] });
+  assert.equal(fs.readFileSync(path.join(a, 'notes', 'n.md'), 'utf8'), 'mine\n');
 });

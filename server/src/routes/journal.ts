@@ -42,8 +42,8 @@ router.get('/:year/:date', (req, res, next) => {
 router.put('/:year/:date', (req, res, next) => {
   try {
     const workspace = workspaceService.getActiveWorkspaceOrThrow();
-    const { tags, linkedTasks, body } = req.body ?? {};
-    const entry = journalService.putJournalEntry(workspace.path, req.params.year, req.params.date, { tags, linkedTasks, body }, 'api');
+    const { tags, linkedTasks, body, base } = req.body ?? {};
+    const entry = journalService.putJournalEntry(workspace.path, req.params.year, req.params.date, { tags, linkedTasks, body, base }, 'api');
     res.json({ entry });
   } catch (err) {
     next(err);

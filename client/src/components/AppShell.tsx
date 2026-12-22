@@ -8,6 +8,7 @@ import { NAV_ICONS } from './navIcons';
 import AlertBar from './AlertBar';
 import AlertNotifier from './AlertNotifier';
 import CalendarSidebar from './CalendarSidebar';
+import ConflictDialog, { UnsavedDrafts } from './ConflictDialog';
 import EncryptionHost from './EncryptionHost';
 import KeyboardShortcuts from './KeyboardShortcuts';
 import PageErrorBoundary from './PageErrorBoundary';
@@ -67,6 +68,7 @@ export default function AppShell() {
         <VaultChangePoller />
         <AlertNotifier />
         <EncryptionHost />
+        <ConflictDialog />
         <KeyboardShortcuts />
         <aside className="sidebar">
           <WorkspaceSwitcher />
@@ -85,6 +87,7 @@ export default function AppShell() {
           <TabStrip />
           <main className="main" ref={mainRef}>
             <AlertBar />
+            <UnsavedDrafts />
             <TabbedPage />
           </main>
         </div>

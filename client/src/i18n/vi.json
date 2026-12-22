@@ -459,6 +459,39 @@
     "showOlder": "+{{count}} mục cũ hơn",
     "hideOlder": "Ẩn bớt"
   },
+  "conflict": {
+    "title": "Đã được sửa ở nơi khác",
+    "dialogText": "Mục này đã được sửa trên thiết bị khác hoặc bởi trợ lý trong lúc bạn đang chỉnh sửa. Bạn muốn giữ bản nào? Các thay đổi khác của bạn vẫn được lưu.",
+    "bannerText": "Mục này đã được sửa trên thiết bị khác hoặc bởi trợ lý trong lúc bạn đang viết. Nội dung của bạn chưa được lưu cho đến khi bạn chọn. Nếu bạn giữ bản của mình, bản kia vẫn còn trong Lịch sử.",
+    "showTheirs": "Xem bản kia",
+    "mine": "Bản của bạn",
+    "theirs": "Bản kia",
+    "keepMine": "Giữ bản của tôi",
+    "useTheirs": "Dùng bản kia",
+    "empty": "Trống",
+    "draft": "Thay đổi gần nhất của bạn ở {{label}} chưa được lưu.",
+    "discard": "Bỏ",
+    "confirmDiscard": "Bỏ các thay đổi này? Bạn sẽ không khôi phục được.",
+    "fields": {
+      "text": "Tiêu đề",
+      "title": "Tiêu đề",
+      "name": "Tên",
+      "description": "Mô tả",
+      "body": "Nội dung",
+      "due": "Hạn chót",
+      "priority": "Mức ưu tiên",
+      "remind": "Nhắc nhở",
+      "every": "Lặp lại",
+      "tags": "Thẻ",
+      "checklist": "Việc cần làm",
+      "group": "Nhóm",
+      "color": "Màu",
+      "archived": "Lưu trữ",
+      "profileImage": "Ảnh",
+      "type": "Loại",
+      "validUntil": "Hiệu lực đến"
+    }
+  },
   "modal": {
     "close": "Đóng"
   },
@@ -799,6 +832,7 @@
     }
   },
   "noteDetail": {
+    "renameUnsaved": "Chưa đổi tên: chưa lưu được nội dung mới nhất của bạn.",
     "allNotes": "← Tất cả ghi chú",
     "titlePlaceholder": "Ghi chú chưa có tên",
     "tagPlaceholder": "Thêm thẻ…",
@@ -1047,5 +1081,50 @@
     "today": "Sự kiện hôm nay",
     "allDay": "Cả ngày",
     "untitled": "(Không có tiêu đề)"
+  },
+  "agents": {
+    "intro": "Kết nối trợ lý AI với jota của bạn từ bất cứ đâu. Mỗi kết nối chỉ dùng cho tài khoản của bạn, và bạn có thể ngắt ở đây bất cứ lúc nào.",
+    "address": "Địa chỉ",
+    "addressHint": "Với ChatGPT và Claude.ai, hãy thêm một trình kết nối tuỳ chỉnh (custom connector) với địa chỉ này. Chúng sẽ đưa bạn về đây để đăng nhập và chọn quyền.",
+    "connected": "Trợ lý đã kết nối",
+    "none": "Chưa có.",
+    "kindToken": "mã truy cập",
+    "kindSignIn": "đăng nhập qua {{host}}",
+    "workspaceOnly": "chỉ {{name}}",
+    "workspacePlus": "{{name}} và các không gian làm việc khác",
+    "workspaceGone": "không gian làm việc của nó đã bị gỡ nên không còn hoạt động",
+    "lastUsed": "dùng lần cuối {{time}}",
+    "neverUsed": "chưa dùng",
+    "revoke": "Thu hồi",
+    "confirmRevoke": "Ngắt kết nối {{name}}? Nó sẽ ngừng hoạt động ngay.",
+    "createTitle": "Mã truy cập mới",
+    "createIntro": "Dành cho trợ lý nhận mã truy cập, như Claude Code, Codex và Cursor. Tạo riêng cho từng trợ lý để có thể thu hồi từng cái.",
+    "name": "Tên",
+    "nameHint": "Hiện trong Hoạt động bên cạnh mỗi thay đổi của nó.",
+    "workspace": "Không gian làm việc",
+    "allWorkspaces": "Được dùng cả các không gian làm việc khác của tôi",
+    "create": "Tạo mã",
+    "noWorkspace": "Hãy tạo một không gian làm việc trước.",
+    "privateNote": "Nó không bao giờ thấy các mục gắn thẻ private hay dự án bạn đã giấu khỏi trợ lý.",
+    "newToken": {
+      "title": "Mã truy cập cho {{name}}",
+      "intro": "Hãy sao chép ngay: mã sẽ không hiện lại. Ai có mã này đều dùng được jota của bạn, nên hãy giữ bí mật.",
+      "token": "Mã truy cập",
+      "json": "Cursor và ứng dụng khác — JSON"
+    },
+    "consent": {
+      "loading": "Chờ một chút…",
+      "failed": "Không thể kết nối trợ lý này",
+      "title": "Kết nối {{name}} với jota?",
+      "account": "Bạn đang đăng nhập là {{name}}.",
+      "returns": "Bạn sẽ được đưa về",
+      "returnsLocal": "Bạn sẽ được đưa về một ứng dụng trên máy này:",
+      "verified": "Thông tin của trợ lý do {{host}} công bố.",
+      "unverified": "Tên này do trợ lý tự đặt; jota không kiểm chứng được.",
+      "onlyIfYou": "Chỉ tiếp tục nếu chính bạn vừa bắt đầu việc này.",
+      "noWorkspace": "Bạn chưa có không gian làm việc nào. Hãy mở jota, tạo một cái rồi thử lại.",
+      "allow": "Cho phép",
+      "cancel": "Huỷ"
+    }
   }
 }

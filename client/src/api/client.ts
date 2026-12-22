@@ -45,6 +45,7 @@ import type {
   CalendarFeed,
 } from '../types';
 import { flushPendingSaves, getWindowWorkspace, setWindowWorkspace } from '../lib/workspaceScope';
+import { askConflict, type Values } from '../lib/conflicts';
 import type { LinkRef, ResolvedLink } from '../lib/wikilinks';
 import type { AccentPalette, ThemeMode } from '../lib/theme';
 import type { TemperatureUnit, WeatherLocation } from '../lib/weather';
@@ -54,6 +55,8 @@ class ApiError extends Error {
     message: string,
     public statusCode: number,
     public code?: string,
+    /** Fields changed elsewhere since the edit began (milestone 22). */
+    public conflict?: { fields: string[]; current: Values },
   ) {
     super(message);
     this.name = 'ApiError';
@@ -93,10 +96,27 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    throw new ApiError(typeof body.error === 'string' ? body.error : `request failed (${res.status})`, res.status, typeof body.code === 'string' ? body.code : undefined);
+    throw new ApiError(typeof body.error === 'string' ? body.error : `request failed (${res.status})`, res.status, typeof body.code === 'string' ? body.code : undefined, Array.isArray(body.fields) ? { fields: body.fields, current: body.current } : undefined);
   }
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
+}
+
+/** Sends an edit with the values it started from (`base`). If a field also
+ * changed elsewhere, asks which version to keep and sends it again; the
+ * other fields are saved either way. */
+async function saveEdit<I extends { base?: Values }, R>(input: I, send: (input: I) => Promise<R>): Promise<R> {
+  try {
+    return await send(input);
+  } catch (err) {
+    if (!(err instanceof ApiError) || !err.conflict) throw err;
+    const { fields, current } = err.conflict;
+    const values = input as Values;
+    const keepMine = await askConflict(fields.map((field) => ({ field, mine: values[field], theirs: current[field] })));
+    if (keepMine === null) throw err;
+    const theirs = Object.fromEntries(fields.map((field) => [field, current[field]]));
+    return saveEdit({ ...input, ...(keepMine ? {} : theirs), base: { ...input.base, ...theirs } }, send);
+  }
 }
 
 // --- Workspace ---
@@ -168,6 +188,9 @@ export function createProject(input: CreateProjectInput): Promise<{ project: Pro
 }
 
 export interface UpdateProjectInput {
+  /** The fields' values when editing began, so only a field changed on both
+   * sides is refused. Left out, this edit wins. */
+  base?: Values;
   name?: string;
   description?: string;
   /** Blank (not just left out) resets to "Default". */
@@ -180,7 +203,7 @@ export interface UpdateProjectInput {
 }
 
 export function updateProject(slug: string, input: UpdateProjectInput): Promise<{ project: ProjectSummary }> {
-  return request(`/projects/${encodeURIComponent(slug)}`, { method: 'PATCH', body: JSON.stringify(input) });
+  return saveEdit(input, (body) => request(`/projects/${encodeURIComponent(slug)}`, { method: 'PATCH', body: JSON.stringify(body) }));
 }
 
 export function deleteProject(slug: string): Promise<void> {
@@ -207,6 +230,9 @@ export function createTask(slug: string, input: CreateTaskInput): Promise<{ task
 }
 
 export interface UpdateTaskInput {
+  /** The fields' values when editing began, so only a field changed on both
+   * sides is refused. Left out, this edit wins. */
+  base?: Values;
   text?: string;
   description?: string | null;
   due?: string | null;
@@ -228,10 +254,9 @@ export interface UpdateTaskInput {
 }
 
 export function updateTask(slug: string, taskId: string, input: UpdateTaskInput): Promise<{ task: Task }> {
-  return request(`/projects/${encodeURIComponent(slug)}/tasks/${encodeURIComponent(taskId)}`, {
-    method: 'PATCH',
-    body: JSON.stringify(input),
-  });
+  return saveEdit(input, (body) =>
+    request(`/projects/${encodeURIComponent(slug)}/tasks/${encodeURIComponent(taskId)}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  );
 }
 
 /** Moves a task to another project (milestone 47, sorting the inbox). */
@@ -328,6 +353,9 @@ export function putJournalRaw(year: string, date: string, content: string): Prom
 }
 
 export interface PutJournalInput {
+  /** The fields' values when editing began, so only a field changed on both
+   * sides is refused. Left out, this edit wins. */
+  base?: Values;
   tags?: string[];
   linkedTasks?: string[];
   body?: string;
@@ -386,6 +414,9 @@ export function createNote(input: CreateNoteInput): Promise<{ note: Note }> {
 }
 
 export interface UpdateNoteInput {
+  /** The fields' values when editing began, so only a field changed on both
+   * sides is refused. Left out, this edit wins. */
+  base?: Values;
   title?: string;
   tags?: string[];
   body?: string;
@@ -421,6 +452,9 @@ export function listMemories(): Promise<{ memories: MemoryListItem[] }> {
 }
 
 export interface MemoryInput {
+  /** The fields' values when editing began, so only a field changed on both
+   * sides is refused. Left out, this edit wins. */
+  base?: Values;
   type?: MemoryType;
   description?: string;
   body?: string;
@@ -442,7 +476,7 @@ export async function createMemory(
 }
 
 export function updateMemory(slug: string, input: MemoryInput): Promise<{ memory: Memory }> {
-  return request(`/memory/${encodeURIComponent(slug)}`, { method: 'PATCH', body: JSON.stringify(input) });
+  return saveEdit(input, (body) => request(`/memory/${encodeURIComponent(slug)}`, { method: 'PATCH', body: JSON.stringify(body) }));
 }
 
 export function deleteMemory(slug: string): Promise<void> {
@@ -1034,6 +1068,42 @@ export const signIn = (input: { login: string; password: string }) => post<void>
 export const signOut = (everywhere: boolean) => post<void>('/auth/logout', { everywhere });
 export const setUpServer = (input: { code: string; username: string; email?: string; password: string }) => post<void>('/auth/setup', input);
 export const changePassword = (input: { currentPassword: string; newPassword: string }) => post<void>('/auth/password', input);
+
+// --- Assistants connecting from outside (server mode, milestones 52-53) ---
+
+export type AgentScope = 'read' | 'propose' | 'write';
+export interface AgentAccess {
+  scope: AgentScope;
+  workspaceId: string;
+  allWorkspaces: boolean;
+}
+export interface Agent {
+  id: string;
+  kind: 'token' | 'oauth';
+  name: string;
+  scope: AgentScope;
+  workspace: string | null;
+  allWorkspaces: boolean;
+  redirectHost: string | null;
+  createdAt: string;
+  lastUsedAt: string | null;
+}
+/** An assistant asking to sign in. */
+export interface AgentRequest {
+  name: string;
+  verifiedHost: string | null;
+  redirectHost: string;
+  local: boolean;
+  maxScope: AgentScope;
+  problem: string | null;
+  cancelUrl: string;
+}
+
+export const listAgents = () => request<{ url: string; agents: Agent[] }>('/agents');
+export const createAgentToken = (input: { name: string } & AgentAccess) => post<{ agent: Agent; token: string }>('/agents/tokens', input);
+export const revokeAgent = (id: string) => request<void>(`/agents/${id}`, { method: 'DELETE' });
+export const checkAgentRequest = (params: Record<string, string>) => post<AgentRequest>('/agents/authorize/check', { params });
+export const approveAgentRequest = (params: Record<string, string>, choice: AgentAccess) => post<{ redirectTo: string }>('/agents/authorize/approve', { params, choice });
 
 export const listAccounts = () => request<{ accounts: (Account & { usedBytes: number })[] }>('/users');
 export const createAccount = (input: { username?: string; email?: string; role: Account['role']; useExistingFolder: boolean }) => post<AccountWithPassword>('/users', input);

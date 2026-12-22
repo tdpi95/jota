@@ -5381,3 +5381,93 @@ a.activity-target:hover {
   justify-content: flex-end;
   gap: 6px;
 }
+
+/* Changed elsewhere while editing (milestone 22) */
+.conflict-banner {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  border-radius: 8px;
+  color: var(--ink);
+  font-size: 13px;
+}
+.conflict-banner summary {
+  margin: 8px 0;
+  cursor: pointer;
+  color: var(--ink-muted);
+}
+.conflict-banner--draft {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.conflict-banner--draft .form-actions {
+  flex: none;
+  margin: 0;
+}
+.conflict-field {
+  margin-bottom: 14px;
+}
+.conflict-field-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.conflict-versions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.conflict-version {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.conflict-version-label {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+.conflict-version pre {
+  margin: 4px 0 0;
+  padding: 8px 10px;
+  max-height: 40vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  font-size: 12.5px;
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+  background: var(--paper-card);
+}
+.conflict-empty {
+  color: var(--ink-muted);
+}
+
+/* Assistants connecting from outside (milestones 52-53) */
+.auth-card-wide {
+  max-width: 480px;
+}
+.consent-destination {
+  margin: 14px 0 6px;
+  overflow-wrap: anywhere;
+}
+.agent-scope {
+  border: 0;
+  margin-inline: 0;
+  padding: 0;
+}
+.agent-scope legend {
+  padding: 0;
+  margin-bottom: 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+.settings-subtitle {
+  margin: 22px 0 8px;
+  font-size: 13px;
+}

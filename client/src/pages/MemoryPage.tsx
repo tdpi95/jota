@@ -271,13 +271,14 @@ function MemoryForm({
   const [body, setBody] = useState(memory?.body ?? '');
   const [tags, setTags] = useState<string[]>(memory?.tags ?? []);
   const [validUntil, setValidUntil] = useState<string | null>(memory?.validUntil ?? null);
+  const [base] = useState(() => memory && { type: memory.type, description: memory.description, body: memory.body, tags: memory.tags, validUntil: memory.validUntil });
   const [related, setRelated] = useState<MemoryListItem[] | null>(null);
 
   const save = useMutation({
     mutationFn: async (force: boolean) => {
       const input = { type, description, body, tags, validUntil };
       if (memory) {
-        await api.updateMemory(memory.slug, input);
+        await api.updateMemory(memory.slug, { ...input, base });
         if (approveOnSave) await api.approveMemory(memory.slug);
         return true;
       }

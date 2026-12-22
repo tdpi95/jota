@@ -17,6 +17,8 @@ import { ENCRYPTED_TOKEN_GUARD_MESSAGE, isMcpOrigin, missingEncryptedTokens } fr
 import { slugify } from '../lib/slug.js';
 import { commitChange } from '../lib/vaultGit.js';
 import type { NoteFrontmatter } from '../types.js';
+import { locked } from '../lib/vaultLock.js';
+import { guardEdit, type EditGuard } from '../lib/editGuard.js';
 
 export class NoteServiceError extends HttpError {
   constructor(message: string, statusCode: number) {
@@ -37,7 +39,7 @@ export interface CreateNoteInput {
   body?: string;
 }
 
-export interface UpdateNoteInput {
+export interface UpdateNoteInput extends EditGuard {
   title?: string;
   tags?: string[];
   body?: string;
@@ -174,7 +176,7 @@ export function getNoteRaw(workspacePath: string, slug: string): string {
  * (not re-serialized, so the user's fix lands exactly as typed), but only
  * once it parses: still-broken frontmatter is rejected with the same 422
  * and nothing is written. Returns the now-parseable note. */
-export function putNoteRaw(workspacePath: string, slug: string, content: string, origin = 'api'): Note {
+export const putNoteRaw = locked(function putNoteRaw(workspacePath: string, slug: string, content: string, origin = 'api'): Note {
   const filePath = noteFilePath(workspacePath, slug);
   if (!fs.existsSync(filePath)) throw noteNotFoundError(workspacePath, slug);
   if (typeof content !== 'string') throw new NoteServiceError('content must be a string', 400);
@@ -187,9 +189,9 @@ export function putNoteRaw(workspacePath: string, slug: string, content: string,
   }
   commitChange(workspacePath, { origin, message: `fix_note_file ${slug}`, paths: [noteRelPath(slug)] });
   return toNote(slug, parsed);
-}
+});
 
-export function createNote(workspacePath: string, input: CreateNoteInput, origin = 'api'): Note {
+export const createNote = locked(function createNote(workspacePath: string, input: CreateNoteInput, origin = 'api'): Note {
   const title = input.title?.trim();
   if (!title) throw new NoteServiceError('title is required', 400);
 
@@ -200,7 +202,7 @@ export function createNote(workspacePath: string, input: CreateNoteInput, origin
 
   saveNoteFile(workspacePath, slug, slug, parsed, origin, `create_note ${slug}`);
   return toNote(slug, parsed);
-}
+});
 
 /** Fields left `undefined` keep their existing value, same full-replace-on-
  * provide convention as `updateProject`/`putJournalEntry`. `updated` is
@@ -208,8 +210,10 @@ export function createNote(workspacePath: string, input: CreateNoteInput, origin
  * caller asked to write something — the filename/slug never changes even
  * when `title` does (PLAN.md "Notes": the slug is assigned once at
  * creation). */
-export function updateNote(workspacePath: string, slug: string, input: UpdateNoteInput, origin = 'api'): Note {
+export const updateNote = locked(function updateNote(workspacePath: string, slug: string, edit: UpdateNoteInput, origin = 'api'): Note {
   const parsed = loadNoteFile(workspacePath, slug);
+  const { title, tags } = parsed.frontmatter;
+  const input = guardEdit('This note', edit, { title, tags, body: parsed.body }, toNote(slug, parsed));
   if (input.title !== undefined) {
     const title = input.title.trim();
     if (!title) throw new NoteServiceError('title cannot be empty', 400);
@@ -243,9 +247,9 @@ export function updateNote(workspacePath: string, slug: string, input: UpdateNot
   const message = targetSlug !== slug ? `rename_note ${slug} -> ${targetSlug}` : `update_note ${slug}`;
   saveNoteFile(workspacePath, slug, targetSlug, parsed, origin, message);
   return toNote(targetSlug, parsed);
-}
+});
 
-export function deleteNote(workspacePath: string, slug: string, origin = 'api'): void {
+export const deleteNote = locked(function deleteNote(workspacePath: string, slug: string, origin = 'api'): void {
   const filePath = noteFilePath(workspacePath, slug);
   if (!fs.existsSync(filePath)) throw noteNotFoundError(workspacePath, slug);
 
@@ -256,7 +260,7 @@ export function deleteNote(workspacePath: string, slug: string, origin = 'api'):
     console.error(`[notes] index reconcile failed for ${workspacePath}:`, (err as Error).message);
   }
   commitChange(workspacePath, { origin, message: `delete_note ${slug}`, paths: [noteRelPath(slug)] });
-}
+});
 
 /** `GET /api/notes` — every note's metadata (no body), most-recently-updated
  * first — reads from the index (PLAN.md "which reads go where": aggregate

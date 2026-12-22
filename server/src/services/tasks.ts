@@ -24,6 +24,8 @@ import type { ChecklistItem, Task, TaskPriority, TaskStatus } from '../types.js'
 import { getProject, loadProjectFile, loadProjectFileForWrite, saveProjectFile, saveProjectFiles } from './projects.js';
 import { refreshLinkedTaskTitles } from './journal.js';
 import { memoryToday } from './memory.js';
+import { locked } from '../lib/vaultLock.js';
+import { guardEdit, type EditGuard } from '../lib/editGuard.js';
 
 export class TaskServiceError extends HttpError {
   constructor(message: string, statusCode: number) {
@@ -45,7 +47,7 @@ export interface CreateTaskInput {
   checklist?: ChecklistItem[];
 }
 
-export interface UpdateTaskInput {
+export interface UpdateTaskInput extends EditGuard {
   text?: string;
   description?: string | null;
   due?: string | null;
@@ -179,7 +181,7 @@ function findUntouchedNext(blocks: ProjectBodyBlock[], done: Task): number {
   return blocks.findIndex((b) => b.type === 'task' && b.task.id !== done.id && shape(b.task) === shape(expected));
 }
 
-export function createTask(workspacePath: string, slug: string, input: CreateTaskInput, origin = 'api'): Task {
+export const createTask = locked(function createTask(workspacePath: string, slug: string, input: CreateTaskInput, origin = 'api'): Task {
   const text = input.text?.trim();
   if (!text) throw new TaskServiceError('text is required', 400);
 
@@ -206,18 +208,20 @@ export function createTask(workspacePath: string, slug: string, input: CreateTas
 
   saveProjectFile(workspacePath, slug, parsed, origin, `create_task ${task.id} (${slug})`);
   return task;
-}
+});
 
-export function updateTask(
+export const updateTask = locked(function updateTask(
   workspacePath: string,
   slug: string,
   taskId: string,
-  input: UpdateTaskInput,
+  edit: UpdateTaskInput,
   origin = 'api',
 ): Task {
   const parsed = loadProjectFile(workspacePath, slug);
   const block = findTaskBlock(parsed.blocks, taskId);
   const task = block.task;
+  const { text, description, due, priority, remind, every, tags, checklist } = task;
+  const input = guardEdit('This task', edit, { text, description, due, priority, remind, every, tags, checklist }, task);
   const fromStatus = task.status;
 
   const now = new Date();
@@ -265,9 +269,9 @@ export function updateTask(
   saveProjectFile(workspacePath, slug, parsed, origin, message);
   if (input.text !== undefined) refreshLinkedTaskTitles(workspacePath, taskId, origin);
   return task;
-}
+});
 
-export function deleteTask(workspacePath: string, slug: string, taskId: string, origin = 'api'): void {
+export const deleteTask = locked(function deleteTask(workspacePath: string, slug: string, taskId: string, origin = 'api'): void {
   const parsed = loadProjectFile(workspacePath, slug);
   const index = parsed.blocks.findIndex((b) => b.type === 'task' && b.task.id === taskId);
   if (index === -1) throw new TaskServiceError(`no task with id "${taskId}"`, 404);
@@ -275,7 +279,7 @@ export function deleteTask(workspacePath: string, slug: string, taskId: string, 
 
   saveProjectFile(workspacePath, slug, parsed, origin, `delete_task ${taskId} (${slug})`);
   refreshLinkedTaskTitles(workspacePath, taskId, origin);
-}
+});
 
 /**
  * Moves a task to another project (milestone 47, sorting the inbox): its
@@ -284,7 +288,7 @@ export function deleteTask(workspacePath: string, slug: string, taskId: string, 
  * Journal links and `[[t_…]]` links name the task by id alone, so they keep
  * resolving. Moving into the inbox creates it if needed.
  */
-export function moveTask(workspacePath: string, slug: string, taskId: string, toProject: unknown, origin = 'api'): Task {
+export const moveTask = locked(function moveTask(workspacePath: string, slug: string, taskId: string, toProject: unknown, origin = 'api'): Task {
   const to = typeof toProject === 'string' ? toProject.trim() : '';
   if (!to) throw new TaskServiceError('toProject is required', 400);
   if (to === slug) throw new TaskServiceError(`task "${taskId}" is already in "${slug}"`, 400);
@@ -306,7 +310,7 @@ export function moveTask(workspacePath: string, slug: string, taskId: string, to
     `move_task ${taskId} ${slug}→${to} (${to})`,
   );
   return (block as TaskBlock).task;
-}
+});
 
 /** A task's status read from its project file, or null when the project or
  * task is gone. For the alert outbox's "does this still matter" check. */
@@ -327,7 +331,7 @@ export function readTaskStatus(workspacePath: string, slug: string, taskId: stri
  * reminder rescheduled in the meantime (by the UI or an agent) is never
  * wiped. Returns whether it cleared, i.e. whether the caller should notify.
  */
-export function markTaskReminderFired(
+export const markTaskReminderFired = locked(function markTaskReminderFired(
   workspacePath: string,
   slug: string,
   taskId: string,
@@ -340,7 +344,7 @@ export function markTaskReminderFired(
   task.remind = null;
   saveProjectFile(workspacePath, slug, parsed, origin, `reminder_fired ${taskId} (${slug})`);
   return true;
-}
+});
 
 // --- Aggregate/query reads (PLAN.md "Which reads go where" — these go
 // through the index, not the source files, and can show stale data until

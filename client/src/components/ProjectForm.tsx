@@ -105,6 +105,7 @@ export default function ProjectForm({
       group,
       color,
       ...(showArchived ? { archived, profileImage } : {}),
+      ...(initial ? { base: { ...initialRef.current } } : {}),
     });
   }
 

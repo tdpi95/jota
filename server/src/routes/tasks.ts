@@ -28,12 +28,12 @@ router.post<{ slug: string }>('/', (req, res, next) => {
 router.patch<{ slug: string; taskId: string }>('/:taskId', (req, res, next) => {
   try {
     const workspace = workspaceService.getActiveWorkspaceOrThrow();
-    const { text, description, due, priority, remind, every, tags, checklist, status, afterTaskId } = req.body ?? {};
+    const { text, description, due, priority, remind, every, tags, checklist, status, afterTaskId, base } = req.body ?? {};
     const task = taskService.updateTask(
       workspace.path,
       req.params.slug,
       req.params.taskId,
-      { text, description, due, priority, remind, every, tags, checklist, status, afterTaskId },
+      { text, description, due, priority, remind, every, tags, checklist, status, afterTaskId, base },
       'api',
     );
     res.json({ task });

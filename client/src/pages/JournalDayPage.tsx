@@ -3,11 +3,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 
-import { registerPendingSave } from '../lib/workspaceScope';
 import * as api from '../api/client';
 import AttachmentField, { useAttachmentField } from '../components/AttachmentField';
 import { useBodyEncryption } from '../components/BodyEncryption';
 import Backlinks from '../components/Backlinks';
+import { ConflictBanner } from '../components/ConflictDialog';
 import HistoryPanel from '../components/HistoryPanel';
 import RawFileRepair, { isUnparsableFileError } from '../components/RawFileRepair';
 import MarkdownEditor, { type MarkdownEditorHandle } from '../components/MarkdownEditor';
@@ -16,22 +16,15 @@ import PreviewFind, { type PreviewFindHandle } from '../components/PreviewFind';
 import ViewModeToggle from '../components/ViewModeToggle';
 import TagInput from '../components/TagInput';
 import { addDays, formatDateLong, todayStr, yearOf } from '../lib/date';
+import { useAutosave } from '../lib/useAutosave';
 import { useFindShortcut } from '../lib/useFindShortcut';
 import { useOpenInNewTab, useTabEditorState } from '../lib/tabs';
 import { useViewModeShortcuts } from '../lib/useViewModeShortcuts';
-import type { IndexedTask, TaskStatus } from '../types';
+import type { IndexedTask, JournalEntry, TaskStatus } from '../types';
 import { StatusIcon } from '../components/TaskStatusButton';
 
-// Every autosave is also a git commit (PLAN.md: every write is committed,
-// that's the undo mechanism) — a short delay fires on almost every normal
-// mid-sentence thinking pause while journaling, producing a commit per
-// pause. User-configurable via Settings (`autosaveIntervalPreference`
-// below), defaulting to 30s server-side; this is only the value shown
-// before that preference has loaded, so it must match that default exactly
-// or the debounce would visibly jump once the real value arrives. The
-// unmount-flush effect below still saves immediately on navigate-away
-// regardless of this delay, so nothing is lost by waiting longer here.
-const DEFAULT_AUTOSAVE_DELAY_MS = 30_000;
+const editable = (entry: JournalEntry) => ({ body: entry.body, tags: entry.frontmatter.tags });
+const EMPTY = { body: '', tags: [] as string[] };
 const SEARCH_DEBOUNCE_MS = 300;
 
 interface LinkedTaskInfo {
@@ -68,23 +61,30 @@ function JournalDayPageInner({ date }: { date: string }) {
   const focusEditorOnMount = Boolean((location.state as { focusEditor?: boolean } | null)?.focusEditor);
 
   const entryQuery = useQuery({ queryKey: ['journalEntry', date], queryFn: () => api.getJournalEntry(year, date) });
-  // Settings-configurable (`SettingsPage`'s Autosave section) — read fresh
-  // on every mount rather than bootstrapped app-wide like theme/language,
-  // since this only affects a debounce timer, not anything rendered before
-  // this page exists. Kept in a ref (not state) purely so `scheduleSave`
-  // below always reads the latest value without needing to be redefined
-  // (and its pending `setTimeout` rescheduled) every time the query resolves.
-  const autosaveIntervalQuery = useQuery({ queryKey: ['autosaveIntervalPreference'], queryFn: api.getAutosaveIntervalPreference });
-  const autosaveDelayMsRef = useRef(DEFAULT_AUTOSAVE_DELAY_MS);
-  autosaveDelayMsRef.current = autosaveIntervalQuery.data ? autosaveIntervalQuery.data.autosaveIntervalSeconds * 1000 : DEFAULT_AUTOSAVE_DELAY_MS;
+  const loaded = useMemo(() => entryQuery.data && editable(entryQuery.data.entry), [entryQuery.data]);
+  const autosave = useAutosave({
+    path: `/journal/${year}/${date}`,
+    label: formatDateLong(date, language),
+    empty: EMPTY,
+    loaded,
+    save: async (values, base) => {
+      const result = await api.putJournalEntry(year, date, { ...values, base });
+      queryClient.setQueryData(['journalEntry', date], result);
+      queryClient.invalidateQueries({ queryKey: ['journalYear', year] });
+      // A body going empty<->non-empty flips the calendar sidebar's
+      // journal-entry dot for this day.
+      queryClient.invalidateQueries({ queryKey: ['calendar'] });
+      return editable(result.entry);
+    },
+  });
+  const { body, tags } = autosave.values;
+  const handleBodyChange = (next: string) => autosave.change({ body: next });
   // All projects (with their tasks embedded) — read directly from the
   // project files, not the index, so linked-task chip titles/colors are
   // never stale (PLAN.md "which reads go where"). There's no standalone
   // "get task by id" endpoint, so this doubles as that lookup.
   const projectsQuery = useQuery({ queryKey: ['projects'], queryFn: api.listProjects });
 
-  const [body, setBody] = useState('');
-  const [tags, setTags] = useState<string[]>([]);
   // Today opens ready to write in; any other day opens read-only-looking
   // (Preview) since it's someone looking back rather than composing — each
   // mount (a fresh `key={date}` in JournalDayPage above) re-derives this
@@ -108,108 +108,9 @@ function JournalDayPageInner({ date }: { date: string }) {
   const searchTarget = useSearchTarget();
   const previewRef = useRef<HTMLDivElement>(null);
   useViewModeShortcuts(viewMode, setViewMode);
-  // 'unsaved' (waiting out the debounce) is distinct from 'saving' (the PUT
-  // is actually in flight) — the debounce timer resets on every keystroke,
-  // so while actively composing with pauses shorter than the configured
-  // interval it never fires at all; labeling that whole stretch "Saving…"
-  // read as permanently stuck once the interval grew past a couple of
-  // seconds, even though nothing had actually started saving yet.
-  const [saveState, setSaveState] = useState<'idle' | 'unsaved' | 'saving' | 'saved'>('idle');
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerQuery, setPickerQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
-
-  // `dirty` tracks "the user has typed/tagged something not yet persisted" —
-  // set explicitly by the edit handlers below (handleBodyChange/handleTagsChange),
-  // never inferred by diffing body/tags against the loaded entry. That
-  // diffing approach was tried first and had a real race: the effect that
-  // syncs freshly-loaded data into local state, and the debounce-scheduling
-  // effect, both react to the *same* [body, tags] change, and on the render
-  // where loaded data first lands there's a window where one has updated and
-  // the other hasn't — enough for a spurious "unsaved change" to be detected
-  // and an empty/stale value flushed to disk. Driving `dirty` only from the
-  // actual onChange handlers removes the ambiguity entirely.
-  const dirtyRef = useRef(false);
-  const latestRef = useRef({ body: '', tags: [] as string[] });
-  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  latestRef.current = { body, tags };
-
-  // Skipped while `dirty`: link/unlink (and a save landing mid-typing) push
-  // the server's copy of the entry into the cache, and that copy doesn't
-  // have the not-yet-autosaved edits — syncing it in would silently wipe
-  // them. The pending save still carries them and the PUT leaves
-  // linkedTasks untouched, so they reach disk intact.
-  useEffect(() => {
-    if (entryQuery.data && !dirtyRef.current) {
-      setBody(entryQuery.data.entry.body);
-      setTags(entryQuery.data.entry.frontmatter.tags);
-    }
-  }, [entryQuery.data]);
-
-  const saveMutation = useMutation({
-    mutationFn: (input: api.PutJournalInput) => api.putJournalEntry(year, date, input),
-    onSuccess: (result) => {
-      setSaveState('saved');
-      queryClient.setQueryData(['journalEntry', date], result);
-      queryClient.invalidateQueries({ queryKey: ['journalYear', year] });
-      // A body going empty<->non-empty flips the calendar sidebar's
-      // journal-entry dot for this day.
-      queryClient.invalidateQueries({ queryKey: ['calendar'] });
-    },
-    // Still unsaved, so a reload of the data can't replace it, and signing
-    // in again (or the next edit) saves it.
-    onError: () => {
-      dirtyRef.current = true;
-      setSaveState('unsaved');
-    },
-  });
-
-  function scheduleSave(nextBody: string, nextTags: string[]) {
-    dirtyRef.current = true;
-    setSaveState('unsaved');
-    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-    saveTimerRef.current = setTimeout(() => {
-      dirtyRef.current = false;
-      setSaveState('saving');
-      saveMutation.mutate({ body: nextBody, tags: nextTags });
-    }, autosaveDelayMsRef.current);
-  }
-
-  function handleBodyChange(next: string) {
-    setBody(next);
-    scheduleSave(next, tags);
-  }
-
-  function handleTagsChange(next: string[]) {
-    setTags(next);
-    scheduleSave(body, next);
-  }
-
-  // Flush any not-yet-debounced edit when navigating away (prev/next day,
-  // another page) — without this, an edit made just before leaving is
-  // silently dropped when the pending debounce timer above gets cleared by
-  // unmount before it ever fires. Fire-and-forget: the request itself
-  // outlives the component (it's a plain fetch, not tied to React), and
-  // there's nothing left mounted to show a result against.
-  useEffect(() => {
-    const flush = async () => {
-      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-      if (!dirtyRef.current) return;
-      dirtyRef.current = false;
-      const latest = latestRef.current;
-      await api.putJournalEntry(year, date, { body: latest.body, tags: latest.tags }).catch((err) => {
-        console.error('failed to flush journal autosave on navigation:', err);
-        dirtyRef.current = true;
-      });
-      setSaveState(dirtyRef.current ? 'unsaved' : 'saved');
-    };
-    const unregister = registerPendingSave(flush);
-    return () => {
-      unregister();
-      void flush();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedQuery(pickerQuery), SEARCH_DEBOUNCE_MS);
@@ -247,9 +148,7 @@ function JournalDayPageInner({ date }: { date: string }) {
     // explicit "take the file's version", so drop any pending edit first —
     // otherwise the sync effect would skip the reverted content as dirty
     // and the debounced save would then overwrite the revert.
-    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-    dirtyRef.current = false;
-    setSaveState('idle');
+    autosave.discard();
     queryClient.invalidateQueries({ queryKey: ['journalEntry', date] });
     queryClient.invalidateQueries({ queryKey: ['journalYear', year] });
     queryClient.invalidateQueries({ queryKey: ['calendar'] });
@@ -325,8 +224,9 @@ function JournalDayPageInner({ date }: { date: string }) {
         )
       ) : (
         <>
+          <ConflictBanner fields={autosave.conflict} onResolve={autosave.resolve} />
           <div className="journal-tags">
-            <TagInput value={tags} onChange={handleTagsChange} placeholder={t('journalDay.tagPlaceholder')} />
+            <TagInput value={tags} onChange={(next) => autosave.change({ tags: next })} placeholder={t('journalDay.tagPlaceholder')} />
           </div>
 
           <div className="body-toolbar">
@@ -370,9 +270,9 @@ function JournalDayPageInner({ date }: { date: string }) {
         </PreviewFind>
       )}
       <div className="journal-save-status">
-        {saveState === 'unsaved' && t('journalDay.unsaved')}
-        {saveState === 'saving' && t('journalDay.saving')}
-        {saveState === 'saved' && t('journalDay.saved')}
+        {autosave.state === 'unsaved' && t('journalDay.unsaved')}
+        {autosave.state === 'saving' && t('journalDay.saving')}
+        {autosave.state === 'saved' && t('journalDay.saved')}
       </div>
 
       <div className="linked-section">

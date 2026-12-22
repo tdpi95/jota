@@ -16,6 +16,8 @@ import { DEFAULT_GROUP, parseProjectFile, serializeProjectFile, tasksOfProject, 
 import { slugify } from '../lib/slug.js';
 import { commitChange } from '../lib/vaultGit.js';
 import type { ProjectFrontmatter, Task } from '../types.js';
+import { locked } from '../lib/vaultLock.js';
+import { guardEdit, type EditGuard } from '../lib/editGuard.js';
 
 export { DEFAULT_GROUP };
 
@@ -59,7 +61,7 @@ export interface CreateProjectInput {
   color?: string;
 }
 
-export interface UpdateProjectInput {
+export interface UpdateProjectInput extends EditGuard {
   name?: string;
   description?: string;
   /** Blank (not just left out) resets to `DEFAULT_GROUP`, same as create. */
@@ -164,7 +166,7 @@ export function saveProjectFile(
 
 /** Several project files written, indexed and committed as one change
  * (`move_task`: a task leaves one file and joins another in one commit). */
-export function saveProjectFiles(
+export const saveProjectFiles = locked(function saveProjectFiles(
   workspacePath: string,
   files: { slug: string; parsed: ParsedProjectFile }[],
   origin: string,
@@ -179,7 +181,7 @@ export function saveProjectFiles(
     console.error(`[projects] index reconcile failed for ${workspacePath}:`, (err as Error).message);
   }
   commitChange(workspacePath, { origin, message, paths: files.map((f) => projectRelPath(f.slug)) });
-}
+});
 
 /** Every project, read straight off disk. A project file whose frontmatter
  * can't be parsed is left out (with a warning) rather than failing the whole
@@ -205,7 +207,7 @@ export function getProject(workspacePath: string, slug: string): ProjectSummary 
   return toSummary(slug, loadProjectFile(workspacePath, slug));
 }
 
-export function createProject(workspacePath: string, input: CreateProjectInput, origin = 'api'): ProjectSummary {
+export const createProject = locked(function createProject(workspacePath: string, input: CreateProjectInput, origin = 'api'): ProjectSummary {
   const name = input.name?.trim();
   if (!name) throw new ProjectServiceError('name is required', 400);
 
@@ -228,10 +230,12 @@ export function createProject(workspacePath: string, input: CreateProjectInput, 
 
   saveProjectFile(workspacePath, slug, parsed, origin, `create_project ${slug}`);
   return toSummary(slug, parsed);
-}
+});
 
-export function updateProject(workspacePath: string, slug: string, input: UpdateProjectInput, origin = 'api'): ProjectSummary {
+export const updateProject = locked(function updateProject(workspacePath: string, slug: string, edit: UpdateProjectInput, origin = 'api'): ProjectSummary {
   const parsed = loadProjectFile(workspacePath, slug);
+  const { name, description, group, color, archived, profileImage = null } = parsed.frontmatter;
+  const input = guardEdit('This project', edit, { name, description, group, color, archived, profileImage }, parsed.frontmatter);
   if (input.name !== undefined) parsed.frontmatter.name = input.name;
   if (input.description !== undefined) parsed.frontmatter.description = input.description;
   if (input.group !== undefined) parsed.frontmatter.group = input.group.trim() || DEFAULT_GROUP;
@@ -244,9 +248,9 @@ export function updateProject(workspacePath: string, slug: string, input: Update
 
   saveProjectFile(workspacePath, slug, parsed, origin, `update_project ${slug}`);
   return toSummary(slug, parsed);
-}
+});
 
-export function deleteProject(workspacePath: string, slug: string, origin = 'api'): void {
+export const deleteProject = locked(function deleteProject(workspacePath: string, slug: string, origin = 'api'): void {
   const filePath = projectFilePath(workspacePath, slug);
   if (!fs.existsSync(filePath)) throw projectNotFoundError(workspacePath, slug);
 
@@ -257,4 +261,4 @@ export function deleteProject(workspacePath: string, slug: string, origin = 'api
     console.error(`[projects] index reconcile failed for ${workspacePath}:`, (err as Error).message);
   }
   commitChange(workspacePath, { origin, message: `delete_project ${slug}`, paths: [projectRelPath(slug)] });
-}
+});

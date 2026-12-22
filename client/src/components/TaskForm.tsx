@@ -98,6 +98,7 @@ export default function TaskForm({
       tags: values.tags,
       description: values.description?.trim() ? values.description : null,
       checklist: values.checklist,
+      ...(task ? { base: { ...initialValuesRef.current } } : {}),
     });
     // Only the inline quick-add row stays mounted after submitting and needs
     // clearing for the next task; a full form lives in a `Modal` that moves on

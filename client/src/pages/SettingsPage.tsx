@@ -13,6 +13,7 @@ import AutoSyncField from '../components/AutoSyncField';
 import NewWorkspaceModal from '../components/NewWorkspaceModal';
 import RenameWorkspaceModal from '../components/RenameWorkspaceModal';
 import AccountSettings from '../components/AccountSettings';
+import RemoteAgentSettings from '../components/RemoteAgentSettings';
 import UsersSettings from '../components/UsersSettings';
 import AgentPrivacySettings from '../components/AgentPrivacySettings';
 import AlertSettings from '../components/AlertSettings';
@@ -809,6 +810,7 @@ export default function SettingsPage() {
         </div>
       )}
 
+      {server && <RemoteAgentSettings hasWorkspace={active !== null && active !== undefined} />}
       {!server && (
       <div className="settings-section">
         <div className="section-title">{t('settings.agentAccess.sectionTitle')}</div>
